@@ -4,7 +4,6 @@ import { assertAiAssistantPermission, getActorId, getCompanyId } from '../../../
 import { handleApiError, ValidationError } from '../../../../../lib/errors';
 import { OcrFeature } from '@packages/application-ai-insights';
 import { AIGateway } from '@packages/infrastructure-ai-clients';
-import { LocalModelProvider } from '@packages/infrastructure-ai-clients';
 
 const gateway = new AIGateway();
 const ocrFeature = new OcrFeature(gateway);

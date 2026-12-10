@@ -7,7 +7,6 @@ import { AssistantFeature } from '@packages/application-ai-insights';
 import { QueryClassifier } from '@packages/application-ai';
 import { ContextAssembler } from '@packages/application-ai';
 import { AIGateway } from '@packages/infrastructure-ai-clients';
-import { LocalModelProvider } from '@packages/infrastructure-ai-clients';
 
 const classifier = new QueryClassifier();
 const contextAssembler = new ContextAssembler();
