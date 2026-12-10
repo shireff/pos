@@ -2,9 +2,21 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import crypto from 'crypto';
 
-const SUPER_ADMIN_EMAIL = 'superadmin@pos.local';
-const SUPER_ADMIN_PASSWORD = 'SuperAdmin@2026';
-const SUPER_ADMIN_MFA_SECRET = 'JBSWY3DPEHPK3PXP';
+// Credentials are never committed. Supply them through the environment
+// (npm run mongo:seed loads .env via dotenv-cli) before running this seed.
+const ENV_SUPER_ADMIN_EMAIL = 'SUPER_ADMIN_EMAIL';
+const ENV_SUPER_ADMIN_PASSWORD = 'SUPER_ADMIN_PASSWORD';
+const ENV_SUPER_ADMIN_MFA_SECRET = 'SUPER_ADMIN_MFA_SECRET';
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value || value.trim() === '') {
+    throw new Error(
+      `Missing required environment variable ${name}. Set it in .env before running the platform admin seed. There is no default value.`,
+    );
+  }
+  return value;
+}
 
 function createPasswordHash(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -13,15 +25,19 @@ function createPasswordHash(password: string): string {
 }
 
 export async function seed(db: any) {
+  const superAdminEmail = requireEnv(ENV_SUPER_ADMIN_EMAIL);
+  const superAdminPassword = requireEnv(ENV_SUPER_ADMIN_PASSWORD);
+  const superAdminMfaSecret = requireEnv(ENV_SUPER_ADMIN_MFA_SECRET);
+
   const col = db.collection('platform_admins');
   const now = new Date();
 
   const seedDocument: Record<string, unknown> = {
     _id: crypto.randomUUID(),
-    email: SUPER_ADMIN_EMAIL,
+    email: superAdminEmail,
     role: 'super_admin',
-    password_hash: createPasswordHash(SUPER_ADMIN_PASSWORD),
-    mfa_secret: SUPER_ADMIN_MFA_SECRET,
+    password_hash: createPasswordHash(superAdminPassword),
+    mfa_secret: superAdminMfaSecret,
     is_mfa_enrolled: true,
     is_active: true,
     failed_login_attempts: 0,
@@ -36,7 +52,7 @@ export async function seed(db: any) {
 
   try {
     await col.updateOne(
-      { email: SUPER_ADMIN_EMAIL },
+      { email: superAdminEmail },
       {
         $set: setFields,
         $setOnInsert: { _id, email },
@@ -54,5 +70,5 @@ export async function seed(db: any) {
     throw err;
   }
 
-  console.log(`Seeded platform super admin: ${SUPER_ADMIN_EMAIL}`);
+  console.log(`Seeded platform super admin: ${superAdminEmail}`);
 }
