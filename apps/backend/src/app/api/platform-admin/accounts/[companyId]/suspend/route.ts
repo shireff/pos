@@ -1,35 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SuspendTenant } from '@packages/application-identity';
 import { ValidationError, handleApiError } from '../../../../../../lib/errors';
-import { requirePlatformAdmin } from '../../../../../../lib/rbac';
 import { platformAdminActionRepository } from '../../../../../../lib/platform-admin-audit';
 import { SuspendSchema } from '@packages/shared-kernel';
-import { PlatformAdminUser } from '@packages/domain-platform-admin';
 import { Subscription } from '@packages/domain-billing';
 import { getMongoDb } from '../../../../../../lib/cloud-db';
+import { loadPlatformAdmin, requirePlatformAdminActor } from '../../../../../../lib/platform-admin-actor';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = Record<string, any>;
-
-const adminById = async (_id: string): Promise<PlatformAdminUser | null> => {
-  const db = await getMongoDb();
-  const adminDoc = await db.collection<Doc>('platform_admins').findOne({ is_active: true });
-  if (!adminDoc) return null;
-  return PlatformAdminUser.reconstitute({
-    id: String(adminDoc._id),
-    name: String(adminDoc.name ?? String(adminDoc.email).split('@')[0]),
-    email: String(adminDoc.email),
-    passwordHash: String(adminDoc.password_hash),
-    role: adminDoc.role as import('@packages/domain-platform-admin').PlatformAdminRole,
-    mfaSecret: adminDoc.mfa_secret ? String(adminDoc.mfa_secret) : null,
-    isMfaEnrolled: Boolean(adminDoc.mfa_secret),
-    isActive: Boolean(adminDoc.is_active),
-    failedLoginAttempts: Number(adminDoc.failed_login_attempts ?? 0),
-    lockedUntil: adminDoc.locked_until ? (adminDoc.locked_until as Date).toISOString() : null,
-    createdAt: adminDoc.created_at instanceof Date ? adminDoc.created_at.toISOString() : new Date().toISOString(),
-    updatedAt: adminDoc.updated_at instanceof Date ? adminDoc.updated_at.toISOString() : new Date().toISOString(),
-  });
-};
 
 const getSubscriptionByCompanyId = async (companyId: string): Promise<Subscription | null> => {
   const db = await getMongoDb();
@@ -100,7 +79,7 @@ const subscriptionRepo = {
   },
 };
 
-const useCase = new SuspendTenant(adminById, subscriptionRepo, async (action) => {
+const useCase = new SuspendTenant(loadPlatformAdmin, subscriptionRepo, async (action) => {
     await platformAdminActionRepository.record(action);
   });
 
@@ -110,7 +89,7 @@ export async function POST(
 ): Promise<NextResponse> {
   const { companyId } = await context.params;
   try {
-    await requirePlatformAdmin(request);
+    const { adminId } = await requirePlatformAdminActor(request);
     const body = await request.json();
     const parsed = SuspendSchema.safeParse(body);
 
@@ -118,9 +97,6 @@ export async function POST(
       throw new ValidationError(`Invalid request: ${parsed.error.message}`);
     }
 
-    const db = await getMongoDb();
-    const adminDoc = await db.collection('platform_admins').findOne({ is_active: true });
-    const adminId = adminDoc?._id?.toString() || 'admin_demo';
 
     const result = await useCase.execute({
       companyId,
