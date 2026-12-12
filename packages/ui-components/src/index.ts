@@ -160,6 +160,18 @@ export type {
 /* Platform contract: what a screen may assume about the shell it runs in. */
 export * from './platform';
 
+/* Permissions: what the signed-in person may do, for every shell and screen. */
+export {
+  canOpenReports,
+  canWithCodes,
+  readSessionPermissions,
+  resetSessionPermissions,
+  sessionIdentity,
+  useSessionPermissions,
+} from './permissions/session-permissions';
+export { REPORT_CODES } from './permissions/session-permissions';
+export type { PermissionStatus, SessionPermissions } from './permissions/session-permissions';
+
 /* Printing: the tenant layout editor and the preview beside it. */
 export { PrintTemplateEditor } from './printing/PrintTemplateEditor';
 export type { PrintTemplateEditorProps } from './printing/PrintTemplateEditor';

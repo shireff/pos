@@ -13,6 +13,8 @@ import {
   TenantHeader,
   PosScreen,
   usePlatformSession,
+  useSessionPermissions,
+  canOpenReports,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 import { rollingBackup } from '../lib/backup/rolling-backup-controller';
@@ -119,6 +121,9 @@ export default function App() {
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
+  // What this person may do, from the same list the API enforces. Every gate on
+  // this screen reads it, and it is empty until the list has arrived.
+  const permissions = useSessionPermissions();
   const auth = useAppSelector((state: RootState) => state.auth);
   const system = useAppSelector((state: RootState) => state.system);
   const subscription = system.subscription;
@@ -359,13 +364,15 @@ export default function App() {
               >
                 <Icon name="percent" size={16} /> Pricing
               </button>
-              <button
-                type="button"
-                className={`top-nav__item${activeView === 'reports' ? ' active' : ''}`}
-                onClick={() => setActiveView('reports')}
-              >
-                <Icon name="bar-chart" size={16} /> Reports
-              </button>
+              {canOpenReports(permissions) && (
+                <button
+                  type="button"
+                  className={`top-nav__item${activeView === 'reports' ? ' active' : ''}`}
+                  onClick={() => setActiveView('reports')}
+                >
+                  <Icon name="bar-chart" size={16} /> Reports
+                </button>
+              )}
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'discount-rules' ? ' active' : ''}`}
@@ -433,12 +440,15 @@ export default function App() {
               </div>
           </nav>
           <Suspense fallback={<RouteSkeleton />}>
-          {activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> :           activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'reports' ? (() => {
-            const roles = auth.branchRoles ?? [];
-            if (roles.includes('reports.all_branches')) return <OwnerDashboard isOffline={isOffline} />;
-            if (roles.includes('reports.view.inventory')) return <BranchManagerDashboard isOffline={isOffline} />;
-            return <CashierDashboard isOffline={isOffline} />;
-          })() : <PosScreen />}
+          {activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'reports' ? (
+            // The dashboard is the most a person may see, decided by the same
+            // codes the API enforces rather than by a role list nothing filled.
+            permissions.can('reports.all_branches')
+              ? <OwnerDashboard isOffline={isOffline} />
+              : permissions.can('reports.view.inventory')
+                ? <BranchManagerDashboard isOffline={isOffline} />
+                : <CashierDashboard isOffline={isOffline} />
+          ) : <PosScreen />}
           </Suspense>
 
           <HealthScreen {...status} />

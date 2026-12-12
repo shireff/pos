@@ -13,6 +13,8 @@ import {
   LicenseStatusPanel,
   PosScreen,
   usePlatformSession,
+  useSessionPermissions,
+  canOpenReports,
 } from '@packages/ui-components';
 import { CatalogScreen } from '@packages/ui-components/screens/catalog/CatalogScreen';
 import { CapacitorHealthBridge } from '../bootstrap/capacitor-health.bridge';
@@ -56,6 +58,9 @@ export default function AndroidPage() {
   usePlatformSession();
   const t = useT();
   const dispatch = useAppDispatch();
+  // The same list the desktop reads and the API enforces. Empty until it arrives,
+  // so a tab that needs a permission is simply not offered while it waits.
+  const permissions = useSessionPermissions();
   const auth = useAppSelector((s) => s.auth);
   const system = useAppSelector((s) => s.system);
   const license = useAppSelector((s) => s.license);
@@ -220,7 +225,7 @@ export default function AndroidPage() {
     );
   }
 
-  const tabs: { id: ActiveTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
+  const tabs: { id: ActiveTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = ([
     { id: 'catalog', label: t('catalog.products'), icon: 'package' },
     { id: 'categories', label: t('categories.title'), icon: 'tag' },
     { id: 'purchasing', label: t('purchasing.title'), icon: 'shopping-cart' },
@@ -236,7 +241,12 @@ export default function AndroidPage() {
     { id: 'backup', label: t('backup.title'), icon: 'archive' },
     // A tablet-only shop has to be able to ask for a license too.
     { id: 'license', label: t('license.title'), icon: 'shield' },
-  ];
+  ] as { id: ActiveTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[]).filter(
+    // Reports are not everybody's, and "may see reports" is several codes, not
+    // one. The desktop asks the same question, so the two shells offer the same
+    // tabs rather than one hiding a screen the other shows.
+    (tab) => tab.id !== 'reports' || canOpenReports(permissions),
+  );
 
   return (
     <TenantBrandProvider brand={{ companyName: license.companyName, license: license.license }}>

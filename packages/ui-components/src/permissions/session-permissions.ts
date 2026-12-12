@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { client } from '../platform/api-client';
 import { ApiEndpoints } from '../platform/endpoints';
+import { useSharedSelector } from '../store/hooks';
 
 /**
- * What the signed-in person may do, as the register needs it.
+ * What the signed-in person may do, as every screen needs it.
  *
  * The server already refuses an action the token does not carry; this exists so
- * the screen does not offer an action that will be refused. The two have to
- * agree, so both read the same codes: the API enforces them from the verified
- * token, and this reads the same list from `/api/auth/me`.
+ * a screen does not offer an action that will be refused. The two have to agree,
+ * so both read the same codes: the API enforces them from the verified token,
+ * and this reads the same list from `/api/auth/me`.
  *
  * Everything here fails closed. Until the list has actually arrived the screen
  * knows nothing about the person, and "knows nothing" must render as "no
  * permission", never as "all permissions": a register that shows every button
  * while it waits is a register that shows a cashier the refund button.
+ *
+ * The list belongs to one session, not to the app run. It is cached against the
+ * person it was read for, so a cashier who signs out and an owner who signs in on
+ * the same till cannot inherit the cashier's list: a cache entry for another
+ * session is never read, and a read that arrives late is never applied.
  */
 export type PermissionStatus = 'loading' | 'ready' | 'failed';
 
@@ -28,10 +34,10 @@ export interface SessionPermissions {
  * The decision itself, kept as a pure function so it can be tested without a
  * React tree and without a network call.
  *
- * The wildcard is honoured because the server honours it: rbac.ts hands an
- * Owner the single code `*`, and every API guard treats it as "any code". If
- * this read the list literally, an Owner would open the register and find no
- * buttons at all, which is the same divergence in the other direction.
+ * The wildcard is honoured because the server honours it: rbac.ts hands an Owner
+ * the single code `*`, and every API guard treats it as "any code". If this read
+ * the list literally, an Owner would open the register and find no buttons at
+ * all, which is the same divergence in the other direction.
  */
 export function canWithCodes(
   status: PermissionStatus,
@@ -42,78 +48,147 @@ export function canWithCodes(
   return codes.includes('*') || codes.includes(code);
 }
 
+/**
+ * Every code that opens some part of the reports screen.
+ *
+ * The report routes are guarded per report (`reports.view.sales` for the daily
+ * figures, `reports.view.financial` for profit and loss), so "may see reports" is
+ * not one code. Both shells ask this one question in the same way, which is what
+ * stops a till offering a screen the desktop refuses, or the reverse.
+ */
+export const REPORT_CODES = [
+  'reports.view',
+  'reports.view.sales',
+  'reports.view.financial',
+  'reports.view.inventory',
+  'reports.view.employees',
+  'reports.view.customers',
+  'reports.view.purchasing',
+  'reports.all_branches',
+  'reports.branch_comparison.view',
+] as const;
+
+/** True when the person may open any report at all. */
+export function canOpenReports(permissions: SessionPermissions): boolean {
+  if (permissions.status !== 'ready') return false;
+  return REPORT_CODES.some((code) => permissions.can(code));
+}
+
+/**
+ * Which session a permission list belongs to.
+ *
+ * A token is what makes a session; the person is what the list is about. Signing
+ * out ends the identity, and signing in as somebody else starts a different one,
+ * so nothing cached for the first person can be read for the second.
+ */
+export function sessionIdentity(
+  token: string | null | undefined,
+  userId: string | null | undefined,
+): string | null {
+  if (typeof token !== 'string' || token.trim().length === 0) return null;
+  const id = typeof userId === 'string' ? userId.trim() : '';
+  return id.length > 0 ? `user:${id}` : `token:${token.trim()}`;
+}
+
 interface LoadedPermissions {
+  readonly identity: string;
   readonly status: PermissionStatus;
   readonly codes: readonly string[];
 }
 
 let cached: LoadedPermissions | null = null;
-let inFlight: Promise<LoadedPermissions> | null = null;
+let inFlight: { identity: string; promise: Promise<LoadedPermissions> } | null = null;
 
-/** Forgets the cached list. Tests use it; a sign-out should call it too. */
+/** Forgets the cached list. A sign-out, and tests, call it. */
 export function resetSessionPermissions(): void {
   cached = null;
   inFlight = null;
 }
 
-async function fetchPermissions(): Promise<LoadedPermissions> {
+async function fetchPermissions(identity: string): Promise<LoadedPermissions> {
   try {
     const response = await client.get(ApiEndpoints.AuthMe);
     const codes = response.data?.data?.branchRoles;
     if (!Array.isArray(codes)) {
       // A body without the list is not a person with every permission.
-      return { status: 'failed', codes: [] };
+      return { identity, status: 'failed', codes: [] };
     }
-    return { status: 'ready', codes: codes.filter((code): code is string => typeof code === 'string') };
+    return {
+      identity,
+      status: 'ready',
+      codes: codes.filter((code): code is string => typeof code === 'string'),
+    };
   } catch {
-    return { status: 'failed', codes: [] };
+    return { identity, status: 'failed', codes: [] };
   }
-}
-
-function load(): Promise<LoadedPermissions> {
-  if (cached) return Promise.resolve(cached);
-  if (!inFlight) {
-    inFlight = fetchPermissions().then((result) => {
-      cached = result;
-      inFlight = null;
-      return result;
-    });
-  }
-  return inFlight;
 }
 
 /**
- * The permission list for the current session, fetched once per app run.
+ * Reads the list for one session, sharing an in-flight read between screens so a
+ * till with four panels does not send four requests.
  *
- * One fetch is shared by every screen that asks, so a till with four panels
- * does not send four requests, and a failure is not retried in a loop: the
- * screen keeps rendering without the gated actions until the session changes.
+ * Exported so the rule that matters can be tested without a React tree: an answer
+ * is only ever cached under the session it was read for.
+ */
+export function readSessionPermissions(identity: string): Promise<LoadedPermissions> {
+  if (cached && cached.identity === identity) return Promise.resolve(cached);
+  if (inFlight && inFlight.identity === identity) return inFlight.promise;
+
+  const promise = fetchPermissions(identity).then((entry) => {
+    if (inFlight?.identity === identity) inFlight = null;
+    cached = entry;
+    return entry;
+  });
+  inFlight = { identity, promise };
+  return promise;
+}
+
+/**
+ * The permission list for the current session.
+ *
+ * One read is shared by every screen that asks, and a failure is not retried in a
+ * loop: the screen keeps rendering without the gated actions until the session
+ * changes. A session change is a different identity, which is a different read.
  */
 export function useSessionPermissions(): SessionPermissions {
-  const [state, setState] = useState<LoadedPermissions>(
-    cached ?? { status: 'loading', codes: [] },
+  const token = useSharedSelector((state) => state.auth?.token ?? null);
+  const userId = useSharedSelector((state) => state.auth?.user?.id ?? null);
+  const identity = sessionIdentity(token, userId);
+
+  const [entry, setEntry] = useState<LoadedPermissions | null>(() =>
+    identity && cached && cached.identity === identity ? cached : null,
   );
 
   useEffect(() => {
-    let mounted = true;
-    if (cached?.status === 'ready') {
-      setState(cached);
-      return () => {
-        mounted = false;
-      };
+    if (!identity) {
+      // Nobody is signed in, so there is no list to keep.
+      resetSessionPermissions();
+      setEntry(null);
+      return;
     }
-    void load().then((result) => {
-      if (mounted) setState(result);
+
+    const known = cached && cached.identity === identity ? cached : null;
+    if (known) {
+      setEntry(known);
+      return;
+    }
+
+    let mounted = true;
+    setEntry(null);
+    void readSessionPermissions(identity).then((read) => {
+      // A read that lands after the session changed is not this session's answer.
+      if (mounted && read.identity === identity) setEntry(read);
     });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [identity]);
 
-  const can = useCallback(
-    (code: string) => canWithCodes(state.status, state.codes, code),
-    [state.status, state.codes],
-  );
+  const effective = entry && entry.identity === identity ? entry : null;
+  const status: PermissionStatus = effective?.status ?? 'loading';
+  const codes: readonly string[] = effective?.codes ?? [];
 
-  return { status: state.status, codes: state.codes, can };
+  const can = useCallback((code: string) => canWithCodes(status, codes, code), [status, codes]);
+
+  return { status, codes, can };
 }
