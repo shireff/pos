@@ -10,7 +10,12 @@ export interface AuthUserSnapshot {
 }
 
 export interface AuthSessionStorageEntry {
-  accessToken: string;
+  /**
+   * Held in memory only. Capacitor Preferences is plain SharedPreferences XML,
+   * not the Android Keystore, so the access token is never persisted there
+   * (Security.md §2.3).
+   */
+  accessToken: string | null;
   currentUser: AuthUserSnapshot;
   branchRoles: string[];
   isAuthenticated: boolean;
@@ -22,9 +27,9 @@ function parseStoredSession(value: string | null): AuthSessionStorageEntry | nul
   }
 
   try {
-    const parsed = JSON.parse(value) as AuthSessionStorageEntry;
+    const parsed = JSON.parse(value) as Partial<AuthSessionStorageEntry>;
     if (
-      typeof parsed.accessToken !== 'string' ||
+      !parsed ||
       typeof parsed.isAuthenticated !== 'boolean' ||
       !parsed.currentUser ||
       typeof parsed.currentUser.id !== 'string'
@@ -33,7 +38,8 @@ function parseStoredSession(value: string | null): AuthSessionStorageEntry | nul
     }
 
     return {
-      accessToken: parsed.accessToken,
+      // Never read a token back out of persistent storage.
+      accessToken: null,
       currentUser: parsed.currentUser,
       branchRoles: Array.isArray(parsed.branchRoles) ? parsed.branchRoles : [],
       isAuthenticated: parsed.isAuthenticated,
@@ -83,7 +89,11 @@ export async function setAuthSessionInStorage(session: AuthSessionStorageEntry):
     return;
   }
 
-  const payload = JSON.stringify(session);
+  const payload = JSON.stringify({
+    currentUser: session.currentUser,
+    branchRoles: session.branchRoles,
+    isAuthenticated: session.isAuthenticated,
+  });
   const preferences = await getCapacitorPreferences();
 
   if (preferences?.Preferences) {

@@ -3,7 +3,12 @@ import { isTauri, tauriInvoke } from '../../bootstrap/tauri-bridge';
 const STORAGE_KEY = 'smart_retail_os_auth_session';
 
 export interface AuthSessionStorageEntry {
-  token: string;
+  /**
+   * Held in memory (or in the OS credential store under Tauri) only. It is
+   * never written to browser storage: Security.md §2.3 allows the access token
+   * in memory or a secure storage API, not plaintext on disk.
+   */
+  token: string | null;
   user: {
     id: string;
     email: string;
@@ -12,19 +17,26 @@ export interface AuthSessionStorageEntry {
   } | null;
 }
 
+/** What the browser fallback persists: identity only, no credentials. */
+interface PersistedUserSnapshot {
+  user: AuthSessionStorageEntry['user'];
+}
+
 function parseStoredSession(value: string | null): AuthSessionStorageEntry | null {
   if (!value) {
     return null;
   }
 
   try {
-    const parsed = JSON.parse(value) as AuthSessionStorageEntry;
-    if (typeof parsed.token !== 'string') {
+    const parsed = JSON.parse(value) as Partial<AuthSessionStorageEntry>;
+    if (!parsed || typeof parsed !== 'object') {
       return null;
     }
 
+    // A token is never read back out of plaintext storage; a stored one is
+    // ignored so an older build cannot reintroduce it.
     return {
-      token: parsed.token,
+      token: null,
       user: parsed.user ?? null,
     };
   } catch {
@@ -56,19 +68,22 @@ export function getAuthSessionSync(): AuthSessionStorageEntry | null {
 }
 
 export async function setAuthSessionInStorage(session: AuthSessionStorageEntry): Promise<void> {
+  const snapshot: PersistedUserSnapshot = { user: session.user };
+
   if (!isTauri()) {
     if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     }
     return;
   }
 
   try {
+    // The OS credential store is a secure storage API, so the token may go there.
     await tauriInvoke<void>('save_auth_session', { session });
   } catch {
-    // Fall back to browser storage when native persistence fails.
+    // Fall back to browser storage without the token.
     if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     }
   }
 }
