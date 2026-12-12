@@ -17,21 +17,42 @@ const NOW = new Date('2026-12-12T09:00:00.000Z');
 const clock = { now: () => NOW };
 
 function memoryRepo(seed: License[] = []): LicenseRepository & { rows: License[] } {
-  const rows = [...seed];
+  // Rows are copies, the way a database is: reading a license and then changing
+  // it in memory must not change what is stored until it is written back.
+  const copy = (license: License): License => License.reconstitute(license.toProps());
+  const rows = seed.map(copy);
+  const byCompany = (companyId: string): License[] => rows.filter((l) => l.companyId === companyId);
+
   return {
     rows,
-    findById: async (id) => rows.find((l) => l.id === id) ?? null,
-    findByNumber: async (number) => rows.find((l) => l.licenseNumber === number) ?? null,
-    findByCompany: async (companyId) => rows.filter((l) => l.companyId === companyId),
-    findActiveByCompany: async (companyId) =>
-      rows.find((l) => l.companyId === companyId && l.storedStatus === 'active') ?? null,
-    findPendingByCompany: async (companyId) =>
-      rows.find((l) => l.companyId === companyId && l.storedStatus === 'pending') ?? null,
-    list: async () => rows,
+    findById: async (id) => {
+      const found = rows.find((l) => l.id === id);
+      return found ? copy(found) : null;
+    },
+    findByNumber: async (number) => {
+      const found = rows.find((l) => l.licenseNumber === number);
+      return found ? copy(found) : null;
+    },
+    findByCompany: async (companyId) => byCompany(companyId).map(copy),
+    findActiveByCompany: async (companyId) => {
+      const found = byCompany(companyId).find((l) => l.storedStatus === 'active');
+      return found ? copy(found) : null;
+    },
+    findPendingByCompany: async (companyId) => {
+      const found = byCompany(companyId).find((l) => l.storedStatus === 'pending');
+      return found ? copy(found) : null;
+    },
+    list: async () => rows.map(copy),
     save: async (license) => {
       const index = rows.findIndex((l) => l.id === license.id);
-      if (index >= 0) rows[index] = license;
-      else rows.push(license);
+      if (index >= 0) rows[index] = copy(license);
+      else rows.push(copy(license));
+    },
+    saveIfStatus: async (license, expectedStatus) => {
+      const index = rows.findIndex((l) => l.id === license.id && l.storedStatus === expectedStatus);
+      if (index === -1) return false;
+      rows[index] = copy(license);
+      return true;
     },
   };
 }
@@ -156,6 +177,34 @@ describe('ApproveLicense', () => {
     });
 
     expect(approved.storedStatus).toBe('active');
+  });
+
+  it('loses the race when the same pending license is approved twice', async () => {
+    const pending = License.requestPending({
+      companyId: 'company-1',
+      companyName: 'Shireff Trading',
+      requestedBy: 'user-1',
+      now: NOW,
+    });
+    const repo = memoryRepo([pending]);
+
+    // The second click read the row while it was still pending; the first
+    // click's write lands before it can. The conditional write matches nothing.
+    const stale = License.reconstitute(pending.toProps());
+    await new ApproveLicense(repo, clock).execute({ licenseId: pending.id, approvedBy: 'admin-1' });
+
+    const staleRead = {
+      ...repo,
+      findById: async () => stale,
+      findActiveByCompany: async () => null,
+    };
+
+    await expect(
+      new ApproveLicense(staleRead, clock).execute({ licenseId: pending.id, approvedBy: 'admin-2' }),
+    ).rejects.toMatchObject({ code: 'LICENSE_ALREADY_ACTIVE' });
+
+    // And the first approval is the one that stands.
+    expect(repo.rows[0].approvedBy).toBe('admin-1');
   });
 
   it('will not activate a second license while one is already active', async () => {
@@ -288,17 +337,38 @@ describe('enforcement guards', () => {
     });
   });
 
-  it('lets an existing terminal through and refuses when there is no license', async () => {
+  it('lets an existing terminal through', async () => {
     await expect(
       new PosRegistrationGuard(memoryRepo([active()]), terminals(1, true), clock).assertCanRegister(
         'company-1',
         'fp-1',
       ),
     ).resolves.toBeTruthy();
+  });
 
+  it('registers a terminal when the company has no license at all', async () => {
     await expect(
       new PosRegistrationGuard(memoryRepo(), terminals(0), clock).assertCanRegister('company-1', 'fp-1'),
-    ).rejects.toMatchObject({ code: 'LICENSE_NOT_ACTIVE' });
+    ).resolves.toBeNull();
+  });
+
+  it('applies the limit of a pending request without blocking registration', async () => {
+    const pending = License.requestPending({
+      companyId: 'company-1',
+      companyName: 'Shireff Trading',
+      requestedBy: 'user-1',
+      now: NOW,
+    });
+
+    // First terminal: allowed, because a pending license still registers.
+    await expect(
+      new PosRegistrationGuard(memoryRepo([pending]), terminals(0), clock).assertCanRegister('company-1', 'fp-1'),
+    ).resolves.toBeTruthy();
+
+    // Second one: refused by the single-POS default the request carries.
+    await expect(
+      new PosRegistrationGuard(memoryRepo([pending]), terminals(1), clock).assertCanRegister('company-1', 'fp-2'),
+    ).rejects.toMatchObject({ code: 'LICENSE_MULTIPLE_POS_NOT_ALLOWED' });
   });
 
   it('blocks selling without an active license', async () => {

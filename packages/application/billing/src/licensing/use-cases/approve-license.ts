@@ -35,6 +35,7 @@ export class ApproveLicense {
       throw LicenseError.alreadyActive(license.companyId);
     }
 
+    const expectedStatus = license.storedStatus;
     const before = { status: license.storedStatus, licenseName: license.licenseName };
     license.approve({
       approvedBy: input.approvedBy,
@@ -47,7 +48,12 @@ export class ApproveLicense {
       notes: input.notes,
     });
 
-    await this.licenses.save(license);
+    // Conditional write on the status we read: the second click of a double
+    // click matches nothing and is refused instead of overwriting the first
+    // approval.
+    const saved = await this.licenses.saveIfStatus(license, expectedStatus);
+    if (!saved) throw LicenseError.alreadyActive(license.companyId);
+
     await this.audit?.record({
       action: 'license_approved',
       licenseId: license.id,

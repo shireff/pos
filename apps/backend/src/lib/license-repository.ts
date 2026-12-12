@@ -75,10 +75,31 @@ export class MongoLicenseRepository implements LicenseRepository {
   public async save(license: License): Promise<void> {
     const db = await getMongoDb();
     const props = license.toProps();
-    await db.collection<Doc>('licenses').updateOne(
-      { _id: props.id },
-      {
-        $set: {
+    await db.collection<Doc>('licenses').updateOne({ _id: props.id }, buildWrite(props), { upsert: true });
+  }
+
+  /**
+   * The conditional write an approval depends on: the update carries the status
+   * the caller read, so a second approval of the same row matches nothing and is
+   * reported as a conflict instead of overwriting the first one.
+   */
+  public async saveIfStatus(license: License, expectedStatus: StoredLicenseStatus): Promise<boolean> {
+    const db = await getMongoDb();
+    const props = license.toProps();
+    const result = await db
+      .collection<Doc>('licenses')
+      .updateOne({ _id: props.id, status: expectedStatus }, buildWrite(props));
+    return result.matchedCount > 0;
+  }
+}
+
+/** The document update shared by save and the conditional write. */
+function buildWrite(props: ReturnType<License['toProps']>): {
+  $set: Record<string, unknown>;
+  $setOnInsert: Record<string, unknown>;
+} {
+  return {
+      $set: {
           company_id: props.companyId,
           license_number: props.licenseNumber,
           issued_by: props.issuedBy,
@@ -93,12 +114,9 @@ export class MongoLicenseRepository implements LicenseRepository {
           approved_by: props.approvedBy,
           notes: props.notes,
           updated_at: new Date(props.updatedAt),
-        },
-        $setOnInsert: { created_at: new Date(props.createdAt) },
       },
-      { upsert: true },
-    );
-  }
+      $setOnInsert: { created_at: new Date(props.createdAt) },
+  };
 }
 
 /** The company record a license is built from: its name is the proposed default. */

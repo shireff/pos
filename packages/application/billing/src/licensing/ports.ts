@@ -1,4 +1,9 @@
-import type { License, LicenseStatus, OfflineLicenseFile } from '@packages/domain-billing';
+import type {
+  License,
+  LicenseStatus,
+  OfflineLicenseFile,
+  StoredLicenseStatus,
+} from '@packages/domain-billing';
 
 /** How a license is persisted. The unique index on license_number backs `save`. */
 export interface LicenseRepository {
@@ -11,6 +16,14 @@ export interface LicenseRepository {
   findPendingByCompany(companyId: string): Promise<License | null>;
   list(filter?: LicenseListFilter): Promise<License[]>;
   save(license: License): Promise<void>;
+  /**
+   * Writes the license only if the stored record still holds `expectedStatus`.
+   *
+   * This is what makes an approval atomic: two clicks, or two admins, race on
+   * one pending row and exactly one of them matches. Returns false when nothing
+   * matched, which the caller reports as the license no longer being approvable.
+   */
+  saveIfStatus(license: License, expectedStatus: StoredLicenseStatus): Promise<boolean>;
 }
 
 export interface LicenseListFilter {
