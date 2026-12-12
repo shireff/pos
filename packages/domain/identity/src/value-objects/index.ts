@@ -83,5 +83,9 @@ export class DeviceFingerprint {
   }
 }
 
+// ─── Tenant identity ─────────────────────────────────────────────────────────
+export { TenantSlug, RESERVED_TENANT_SLUGS } from './tenant-slug';
+export type { TenantSlugError } from './tenant-slug';
+
 // ─── Re-export base for barrel consumers ─────────────────────────────────────
 export { DomainEventBase };

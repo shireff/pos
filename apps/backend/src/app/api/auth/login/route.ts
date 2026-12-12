@@ -1,13 +1,19 @@
 import { recordAuditEntryFor } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthenticateUser } from '@packages/application-identity';
-import { handleApiError, ValidationError, UnauthorizedError } from '../../../../lib/errors';
+import {
+  handleApiError,
+  ValidationError,
+  UnauthorizedError,
+  TenantMismatchError,
+} from '../../../../lib/errors';
 import { JwtTokenIssuer } from '../../../../lib/token';
 import { ScryptPasswordHasher } from '../../../../lib/password';
 import { MongoDeviceRepository } from '../../../../lib/device-repository';
 import { MongoRefreshTokenRepository } from '../../../../lib/refresh-tokens';
 import { MongoUserRepository } from '../../../../lib/user-repository';
 import { resolvePermissionCodes } from '../../../../lib/user-permissions';
+import { requireTenant } from '../../../../lib/tenant';
 
 // ─── Route Handler ────────────────────────────────────────────────────────────
 
@@ -17,22 +23,42 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       email?: string;
       password?: string;
       companyId?: string;
+      tenantSlug?: string;
       deviceFingerprint?: string;
       deviceType?: 'desktop' | 'android';
     };
 
-    const { email, password, companyId, deviceFingerprint, deviceType } = body;
+    const { email, password, deviceFingerprint, deviceType } = body;
 
-    if (!email || !password || !companyId || !deviceFingerprint || !deviceType) {
-      throw new ValidationError('email, password, companyId, deviceFingerprint, and deviceType are required');
+    if (!email || !password || !deviceFingerprint || !deviceType) {
+      throw new ValidationError('email, password, deviceFingerprint, and deviceType are required');
     }
+
+    // The tenant comes from the link the request arrived on — the client's own
+    // subdomain, or the slug a licensed desktop/offline install was issued. It is
+    // never taken from the body: a body field would let a caller choose which
+    // tenant's users to authenticate against, which is the same hole that was
+    // closed for companyId across the rest of the API.
+    const tenant = await requireTenant(request);
+
+    // A body that names a tenant is checked against the link rather than obeyed.
+    // Silently ignoring it would let a misconfigured client keep working while
+    // sending the wrong tenant forever; refusing it names the mistake.
+    if (body.tenantSlug && body.tenantSlug.trim().toLowerCase() !== tenant.slug) {
+      throw new TenantMismatchError(tenant.slug, body.tenantSlug);
+    }
+    if (body.companyId && body.companyId !== tenant.companyId) {
+      throw new TenantMismatchError(tenant.slug, body.companyId);
+    }
+
+    const companyId = tenant.companyId;
 
     const result = await new AuthenticateUser(
       new MongoUserRepository(),
       new MongoDeviceRepository(),
       new ScryptPasswordHasher(),
       new JwtTokenIssuer(),
-    ).execute({ email, password, companyId, deviceFingerprint, deviceType });
+    ).execute({ email, password, companyId, tenantSlug: tenant.slug, deviceFingerprint, deviceType });
 
     // ── Resolve permissions from DB ───────────────────────────────────────────
     const permissionCodes = await resolvePermissionCodes(result.user.id, companyId);
@@ -42,6 +68,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const accessToken = tokenIssuer.issueAccessToken({
       userId: result.user.id,
       companyId: result.user.companyId,
+      tenantSlug: tenant.slug,
       branchRoles: permissionCodes,
     });
 
@@ -53,6 +80,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       tokenHash: tokenIssuer.hashToken(result.refreshToken),
       userId: result.user.id,
       companyId: result.user.companyId,
+      tenantSlug: tenant.slug,
       branchRoles: permissionCodes,
       deviceId: result.device.id,
       issuedAt: new Date().toISOString(),
@@ -81,7 +109,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         data: {
           accessToken,
           refreshToken: result.refreshToken,
-          user: { id: result.user.id, companyId: result.user.companyId, name: result.user.name, email: result.user.email },
+          user: {
+            id: result.user.id,
+            companyId: result.user.companyId,
+            tenantSlug: tenant.slug,
+            name: result.user.name,
+            email: result.user.email,
+          },
+          tenant: { slug: tenant.slug, link: tenant.link, name: tenant.name },
           device: { id: result.device.id, deviceFingerprint: result.device.deviceFingerprint, deviceType: result.device.deviceType },
         },
       },

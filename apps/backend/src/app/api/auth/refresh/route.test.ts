@@ -95,6 +95,7 @@ function seedSession(token: string, deviceId: string | null): void {
     token_hash: hash(token),
     user_id: 'user-1',
     company_id: 'company-1',
+    tenant_slug: 'test-tenant',
     branch_roles: ['sales.view', 'sales.refund.approve'],
     device_id: deviceId,
     issued_at: new Date('2026-01-01T00:00:00.000Z'),

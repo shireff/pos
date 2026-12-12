@@ -164,7 +164,12 @@ const TENANT_SIGNING_KEY = vi.hoisted(() => {
 /** A well-formed tenant JWT (the shape /v1/* issues). */
 function tenantToken(): string {
   return jwt.sign(
-    { userId: 'user-1', companyId: 'company-1', branchRoles: ['sales.create'] },
+    {
+      userId: 'user-1',
+      companyId: 'company-1',
+      tenantSlug: 'test-tenant',
+      branchRoles: ['sales.create'],
+    },
     TENANT_SIGNING_KEY,
     { expiresIn: '15m' },
   );

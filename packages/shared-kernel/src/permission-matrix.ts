@@ -12,6 +12,9 @@ export const ALL_PERMISSION_CODES = [
   'users.create',
   'users.edit',
   'users.deactivate',
+  // Resetting another user's password inside the tenant. Owner-only by default:
+  // it is the one user-management action that hands over an account.
+  'users.reset_password',
   'roles.view',
   'roles.create_custom',
   'roles.edit',
@@ -23,6 +26,10 @@ export const ALL_PERMISSION_CODES = [
   'catalog.create',
   'catalog.edit',
   'catalog.delete',
+  // Menu sub-groups: the category tree a cashier builds so the till is
+  // categorised. Added with the three-role model, because "add sub-groups" was a
+  // capability the product asked a cashier to hold and no code expressed it.
+  'catalog.category.manage',
   'catalog.price.edit',
   'catalog.barcode.generate',
   'catalog.bundle.configure',
@@ -106,6 +113,8 @@ export const ALL_PERMISSION_CODES = [
   'settings.branch.edit',
   'settings.hardware.configure',
   'settings.localization.edit',
+  // The tenant's receipt font and size (ReceiptSettings). Owner-only by default.
+  'settings.receipt.edit',
   'devices.view',
   'devices.manage',
   'backup.trigger_manual',
@@ -140,8 +149,32 @@ export const ALL_PERMISSION_CODES = [
 
 type PermissionMatrixValue = readonly PermissionCode[];
 
+/**
+ * The permission codes that belong to the Platform Administration realm.
+ *
+ * No tenant role may hold one of these, including Owner: Platform Administration
+ * is a separate authentication realm with its own signing key (Security.md §11.1),
+ * and a tenant Owner who held `platform.accounts.suspend` in a token would be a
+ * privilege-escalation path the realm split exists to prevent. Owner used to be
+ * built from the whole catalog, which silently included these; it is built from
+ * the tenant codes instead, and `tenant-roles.test.ts` holds the line.
+ */
+export const PLATFORM_PERMISSION_CODES: readonly PermissionCode[] = ALL_PERMISSION_CODES.filter(
+  (code) => code.startsWith('platform.'),
+) as readonly PermissionCode[];
+
+/** Every permission code a tenant role may hold, in catalog order. */
+export const TENANT_PERMISSION_CODES: readonly PermissionCode[] = ALL_PERMISSION_CODES.filter(
+  (code) => !code.startsWith('platform.'),
+) as readonly PermissionCode[];
+
+/** True when the code belongs to the Platform Administration realm. */
+export function isPlatformPermission(code: string): boolean {
+  return code.startsWith('platform.');
+}
+
 export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue> = {
-  Owner: [...ALL_PERMISSION_CODES],
+  Owner: [...TENANT_PERMISSION_CODES],
   'Company Administrator': [
     'company.view',
     'company.edit',
@@ -159,12 +192,16 @@ export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue
     'catalog.view',
     'catalog.create',
     'catalog.edit',
+    'catalog.category.manage',
     'inventory.view',
     'inventory.adjust',
     'inventory.batch.manage',
     'sales.create',
     'sales.view',
+    'sales.return.create',
     'sales.discount.apply',
+    'sales.shift.open_close',
+    'payments.tender.record',
     'purchasing.po.create',
     'purchasing.po.approve',
     'customers.view',
@@ -211,12 +248,20 @@ export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue
     'sync.status.view',
     'subscription.view',
   ],
+  // Cashier is the till role the product describes: sell, take returns, add and
+  // edit items with their images, and build the menu's sub-groups.
   Cashier: [
     'sales.create',
     'sales.view',
+    'sales.return.create',
+    'sales.shift.open_close',
     'customers.view',
     'customers.create',
     'payments.tender.record',
+    'catalog.view',
+    'catalog.create',
+    'catalog.edit',
+    'catalog.category.manage',
     'subscription.view',
   ],
   'Inventory Manager': [

@@ -46,6 +46,12 @@ export const AUDIT_ACTION_CODES = [
     description: 'A user changed their password.',
   },
   {
+    code: 'user.password_reset',
+    category: 'Authentication',
+    event: 'UserAuthenticated',
+    description: 'Another user inside the tenant reset this password. The password is never recorded.',
+  },
+  {
     code: 'user.pin_changed',
     category: 'Authentication',
     event: 'OfflinePinChanged',
@@ -54,6 +60,12 @@ export const AUDIT_ACTION_CODES = [
 
   // ── Permissions and roles ────────────────────────────────────────────────
   {
+    code: 'tenant.created',
+    category: 'Permissions and roles',
+    event: 'TenantCreated',
+    description: 'A client was added: its slug, its three roles and its first Owner user were created.',
+  },
+  {
     code: 'role.permission_changed',
     category: 'Permissions and roles',
     event: 'PermissionRoleChanged',
@@ -61,6 +73,12 @@ export const AUDIT_ACTION_CODES = [
   },
 
   // ── Catalog and pricing ──────────────────────────────────────────────────
+  {
+    code: 'settings.receipt_changed',
+    category: 'Catalog and pricing',
+    event: 'SettingsChanged',
+    description: 'The receipt font or size of this tenant was changed by its Owner.',
+  },
   {
     code: 'product.price_changed',
     category: 'Catalog and pricing',

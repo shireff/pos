@@ -5,6 +5,8 @@ export interface AuthenticateUserInput {
   email: string;
   password: string;
   companyId: string;
+  /** The tenant this sign-in is for, resolved from the link the request arrived on. */
+  tenantSlug: string;
   deviceFingerprint: string;
   deviceType: 'desktop' | 'android';
 }
@@ -53,6 +55,7 @@ export class AuthenticateUser {
     const accessToken = this.tokenIssuer.issueAccessToken({
       userId: user.id,
       companyId: user.companyId,
+      tenantSlug: input.tenantSlug,
       branchRoles: [],
     });
     const refreshToken = this.tokenIssuer.issueRefreshToken();

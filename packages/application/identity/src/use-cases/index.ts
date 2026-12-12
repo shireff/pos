@@ -62,6 +62,13 @@ export type {
   SetOfflinePinInput,
   SetOfflinePinOutput,
 } from './offline-pin-login';
+export { ProvisionTenant } from './provision-tenant';
+export type {
+  ProvisionTenantInput,
+  ProvisionTenantOutput,
+  ProvisionTenantFailure,
+  TenantProvisioningPorts,
+} from './provision-tenant';
 export type {
   UserRepository,
   RoleRepository,

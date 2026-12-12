@@ -464,8 +464,11 @@ fails `audit-action-codes.test.ts`.
 | `user.logout` | Authentication | UserAuthenticated | A user signed out and their refresh token was revoked. |
 | `user.login_failed` | Authentication | UserLoginFailed | A sign-in attempt failed. The credential is never recorded. |
 | `user.password_changed` | Authentication | UserAuthenticated | A user changed their password. |
+| `user.password_reset` | Authentication | UserAuthenticated | Another user inside the tenant reset this password. The password is never recorded. |
 | `user.pin_changed` | Authentication | OfflinePinChanged | A user set or changed the offline PIN. The PIN is never recorded. |
+| `tenant.created` | Permissions and roles | TenantCreated | A client was added: its slug, its three roles and its first Owner user were created. |
 | `role.permission_changed` | Permissions and roles | PermissionRoleChanged | A role gained or lost a permission, or a user was assigned a role. |
+| `settings.receipt_changed` | Catalog and pricing | SettingsChanged | The receipt font or size of this tenant was changed by its Owner. |
 | `product.price_changed` | Catalog and pricing | ProductUpdated | A price change was requested, approved or rejected. |
 | `product.archived` | Catalog and pricing | ProductArchived | A product was archived. |
 | `stock.adjusted` | Inventory | StockMovementRecorded | Stock was adjusted by hand, with a reason. |

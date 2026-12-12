@@ -5,6 +5,12 @@ export interface ReceiptLine {
   unitPricePiasters: number;
 }
 
+/** How the tenant wants its receipts printed. Mirrors ReceiptFormat in application/sales. */
+export interface ReceiptFormat {
+  fontFamily: 'A' | 'B';
+  fontSize: 1 | 2 | 3;
+}
+
 /** Language-agnostic payload produced by the application/UI layer. */
 export interface ReceiptPayload {
   orderId: string;
@@ -16,6 +22,8 @@ export interface ReceiptPayload {
   branchName: string;
   cashierId: string;
   createdAt?: string;
+  /** The tenant's receipt font and size; omitted means the printer's defaults. */
+  format?: ReceiptFormat;
 }
 
 /** Result of a print attempt. */

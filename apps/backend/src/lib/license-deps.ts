@@ -25,6 +25,7 @@ import {
   MongoPosTerminalRegistry,
 } from './license-repository';
 import { signOfflineLicense } from './license-signing';
+import { getMongoDb } from './cloud-db';
 
 /**
  * One wiring point for licensing.
@@ -56,8 +57,20 @@ export interface LicenseDeps {
 const platformSigner: OfflineLicenseSigner = {
   keyId: 'platform-license-key-1',
   sign: async (license: License, signedAt: Date): Promise<OfflineLicenseFile> =>
-    signOfflineLicense(license, signedAt),
+    // The licence carries the client's slug, read from the tenant's own record at
+    // signing time: it is what the install sends to name its tenant afterwards.
+    signOfflineLicense(license, signedAt, await tenantSlugFor(license.companyId)),
 };
+
+/** The tenant slug of the company a licence belongs to, or undefined when unknown. */
+async function tenantSlugFor(companyId: string): Promise<string | undefined> {
+  const db = await getMongoDb();
+  const doc = await db
+    .collection<Record<string, unknown> & { _id: string }>('companies')
+    .findOne({ _id: companyId }, { projection: { slug: 1 } });
+  const slug = doc?.slug;
+  return typeof slug === 'string' && slug.length > 0 ? slug : undefined;
+}
 
 function buildDeps(): LicenseDeps {
   const licenses = new MongoLicenseRepository();

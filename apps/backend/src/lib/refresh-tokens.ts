@@ -13,6 +13,7 @@ interface RefreshTokenDoc {
   token_hash: string;
   user_id: string;
   company_id: string;
+  tenant_slug: string;
   branch_roles: string[];
   device_id: string | null;
   issued_at: Date;
@@ -28,6 +29,7 @@ function toRecord(doc: RefreshTokenDoc): RefreshTokenRecord {
     tokenHash: doc.token_hash,
     userId: doc.user_id,
     companyId: doc.company_id,
+    tenantSlug: doc.tenant_slug,
     branchRoles: Array.isArray(doc.branch_roles) ? doc.branch_roles : [],
     deviceId: doc.device_id ?? null,
     issuedAt: toIso(doc.issued_at),
@@ -53,6 +55,7 @@ export class MongoRefreshTokenRepository implements RefreshTokenRepository {
           token_hash: record.tokenHash,
           user_id: record.userId,
           company_id: record.companyId,
+          tenant_slug: record.tenantSlug,
           branch_roles: record.branchRoles,
           device_id: record.deviceId,
           issued_at: new Date(record.issuedAt),

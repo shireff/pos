@@ -144,6 +144,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '029_license_delivery_fields',
     note: 'Licensing: records the last time a client fetched its license and which license it got.',
   },
+  {
+    name: '030_tenant_identity_schema',
+    note: 'Tenant identity: a unique slug on companies with a backfill for existing tenants, and the receipt settings row the Owner edits.',
+  },
 ];
 
 /**

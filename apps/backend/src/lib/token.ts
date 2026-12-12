@@ -20,6 +20,14 @@ const PLATFORM_ADMIN_AUDIENCE = 'platform-admin';
 export interface TenantTokenPayload {
   userId: string;
   companyId: string;
+  /**
+   * The tenant the token was minted on. The token is only valid on that tenant's
+   * link: the resolver compares this value against the link the request arrived on
+   * and refuses a mismatch (tenant.ts). It is required, not optional — a token
+   * without it cannot be checked against a link at all, so it is not a tenant
+   * token.
+   */
+  tenantSlug: string;
   branchRoles: string[];
   branchId?: string;
   role?: string;
@@ -44,10 +52,12 @@ export function verifyTenantAccessToken(token: string): TenantTokenPayload | nul
     if (payload.aud === PLATFORM_ADMIN_AUDIENCE) return null;
 
     if (typeof payload.userId !== 'string' || typeof payload.companyId !== 'string') return null;
+    if (typeof payload.tenantSlug !== 'string' || payload.tenantSlug.length === 0) return null;
 
     return {
       userId: payload.userId,
       companyId: payload.companyId,
+      tenantSlug: payload.tenantSlug,
       branchRoles: Array.isArray(payload.branchRoles)
         ? payload.branchRoles.filter((code): code is string => typeof code === 'string')
         : [],
@@ -81,6 +91,7 @@ export class JwtTokenIssuer implements TokenIssuer {
   public issueAccessToken(payload: {
     userId: string;
     companyId: string;
+    tenantSlug: string;
     branchRoles: string[];
   }): string {
     return jwt.sign(payload, JWT_SECRET, {
@@ -99,7 +110,7 @@ export class JwtTokenIssuer implements TokenIssuer {
 
   public verifyAccessToken(
     token: string,
-  ): { userId: string; companyId: string; branchRoles: string[] } | null {
+  ): { userId: string; companyId: string; tenantSlug: string; branchRoles: string[] } | null {
     return verifyTenantAccessToken(token);
   }
 }

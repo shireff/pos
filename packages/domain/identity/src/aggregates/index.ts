@@ -1,4 +1,5 @@
 import { Identifier } from '@packages/shared-kernel';
+import { TenantSlug } from '../value-objects/tenant-slug';
 
 // ─── Company ─────────────────────────────────────────────────────────────────
 
@@ -19,6 +20,12 @@ export type BusinessType =
 /** Input shape for creating or rehydrating a company aggregate. */
 export interface CompanyProps {
   id: string;
+  /**
+   * The tenant's slug: unique across the platform, the left-most label of the
+   * client's web link, and the identifier a desktop/offline install is licensed
+   * for. It is the only tenant identifier the system has.
+   */
+  slug: string;
   name: string;
   businessType: BusinessType;
   defaultCurrency: string; // ISO 4217 e.g. 'EGP'
@@ -40,6 +47,8 @@ export interface CompanyProps {
 /** Tenant company aggregate representing the root organization for licensing and access control. */
 export class Company {
   public readonly id: string;
+  /** Immutable once created: a tenant's link is its identity, and links are never re-pointed. */
+  public readonly slug: string;
   private _name: string;
   private _businessType: BusinessType;
   private _defaultCurrency: string;
@@ -54,6 +63,7 @@ export class Company {
 
   private constructor(props: CompanyProps) {
     this.id = props.id;
+    this.slug = props.slug;
     this._name = props.name;
     this._businessType = props.businessType;
     this._defaultCurrency = props.defaultCurrency;
@@ -67,9 +77,18 @@ export class Company {
     this._updatedAt = props.updatedAt;
   }
 
+  /**
+   * Creates a tenant. The slug is validated here rather than by the caller: a
+   * tenant whose slug does not parse would be a tenant whose link does not
+   * resolve, which is a broken client from the moment it is created.
+   */
   public static create(
     props: Omit<CompanyProps, 'id' | 'isDeleted' | 'createdAt' | 'updatedAt'>,
   ): Company {
+    const parsed = TenantSlug.parse(props.slug);
+    if (parsed.isFail()) {
+      throw new Error(`Company: invalid tenant slug "${props.slug}" (${parsed.getError()})`);
+    }
     const now = new Date().toISOString();
     return new Company({
       id: Identifier.generate(),
@@ -77,6 +96,7 @@ export class Company {
       createdAt: now,
       updatedAt: now,
       ...props,
+      slug: parsed.getValue().value,
     });
   }
 
@@ -86,6 +106,9 @@ export class Company {
 
   public get name(): string {
     return this._name;
+  }
+  public get tenantSlug(): TenantSlug {
+    return TenantSlug.reconstitute(this.slug);
   }
   public get businessType(): BusinessType {
     return this._businessType;
@@ -454,3 +477,4 @@ export class User {
 }
 
 export * from './custom-role.aggregate';
+export * from './receipt-settings.aggregate';

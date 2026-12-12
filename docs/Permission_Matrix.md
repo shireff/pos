@@ -43,6 +43,7 @@ _`branch.edit`\* for Branch Manager is limited to branch-local settings that a c
 | `users.create`                | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `users.edit`                  | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `users.deactivate`            | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `users.reset_password`        | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `roles.view`                  | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✔   | —   | —   | —   | —   | ✔   |
 | `roles.create_custom`         | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `roles.edit`                  | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
@@ -50,6 +51,8 @@ _`branch.edit`\* for Branch Manager is limited to branch-local settings that a c
 | `permissions.view_matrix`     | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   |
 | `shift.configure_hours`       | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `approval_workflow.configure` | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+
+_`users.reset_password` is the one user-management action that hands over an account, so it stays with the Owner by default. An Owner may grant it to a custom role, and the ceiling still applies: nobody can reset the password of a user whose role is broader than their own, so an Admin with this code cannot take an Owner's account._
 
 _`users.*`\* for Branch Manager is scoped to users whose only roles are within that manager's own branch(es); a Branch Manager can never create/edit/deactivate a user holding an Owner/Company Administrator role, per RBAC role-ceiling rules (Security.md §4). `roles.assign`\* for Branch Manager is limited to assigning already-existing roles at or below their own ceiling within their branch — never creating or assigning a role with broader scope than their own._
 
@@ -61,6 +64,7 @@ _`users.*`\* for Branch Manager is scoped to users whose only roles are within t
 | `catalog.create`               | ✔   | ✔   | ✔   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `catalog.edit`                 | ✔   | ✔   | ✔   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `catalog.delete`               | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `catalog.category.manage`      | ✔   | ✔   | ✔   | —   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `catalog.price.edit`           | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   |
 | `catalog.barcode.generate`     | ✔   | ✔   | ✔   | ✔   | —   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `catalog.bundle.configure`     | ✔   | ✔   | ✔   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
@@ -72,6 +76,8 @@ _`users.*`\* for Branch Manager is scoped to users whose only roles are within t
 | `inventory.transfer.create`    | ✔   | ✔   | ✔   | ✔   | —   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `inventory.transfer.approve`   | ✔   | ✔   | ✔\* | —   | —   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `inventory.transfer.receive`   | ✔   | ✔   | ✔   | ✔   | —   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+
+_`catalog.category.manage` is the menu's category tree — the sub-groups a cashier builds so the till is categorised. It is separate from `catalog.create` because building the menu's structure and adding an item to it are different capabilities, and the three-role model grants the first to the Cashier on purpose._
 
 _`catalog.delete`\* and `catalog.price.edit`\* for Branch Manager, and `inventory.adjust`\* for Branch Manager/Warehouse Employee, and `inventory.transfer.approve`\* for Branch Manager/Inventory Manager, are subject to the configurable approval-workflow thresholds in PRD FR-2.6 — the action is either permitted directly or requires escalation to an approver role, per company configuration (Notifications.md §3 "pending approval" triggers)._
 
@@ -224,9 +230,12 @@ _`security.roles.manage`, `security.permissions.view` and `company.settings.mana
 | `settings.branch.edit`        | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `settings.hardware.configure` | ✔   | ✔   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✔   | —   |
 | `settings.localization.edit`  | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `settings.receipt.edit`       | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `devices.view`                | ✔   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   |
 | `devices.manage`              | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✔\* | —   |
 | `company.settings.manage`     | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+
+_`settings.receipt.edit` is the tenant's receipt font and size (`ReceiptSettings`, Hardware.md §2). Owner-only by default: it changes how every till in the client prints. The settings are readable by any signed-in user of the tenant, because the till needs them to print; only the change is gated._
 
 _`settings.branch.edit`\* for Branch Manager is limited to fields the company-level configuration allows a branch to override (Notifications.md §1's inheritance model). `devices.manage`\* for Technical Support is a support capability (re-pairing, troubleshooting), never license/plan-affecting._
 

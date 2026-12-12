@@ -33,6 +33,7 @@ const { requirePlatformAdmin } = await import('./rbac');
 const TENANT_PAYLOAD = {
   userId: 'user-1',
   companyId: 'company-1',
+  tenantSlug: 'test-tenant',
   branchRoles: ['sales.create'],
 };
 

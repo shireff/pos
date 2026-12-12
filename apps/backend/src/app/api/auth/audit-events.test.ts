@@ -53,7 +53,12 @@ vi.mock('@packages/application-identity', async () => {
 
 vi.mock('../../../lib/cloud-db', () => {
   const collection = () => ({
-    findOne: async () => null,
+    // The one lookup the sign-in path makes before it touches a credential: the
+    // tenant the request's link names.
+    findOne: async (filter?: Record<string, unknown>) =>
+      filter && typeof filter.slug === 'string'
+        ? { _id: 'company-1', slug: filter.slug, name: 'Company 1' }
+        : null,
     find: () => ({ toArray: async () => [], sort: () => ({ toArray: async () => [] }) }),
     insertOne: async () => ({ acknowledged: true }),
     updateOne: async () => ({ acknowledged: true }),
@@ -69,7 +74,12 @@ import { authHeaders } from '../../../test-support/auth-token';
 function post(path: string, body: unknown, headers: Record<string, string> = {}): NextRequest {
   return new NextRequest(`http://localhost${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      // Every sign-in arrives on the client's own link.
+      'x-tenant-slug': 'test-tenant',
+      ...headers,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -156,7 +166,7 @@ describe('authentication events are audited', () => {
     const response = await pinSet(
       new NextRequest('http://localhost/api/auth/pin', {
         method: 'PUT',
-        headers: authHeaders(['user.update']),
+        headers: authHeaders(['user.update'], { 'x-tenant-slug': 'test-tenant' }),
         body: JSON.stringify({ pin: '9876' }),
       }),
     );

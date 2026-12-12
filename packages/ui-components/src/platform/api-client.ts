@@ -24,6 +24,13 @@ export interface ApiRuntimeConfig {
   onUnauthorized?: () => void | Promise<void>;
   /** Reads the active locale so the API answers in the user's language. */
   getLocale?: () => string;
+  /**
+   * The tenant this install is licensed for: the slug the client's web link is
+   * built from. The API resolves the tenant from the request and refuses a token
+   * minted for a different one, so a client that never sends this cannot sign in
+   * at all.
+   */
+  getTenantSlug?: () => Promise<string | null> | string | null;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -39,6 +46,20 @@ export function getApiRuntimeConfig(): Readonly<ApiRuntimeConfig> {
   return runtime;
 }
 
+/** The header the API reads the tenant from, for a client that is not on a subdomain. */
+export const TENANT_HEADER = 'X-Tenant-Slug';
+
+/**
+ * The tenant header value for a request, or null when this install has no tenant
+ * configured. Empty and whitespace values are treated as "none" rather than sent:
+ * a blank header would be refused by the API as an invalid link.
+ */
+export async function tenantHeaderValue(): Promise<string | null> {
+  const value = runtime.getTenantSlug ? await runtime.getTenantSlug() : null;
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export const client: AxiosInstance = axios.create({ baseURL: '', timeout: DEFAULT_TIMEOUT_MS });
 
 client.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
@@ -48,6 +69,11 @@ client.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 
   const token = runtime.getAccessToken ? await runtime.getAccessToken() : null;
   if (token) config.headers.Authorization = `Bearer ${token}`;
+
+  // The tenant goes on every request, not only sign-in: the API checks it against
+  // the link each token was minted for.
+  const tenantSlug = await tenantHeaderValue();
+  if (tenantSlug) config.headers[TENANT_HEADER] = tenantSlug;
   if (runtime.getLocale) config.headers['Accept-Language'] = runtime.getLocale();
 
   return config;

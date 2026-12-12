@@ -24,6 +24,7 @@ import { MongoRefreshTokenRepository } from '../../../../lib/refresh-tokens';
 import { resolvePermissionCodes } from '../../../../lib/user-permissions';
 import { ScryptPasswordHasher } from '../../../../lib/password';
 import { JwtTokenIssuer } from '../../../../lib/token';
+import { requireTenantSlug } from '../../../../lib/tenant';
 
 /**
  * Offline PIN sign-in and PIN management (Security.md §2.2, API.md §2.1).
@@ -90,6 +91,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // answers with a 401 and reveals nothing.
     const branchRoles = await resolvePermissionCodes(body.userId, body.companyId);
 
+    // The install is licensed for one tenant and its link names it; a PIN sign-in
+    // is offline, but it still belongs to exactly one client.
+    const tenantSlug = requireTenantSlug(request).value;
+
     const result = await new OfflinePinLogin(
       new MongoUserRepository(),
       new MongoDeviceRepository(),
@@ -97,6 +102,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       new JwtTokenIssuer(),
     ).execute({
       companyId: body.companyId,
+      tenantSlug,
       userId: body.userId,
       pin: body.pin,
       deviceFingerprint: body.deviceFingerprint,
@@ -111,6 +117,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       tokenHash: tokenIssuer.hashToken(result.refreshToken),
       userId: result.user.id,
       companyId: result.user.companyId,
+      tenantSlug,
       branchRoles,
       deviceId: result.device.id,
       issuedAt: new Date().toISOString(),

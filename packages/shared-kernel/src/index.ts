@@ -14,8 +14,21 @@ export {
   ALL_PERMISSION_CODES,
   SYSTEM_ROLE_PERMISSION_MATRIX,
   canAccessPermission,
+  isPlatformPermission,
+  PLATFORM_PERMISSION_CODES,
+  TENANT_PERMISSION_CODES,
 } from './permission-matrix';
 export type { SystemRoleName } from './permission-matrix';
+export {
+  TENANT_ROLES,
+  TENANT_ROLE_NAMES,
+  roleRank,
+  tenantRolePermissions,
+  canAssignRole,
+  assignableTenantPermissionCodes,
+  permissionsExceedingRole,
+} from './tenant-roles';
+export type { TenantRoleKey } from './tenant-roles';
 export {
   SubscriptionSyncStream,
   createSubscriptionStatusChangeEvent,
@@ -77,6 +90,13 @@ export {
   ApproveLicenseSchema,
   LicenseStateChangeSchema,
   UpdateLicenseTermsSchema,
+  CreateTenantSchema,
+  CreateTenantUserSchema,
+  UpdateTenantUserSchema,
+  ResetUserPasswordSchema,
+  CreateCustomRoleSchema,
+  UpdateCustomRoleSchema,
+  UpdateReceiptSettingsSchema,
 } from './schemas';
 export type {
   LoginInput,
@@ -108,4 +128,11 @@ export type {
   ApproveLicenseInput,
   LicenseStateChangeInput,
   UpdateLicenseTermsInput,
+  CreateTenantInput,
+  CreateTenantUserInput,
+  UpdateTenantUserInput,
+  ResetUserPasswordInput,
+  CreateCustomRoleInput,
+  UpdateCustomRoleInput,
+  UpdateReceiptSettingsInput,
 } from './schemas';

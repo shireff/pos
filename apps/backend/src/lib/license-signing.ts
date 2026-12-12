@@ -55,9 +55,19 @@ export function isLicenseSigningConfigured(): boolean {
   return Boolean(process.env.LICENSE_SIGNING_PRIVATE_KEY?.trim());
 }
 
-/** Produces the signed file a device stores for offline use. */
-export function signOfflineLicense(license: License, signedAt: Date): OfflineLicenseFile {
-  const payload = buildOfflineLicensePayload(license, signedAt);
+/**
+ * Produces the signed file a device stores for offline use.
+ *
+ * `tenantSlug` is the client's link label. A desktop or offline install names its
+ * tenant with it on every request, exactly as the browser names it in its
+ * subdomain, so the licence is where the install learns it.
+ */
+export function signOfflineLicense(
+  license: License,
+  signedAt: Date,
+  tenantSlug?: string,
+): OfflineLicenseFile {
+  const payload = buildOfflineLicensePayload(license, signedAt, tenantSlug);
   const message = Buffer.from(canonicalLicensePayload(payload), 'utf8');
   const signature = crypto.sign(null, message, privateKey());
   return {

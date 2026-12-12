@@ -103,6 +103,96 @@ export const ExtendTrialSchema = z.object({
 });
 export type ExtendTrialInput = z.infer<typeof ExtendTrialSchema>;
 
+// ─── Tenant Provisioning & Tenant Administration Schemas ─────────────────────
+
+/**
+ * Creating a client. The slug is the client's link and is required: the master
+ * chooses it, and the platform refuses a duplicate rather than inventing one.
+ */
+export const CreateTenantSchema = z.object({
+  name: z.string().min(1, 'A client name is required'),
+  slug: z.string().min(3, 'A link of at least 3 characters is required').max(32),
+  businessType: z
+    .enum([
+      'grocery',
+      'pharmacy',
+      'mobile',
+      'electronics',
+      'clothing',
+      'cosmetics',
+      'gifts',
+      'stationery',
+      'hardware',
+      'bakery',
+      'bookstore',
+      'other',
+    ])
+    .optional(),
+  defaultCurrency: z.string().length(3).optional(),
+  defaultLanguage: z.enum(['ar', 'en']).optional(),
+  timezone: z.string().min(1).optional(),
+  owner: z.object({
+    name: z.string().min(1, 'An owner name is required'),
+    email: z.string().email('A valid owner email is required'),
+    phone: z.string().optional(),
+    password: z.string().min(8, 'The owner password must be at least 8 characters'),
+  }),
+  branchName: z.string().min(1).optional(),
+});
+export type CreateTenantInput = z.infer<typeof CreateTenantSchema>;
+
+/** An Owner creating a user inside their own tenant. */
+export const CreateTenantUserSchema = z.object({
+  name: z.string().min(1, 'A name is required'),
+  email: z.string().email('A valid email is required'),
+  phone: z.string().optional(),
+  password: z.string().min(8, 'The password must be at least 8 characters'),
+  roleId: z.string().min(1, 'A role is required'),
+});
+export type CreateTenantUserInput = z.infer<typeof CreateTenantUserSchema>;
+
+export const UpdateTenantUserSchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    phone: z.string().optional(),
+    email: z.string().email().optional(),
+    roleId: z.string().min(1).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine(
+    (data) => Object.keys(data).length > 0,
+    { message: 'At least one field is required' },
+  );
+export type UpdateTenantUserInput = z.infer<typeof UpdateTenantUserSchema>;
+
+export const ResetUserPasswordSchema = z.object({
+  password: z.string().min(8, 'The password must be at least 8 characters'),
+});
+export type ResetUserPasswordInput = z.infer<typeof ResetUserPasswordSchema>;
+
+/** An Owner composing a role under a system-role ceiling. */
+export const CreateCustomRoleSchema = z.object({
+  name: z.string().min(1, 'A role name is required'),
+  ceilingRoleId: z.string().min(1, 'A ceiling role is required'),
+  permissions: z.array(z.string().min(1)).default([]),
+});
+export type CreateCustomRoleInput = z.infer<typeof CreateCustomRoleSchema>;
+
+export const UpdateCustomRoleSchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    permissions: z.array(z.string().min(1)).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, { message: 'At least one field is required' });
+export type UpdateCustomRoleInput = z.infer<typeof UpdateCustomRoleSchema>;
+
+/** The tenant's receipt font and size. */
+export const UpdateReceiptSettingsSchema = z.object({
+  fontFamily: z.enum(['A', 'B']),
+  fontSize: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+});
+export type UpdateReceiptSettingsInput = z.infer<typeof UpdateReceiptSettingsSchema>;
+
 // ─── Catalog Schemas ───────────────────────────────────────────────────────
 
 export const CreateProductSchema = z.object({

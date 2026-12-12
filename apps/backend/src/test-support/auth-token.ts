@@ -13,6 +13,8 @@ const issuer = new JwtTokenIssuer();
 export interface TenantTokenOptions {
   userId?: string;
   companyId?: string;
+  /** The tenant the token is minted on; must match the link a request arrives on. */
+  tenantSlug?: string;
 }
 
 /** A signed tenant token carrying the given permission codes. */
@@ -20,6 +22,7 @@ export function tenantToken(permissions: string[], options: TenantTokenOptions =
   return issuer.issueAccessToken({
     userId: options.userId ?? 'test-user-1',
     companyId: options.companyId ?? 'company-1',
+    tenantSlug: options.tenantSlug ?? 'test-tenant',
     branchRoles: permissions,
   });
 }

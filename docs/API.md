@@ -39,6 +39,10 @@
 
 Every request from a registered device includes `X-Device-Id` and `X-License-Key`. The backend validates license status per the hybrid offline/online model (Sync Architecture.md §7) but never hard-blocks requests solely due to a stale license _check_ within the grace period. This is distinct from an actually-expired 14-day trial or an explicit platform-admin suspension (§8), both of which **do** hard-block state-changing requests — see `TRIAL_EXPIRED` and `ACCOUNT_SUSPENDED` in §3.
 
+### 2.3 Tenant resolution
+
+The tenant a request belongs to is resolved from the request, never from a body field: the left-most host label on a client link (`<slug>.<TENANT_BASE_DOMAIN>`), or `X-Tenant-Slug` for a desktop or offline install licensed for that slug. A tenant `accessToken` carries the `tenantSlug` it was minted on and is refused on another client's link (`403 TENANT_MISMATCH`), even when the credentials behind it are identical. `?companyId=` in a query string is ignored; a body that names a different tenant is refused. Details in Tenant_Isolation.md §2.
+
 ## 3. Error Codes
 
 Standard envelope:
@@ -215,6 +219,15 @@ Notifications are **event-driven**: no feature code emits a notification directl
 
 ---
 
+### 4.9 Tenant administration (inside one client)
+
+Scoped from the caller's verified token; a role or user id from another tenant resolves to nothing.
+
+- `GET /v1/users` (`users.view`), `POST /v1/users` (`users.create` + `roles.assign`), `PATCH /v1/users/{id}` (`users.edit`), `POST /v1/users/{id}/password` (`users.reset_password`, Owner by default).
+- `GET /v1/roles` (`roles.view`) — the tenant's roles plus the assignable permission catalog; `POST /v1/roles` (`roles.create_custom` + `security.roles.manage`); `PATCH /v1/roles/{id}` (`roles.edit`, custom roles only).
+- `GET /v1/settings/receipt` — the tenant's receipt font and size, readable by any signed-in user because the till prints with them; `PUT /v1/settings/receipt` (`settings.receipt.edit`, Owner) changes them.
+- A role can never be composed to hold a permission the caller does not hold, nor any `platform.*` code. See Tenant_Isolation.md §3 and §5.
+
 ## 5. Sync APIs
 
 ### 5.1 Event push / pull (transport layer)
@@ -282,6 +295,12 @@ Already defined in §1; applied uniformly across every list endpoint without exc
 
 - `GET /v1/platform-admin/accounts` — list/search all tenant companies. Supports `?filter[status]=trialing|active|trial_expired|past_due|suspended`, `?filter[planId]=`, `?search=` (company name/owner email/phone), plus the standard pagination/sorting rules (§1, §7).
 - `GET /v1/platform-admin/accounts/{companyId}` — full account detail: current plan, subscription status/history, trial dates, device count, last-sync timestamp per device, MRR contribution, and a link to that account's `platform_admin_actions` history (never its tenant-facing `audit_entries`, which stay tenant-private, §3.1).
+
+### 8.2.1 Creating a client (the tenant link)
+
+- `POST /v1/platform-admin/accounts` — body: `{ name, slug, businessType?, defaultCurrency?, defaultLanguage?, timezone?, branchName?, owner: { name, email, phone?, password } }` → `201` with the tenant's `companyId`, `slug` and `link`, the Owner's `userId` and `signInAt`, the first branch, and the three roles that were created. `slug` is required: the master chooses the client's link, and a duplicate is refused (`409 TENANT_SLUG_TAKEN`) rather than silently altered. The Owner's password is hashed with scrypt and never returned, stored in the clear or audited. Recorded as `account_created` in `platform_admin_actions`.
+- `GET /v1/platform-admin/accounts` and `GET /v1/platform-admin/accounts/{companyId}` carry `slug` and `link`; the detail also carries `receiptSettings` (`fontFamily`, `fontSize`, `updatedAt`, `updatedByUserId`) read from the tenant's own row on every request, so an Owner's change is visible immediately with no synchronisation step.
+- The full request and response shapes, and the isolation rules behind them, are in Tenant_Isolation.md §4.
 
 ### 8.3 Plan & status overrides
 

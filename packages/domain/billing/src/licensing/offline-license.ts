@@ -34,6 +34,16 @@ export interface OfflineLicensePayload {
   approvedBy: string | null;
   /** When the platform produced this file. */
   signedAt: string;
+  /**
+   * The tenant slug this install is licensed for. It is the same identifier the
+   * client's web link uses, so a desktop or offline install names its tenant on
+   * every request exactly the way the browser does — one concept, one identifier.
+   *
+   * Optional on purpose: a licence signed before the field existed carries no
+   * slug and still verifies (the canonical payload only includes keys that are
+   * present), and its install falls back to whatever slug it was configured with.
+   */
+  tenantSlug?: string;
 }
 
 export interface OfflineLicenseFile {
@@ -97,7 +107,11 @@ export function canonicalLicensePayload(payload: OfflineLicensePayload): string 
 }
 
 /** Builds the payload for a license. Signing happens in the platform adapter. */
-export function buildOfflineLicensePayload(license: License, signedAt: Date): OfflineLicensePayload {
+export function buildOfflineLicensePayload(
+  license: License,
+  signedAt: Date,
+  tenantSlug?: string,
+): OfflineLicensePayload {
   return {
     version: 1,
     licenseId: license.id,
@@ -114,6 +128,9 @@ export function buildOfflineLicensePayload(license: License, signedAt: Date): Of
     approvedAt: license.approvedAt,
     approvedBy: license.approvedBy,
     signedAt: signedAt.toISOString(),
+    // Omitted when unknown, so a licence signed without it keeps the exact
+    // canonical bytes it was signed over.
+    ...(tenantSlug ? { tenantSlug } : {}),
   };
 }
 

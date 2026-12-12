@@ -1,6 +1,7 @@
 import { configureApiClient, client, buildUrl } from '@packages/ui-components';
 import { getAuthSession, removeAuthSession } from '../storage/secureStorage';
 import { getLocale } from '@packages/shared-kernel';
+import { resolveTenantSlug } from '../tenant';
 
 /**
  * Android composition of the shared API client.
@@ -14,6 +15,8 @@ configureApiClient({
   getAccessToken: async () => (await getAuthSession())?.accessToken ?? null,
   onUnauthorized: () => removeAuthSession(),
   getLocale: () => getLocale(),
+  // Every request names the tenant this install is licensed for.
+  getTenantSlug: () => resolveTenantSlug(),
 });
 
 export { client, buildUrl };

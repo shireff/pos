@@ -30,6 +30,22 @@ export class EscPosBuilder {
     return this;
   }
 
+  /** ESC ! n — font selection; bit 0 selects the condensed face (B). */
+  public setFont(fontByte: 0 | 1): this {
+    this.chunks.push(0x1b, 0x21, fontByte);
+    return this;
+  }
+
+  /**
+   * GS ! n — character size. The low nibble is the height multiplier and the high
+   * nibble the width one; the width stays at 1 so a narrow receipt does not wrap
+   * every line.
+   */
+  public setCharacterSize(sizeByte: number): this {
+    this.chunks.push(0x1d, 0x21, sizeByte & 0x77);
+    return this;
+  }
+
   /** ESC a n — justification: 0 left, 1 center, 2 right. */
   public setJustify(mode: 0 | 1 | 2): this {
     this.chunks.push(0x1b, 0x61, mode);
@@ -69,6 +85,13 @@ function moneyLine(piasters: number): string {
 export function buildReceiptBytes(payload: ReceiptPayload): Uint8Array {
   const b = new EscPosBuilder();
   b.initialize();
+
+  // The tenant's receipt font and size (ReceiptSettings). Applied before any text
+  // so every line, including the header, is printed in it.
+  if (payload.format) {
+    b.setFont(payload.format.fontFamily === 'B' ? 1 : 0);
+    b.setCharacterSize(payload.format.fontSize - 1);
+  }
 
   b.setEmphasis(true).setJustify(1);
   b.line(payload.companyName);

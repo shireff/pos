@@ -51,6 +51,8 @@ export interface RefreshTokenRecord {
   tokenHash: string;
   userId: string;
   companyId: string;
+  /** The tenant the session was opened on; a refreshed token stays on it. */
+  tenantSlug: string;
   branchRoles: string[];
   /**
    * The device this session was opened on, or null for a session with no device
@@ -74,10 +76,15 @@ export interface RefreshTokenRepository {
 
 /** Port: TokenIssuer */
 export interface TokenIssuer {
-  issueAccessToken(payload: { userId: string; companyId: string; branchRoles: string[] }): string;
+  issueAccessToken(payload: {
+    userId: string;
+    companyId: string;
+    tenantSlug: string;
+    branchRoles: string[];
+  }): string;
   issueRefreshToken(): string;
   hashToken(token: string): string;
   verifyAccessToken(
     token: string,
-  ): { userId: string; companyId: string; branchRoles: string[] } | null;
+  ): { userId: string; companyId: string; tenantSlug: string; branchRoles: string[] } | null;
 }

@@ -120,7 +120,21 @@ export interface ReceiptPayload {
   taxRegistrationNumber?: string;
   /** 'ar' switches the template to RTL + Arabic code page (Hardware.md §2). */
   language?: 'ar' | 'en';
+  /**
+   * The tenant's receipt font and size, as the print service should render them.
+   * The client reads them from its tenant (`GET /v1/settings/receipt`) and passes
+   * them in; a payload without them prints the way receipts always have.
+   */
+  format?: ReceiptFormat;
   createdAt?: string;
+}
+
+/** How the tenant wants its receipts printed (ReceiptSettings, ESC/POS terms). */
+export interface ReceiptFormat {
+  /** ESC/POS font face: A is the printer's default, B its condensed face. */
+  fontFamily: 'A' | 'B';
+  /** Character height multiplier, width left at 1. */
+  fontSize: 1 | 2 | 3;
 }
 
 /** Port: ReceiptPrinter — implemented in infrastructure/hardware */

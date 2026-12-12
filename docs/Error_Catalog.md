@@ -62,6 +62,71 @@ Each entry: **Code**, **Category**, **HTTP Mapping** (if applicable — some cod
 - **Retry Policy:** N/A.
 - **Localization:** Required.
 
+### TENANT_MISMATCH
+
+- **Category:** Auth / tenant isolation
+- **HTTP:** 403
+- **Message:** "The request arrived on a different client's link than the one this session was opened on."
+- **Cause:** The token carries a `tenantSlug` that is not the tenant the request's link (or `X-Tenant-Slug`) resolves to. Same credentials, different client.
+- **Recovery:** Sign in again on the client's own link. Nothing is retried automatically.
+- **User Message:** "This session belongs to a different client. Sign in on this client's link."
+- **Developer Notes:** The isolation refusal, not a permission failure. A tenant id in a body or query string is never consulted — see Tenant_Isolation.md §2.
+- **Logging Level:** `warn` — a mismatch is either a misconfigured client or an attempt to cross tenants.
+- **Retry Policy:** None.
+- **Localization:** Required (ar/en).
+
+### TENANT_UNRESOLVED
+
+- **Category:** Auth / tenant isolation
+- **HTTP:** 400
+- **Message:** "The request does not identify a tenant."
+- **Cause:** The host names no client subdomain and no `X-Tenant-Slug` was sent, on a route that needs a tenant (sign-in, PIN sign-in).
+- **Recovery:** Use the client's link, or configure the install's licensed slug.
+- **User Message:** "This address does not identify a client. Use the link your provider sent you."
+- **Developer Notes:** A bare API host is not a tenant link; the apex serves the master console.
+- **Logging Level:** `info`.
+- **Retry Policy:** None.
+- **Localization:** Required.
+
+### TENANT_NOT_FOUND
+
+- **Category:** Auth / tenant isolation
+- **HTTP:** 404
+- **Message:** "The link names a tenant that does not exist."
+- **Cause:** The resolved slug matches no company, or the company is archived.
+- **Recovery:** Check the link with the provider.
+- **User Message:** "That client link is not valid."
+- **Developer Notes:** Deliberately indistinguishable from an archived client to an unauthenticated caller.
+- **Logging Level:** `info`.
+- **Retry Policy:** None.
+- **Localization:** Required.
+
+### TENANT_SLUG_TAKEN
+
+- **Category:** Platform administration
+- **HTTP:** 409
+- **Message:** "The tenant slug is already in use."
+- **Cause:** Another client already owns that link. Slugs are unique across the platform.
+- **Recovery:** Choose a different slug. The platform never silently alters the one the master chose.
+- **User Message:** "The link \"{slug}\" is already used by another client."
+- **Developer Notes:** Enforced by a unique index on `companies.slug` as well as by the pre-check.
+- **Logging Level:** `info`.
+- **Retry Policy:** None.
+- **Localization:** Required.
+
+### INVALID_TENANT_SLUG
+
+- **Category:** Platform administration
+- **HTTP:** 400
+- **Message:** "The tenant slug does not satisfy the format rules."
+- **Cause:** Empty, under 3 or over 32 characters, characters other than lowercase letters/digits/single hyphens, or a reserved platform label (`admin`, `api`, `www`, `pos`, …).
+- **Recovery:** Correct the slug; the reason is returned in the message.
+- **User Message:** "The link \"{slug}\" is not valid: {reason}."
+- **Developer Notes:** `TenantSlug.parse` is the only place these rules live.
+- **Logging Level:** `info`.
+- **Retry Policy:** None.
+- **Localization:** Required.
+
 ## 3. Authorization Errors
 
 ### ACCOUNT_LOCKED

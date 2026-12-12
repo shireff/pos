@@ -171,6 +171,64 @@ export class PlatformAdminTokenInvalidError extends DomainError {
 }
 
 /**
+ * The link the request arrived on names a different tenant than the token does.
+ *
+ * This is the isolation refusal: a token minted on tenant A's link is not valid on
+ * tenant B's link, even when the credentials behind it are identical.
+ */
+export class TenantMismatchError extends DomainError {
+  public constructor(linkTenant: string, tokenTenant: string) {
+    super('TENANT_MISMATCH', t('auth.tenantMismatch'), 403);
+    this.name = 'TenantMismatchError';
+    this.messageKey = 'auth.tenantMismatch';
+    this.linkTenant = linkTenant;
+    this.tokenTenant = tokenTenant;
+  }
+
+  /** Recorded for the server log only; never returned to the caller. */
+  public readonly linkTenant: string;
+  public readonly tokenTenant: string;
+}
+
+/** The request arrived on an address that identifies no tenant, where one is required. */
+export class TenantUnresolvedError extends DomainError {
+  public constructor() {
+    super('TENANT_UNRESOLVED', t('auth.tenantUnresolved'), 400);
+    this.name = 'TenantUnresolvedError';
+    this.messageKey = 'auth.tenantUnresolved';
+  }
+}
+
+/** The link names a tenant that does not exist, or that is archived. */
+export class UnknownTenantError extends DomainError {
+  public constructor() {
+    super('TENANT_NOT_FOUND', t('auth.tenantInvalid'), 404);
+    this.name = 'UnknownTenantError';
+    this.messageKey = 'auth.tenantInvalid';
+  }
+}
+
+/** A tenant slug is already in use. Slugs are unique across the platform. */
+export class TenantSlugTakenError extends DomainError {
+  public constructor(slug: string) {
+    super('TENANT_SLUG_TAKEN', t('errors.tenantSlugTaken', { slug }), 409);
+    this.name = 'TenantSlugTakenError';
+    this.messageKey = 'errors.tenantSlugTaken';
+    this.messageVars = { slug };
+  }
+}
+
+/** A candidate tenant slug does not satisfy the format rules. */
+export class InvalidTenantSlugError extends DomainError {
+  public constructor(slug: string, reason: string) {
+    super('INVALID_TENANT_SLUG', t('errors.tenantSlugInvalid', { slug, reason }), 400);
+    this.name = 'InvalidTenantSlugError';
+    this.messageKey = 'errors.tenantSlugInvalid';
+    this.messageVars = { slug, reason };
+  }
+}
+
+/**
  * Maps an unknown error to a standard API error response.
  */
 export function handleApiError(error: unknown, request: NextRequest): NextResponse {

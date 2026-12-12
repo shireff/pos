@@ -125,7 +125,8 @@ function seedPermissions(): void {
 function pinRequest(pin: string): NextRequest {
   return new NextRequest('http://localhost/api/auth/pin', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    // The device is licensed for one tenant and names it on every request.
+    headers: { 'content-type': 'application/json', 'x-tenant-slug': 'test-tenant' },
     body: JSON.stringify({
       userId: 'user-1',
       companyId: 'company-1',

@@ -37,6 +37,8 @@ export const PIN_INVALID_FORMAT = 'PIN must be 4 to 8 digits';
 
 export interface OfflinePinLoginInput {
   companyId: string;
+  /** The tenant the licensed device belongs to, resolved from the install's slug. */
+  tenantSlug: string;
   userId: string;
   pin: string;
   deviceFingerprint: string;
@@ -116,6 +118,7 @@ export class OfflinePinLogin {
     const accessToken = this.tokenIssuer.issueAccessToken({
       userId: user.id,
       companyId: user.companyId,
+      tenantSlug: input.tenantSlug,
       branchRoles: input.branchRoles ?? [],
     });
 

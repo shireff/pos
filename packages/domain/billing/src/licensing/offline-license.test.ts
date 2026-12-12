@@ -104,3 +104,42 @@ describe('offline license', () => {
     expect(rawPublic.length).toBe(32);
   });
 });
+
+/**
+ * The licence carries the tenant the install belongs to.
+ *
+ * A desktop install names its tenant on every request, and the licence is where it
+ * learns which one it is. Adding the field must not break a file that was signed
+ * before it existed, so its absence has to leave the canonical bytes untouched.
+ */
+describe('offline licence tenant slug', () => {
+  const licence = {
+    id: 'lic-1',
+    companyId: 'company-1',
+    licenseNumber: 'L-1',
+    licenseName: 'Main',
+    issuedBy: 'platform',
+    issuedAt: '2026-01-01T00:00:00.000Z',
+    validFrom: '2026-01-01T00:00:00.000Z',
+    validTo: '2027-01-01T00:00:00.000Z',
+    storedStatus: 'active',
+    pointsOfSaleLimit: 2,
+    allowMultiplePos: true,
+    approvedAt: null,
+    approvedBy: null,
+  } as unknown as Parameters<typeof buildOfflineLicensePayload>[0];
+
+  const signedAt = new Date('2026-01-02T00:00:00.000Z');
+
+  it('includes the slug it was issued for', () => {
+    const payload = buildOfflineLicensePayload(licence, signedAt, 'abu-tarek');
+    expect(payload.tenantSlug).toBe('abu-tarek');
+    expect(canonicalLicensePayload(payload)).toContain('abu-tarek');
+  });
+
+  it('leaves a licence signed without a slug byte-identical', () => {
+    const before = buildOfflineLicensePayload(licence, signedAt);
+    expect(before.tenantSlug).toBeUndefined();
+    expect(canonicalLicensePayload(before)).not.toContain('tenantSlug');
+  });
+});

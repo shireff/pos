@@ -55,6 +55,7 @@ export class RefreshToken {
       tokenHash: this.tokenIssuer.hashToken(refreshToken),
       userId: record.userId,
       companyId: record.companyId,
+      tenantSlug: record.tenantSlug,
       branchRoles: record.branchRoles,
       deviceId: record.deviceId,
       issuedAt: new Date().toISOString(),
@@ -64,6 +65,7 @@ export class RefreshToken {
     const accessToken = this.tokenIssuer.issueAccessToken({
       userId: record.userId,
       companyId: record.companyId,
+      tenantSlug: record.tenantSlug,
       branchRoles: record.branchRoles,
     });
 

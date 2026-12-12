@@ -1,9 +1,13 @@
 export type PlatformAdminRole = 'super_admin' | 'support';
 
+/** The code recorded when the master adds a client (Tenant_Isolation.md §4.1). */
+export const ACCOUNT_CREATED_ACTION: PlatformAdminActionCode = 'account_created';
+
 export type PlatformAdminActionCode =
   | 'plan_changed'
   | 'override_granted'
   | 'override_revoked'
+  | 'account_created'
   | 'account_locked'
   | 'account_unlocked'
   | 'trial_extended'
