@@ -189,11 +189,11 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   .center { text-align: center; }
 
   /* Letterhead: one name, one line of contact detail, one hairline. */
-  .title { font-size: ${(19 * settings.fontScale * paperScale).toFixed(2)}pt; font-weight: 700; line-height: 1.25; }
-  .branch { font-size: ${(10.5 * settings.fontScale * paperScale).toFixed(2)}pt; color: #333; margin-top: ${sp(1.2)} }
-  .small { font-size: ${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt; color: #555; }
+  .title { font-size: calc(${(19 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); font-weight: 700; line-height: 1.25; }
+  .branch { font-size: calc(${(10.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: #333; margin-top: ${sp(1.2)} }
+  .small { font-size: calc(${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: #555; }
   .doc-title {
-    font-size: ${(12 * settings.fontScale * paperScale).toFixed(2)}pt;
+    font-size: calc(${(12 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
     font-weight: 700;
     padding-top: ${sp(4)}
     padding-bottom: ${sp(1.5)}
@@ -204,6 +204,8 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   /* Label/value lines: the label is quiet, the value carries the weight. */
   .row {
     display: flex;
+    /* The layout may enlarge a row (a total, a cashier line); --s carries it. */
+    font-size: calc(${(10 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
     justify-content: space-between;
     gap: ${sp(8)}
     padding: ${sp(0.7)} 0;
@@ -221,12 +223,12 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   th, td { padding: ${sp(1.5)} 1.5mm; vertical-align: baseline; }
   th {
     font-weight: 700;
-    font-size: ${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt;
+    font-size: calc(${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
     color: #333;
     border-bottom: 0.5pt solid #b3b3b3;
     padding-bottom: ${sp(1)}
   }
-  tbody tr td { border-bottom: 0.4pt solid #e6e6e6; }
+  tbody tr td { border-bottom: 0.4pt solid #e6e6e6; font-size: calc(${(10 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); }
   tbody tr:last-child td { border-bottom: 0.5pt solid #b3b3b3; }
   td.num, th.num { text-align: ${direction === 'rtl' ? 'left' : 'right'}; font-variant-numeric: tabular-nums; }
   tr { break-inside: avoid; }
@@ -246,7 +248,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     border-top: 0.5pt solid #b3b3b3;
     margin-top: ${sp(1.2)}
     padding-top: ${sp(1.8)}
-    font-size: ${(11.5 * settings.fontScale * paperScale).toFixed(2)}pt;
+    font-size: calc(${(11.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
   }
   .footer { break-inside: avoid; page-break-inside: avoid; margin-top: auto; padding-top: ${paperScale < 1 ? 4 : 6}mm; }
   .footer .row { padding: ${sp(0.6)} 0; }
@@ -292,6 +294,11 @@ function renderQrSvg(payload: string, caption: string | undefined, sizePx: numbe
 }
 
 /** Renders one flow block to HTML. */
+/** The inline custom property that carries a field's size multiplier. */
+function scaleStyle(scale: number | undefined): string {
+  return scale && scale !== 1 ? ` style="--s:${scale}"` : '';
+}
+
 function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _family: string): string {
   switch (block.kind) {
     case 'text': {
@@ -308,14 +315,18 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
       // on the printed receipt and must be centred here too, or the same document
       // looks different depending on which path printed it.
       const classes = [emphasisClass, block.align === 'center' ? 'center' : ''].filter(Boolean).join(' ');
-      const style =
-        block.align === 'center'
-          ? ''
-          : ` style="text-align:${block.align === 'end' ? (align === 'right' ? 'right' : 'left') : align === 'right' ? 'left' : 'right'}"`;
+      const declarations: string[] = [];
+      if (block.align !== 'center') {
+        declarations.push(
+          `text-align:${block.align === 'end' ? (align === 'right' ? 'right' : 'left') : align === 'right' ? 'left' : 'right'}`,
+        );
+      }
+      if (block.scale && block.scale !== 1) declarations.push(`--s:${block.scale}`);
+      const style = declarations.length > 0 ? ` style="${declarations.join(';')}"` : '';
       return `<p class="${classes}"${style}>${escapeHtml(block.text)}</p>`;
     }
     case 'row':
-      return `<div class="row${block.strong ? ' strong' : ''}"><span class="label">${escapeHtml(block.label)}</span><span class="value">${escapeHtml(block.value)}</span></div>`;
+      return `<div class="row${block.strong ? ' strong' : ''}"${scaleStyle(block.scale)}><span class="label">${escapeHtml(block.label)}</span><span class="value">${escapeHtml(block.value)}</span></div>`;
     case 'rule':
       return '<hr class="rule">';
     case 'spacer':
@@ -326,10 +337,10 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
       return renderQrSvg(block.payload, block.caption, document.paper === 'A5' ? 84 : 106);
     case 'totals':
       return block.rows
-        .map(
-          (total) =>
-            `<div class="row${total.kind === 'grand-total' ? ' strong' : ''}"><span class="label">${escapeHtml(total.label)}</span><span class="value">${escapeHtml(totalCellText(total, document))}</span></div>`,
-        )
+        .map((total) => {
+          const strong = total.kind === 'grand-total' || total.bold === true ? ' strong' : '';
+          return `<div class="row${strong}"${scaleStyle(total.scale)}><span class="label">${escapeHtml(total.label)}</span><span class="value">${escapeHtml(totalCellText(total, document))}</span></div>`;
+        })
         .join('\n');
     case 'table': {
       // The document identity rides in the table head because a head repeats on
@@ -344,14 +355,20 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
       const header = block.showHeader
         ? `<thead><tr><th class="identity" colspan="${block.columns.length}">${identity}</th></tr>` +
           `<tr>${block.columns
-            .map((column) => `<th class="${column.align === 'end' ? 'num' : ''}">${escapeHtml(column.label)}</th>`)
+            .map(
+              (column) =>
+                `<th class="${column.align === 'end' ? 'num' : ''}"${scaleStyle(column.scale)}>${escapeHtml(column.label)}</th>`,
+            )
             .join('')}</tr></thead>`
         : '';
       const body = block.rows
         .map(
           (row) =>
             `<tr>${block.columns
-              .map((column) => `<td class="${column.align === 'end' ? 'num' : ''}">${escapeHtml(row[column.key] ?? '')}</td>`)
+              .map(
+                (column) =>
+                  `<td class="${column.align === 'end' ? 'num' : ''}"${scaleStyle(column.scale)}>${escapeHtml(row[column.key] ?? '')}</td>`,
+              )
               .join('')}</tr>`,
         )
         .join('');

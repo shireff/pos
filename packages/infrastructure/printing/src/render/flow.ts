@@ -7,9 +7,32 @@
  * in how much paper they have. A block carries text in logical order and a
  * direction, never positioned glyphs, so the HTML renderer can hand the same
  * content to the browser's own text engine.
+ *
+ * The order and the content come from the tenant's layout
+ * (`@packages/domain-printing` template model) when the document carries one, and
+ * from the standard layout when it does not. Nothing here decides what an invoice
+ * contains any more: it walks the owner's list of blocks and fields and asks the
+ * document for the values. That is what makes one editor change the invoice, the
+ * receipt, the PDF and the preview at once.
  */
-import type { PrintDocument, PrintTableColumn, PrintTableRow, PrintTotalRow } from '@packages/domain-printing';
-import { formatAmount, formatDocumentDateTime, labelsFor } from '@packages/domain-printing';
+import type {
+  PrintComposition,
+  PrintDocument,
+  PrintTableColumn,
+  PrintTableRow,
+  PrintTotalRow,
+  TemplateBlock,
+  TemplateField,
+  TemplateFieldId,
+  TenantPrintTemplate,
+} from '@packages/domain-printing';
+import {
+  formatAmount,
+  formatDocumentDateTime,
+  labelsFor,
+  resolveTenantPrintTemplate,
+  type PrintLabels,
+} from '@packages/domain-printing';
 
 /** Visual weight of a text block. */
 export type FlowEmphasis = 'title' | 'body' | 'bold' | 'small';
@@ -19,8 +42,22 @@ export type FlowAlign = 'start' | 'end' | 'center';
 
 /** One block of the document flow. */
 export type FlowBlock =
-  | { readonly kind: 'text'; readonly text: string; readonly align: FlowAlign; readonly emphasis: FlowEmphasis }
-  | { readonly kind: 'row'; readonly label: string; readonly value: string; readonly emphasis: FlowEmphasis; readonly strong?: boolean }
+  | {
+      readonly kind: 'text';
+      readonly text: string;
+      readonly align: FlowAlign;
+      readonly emphasis: FlowEmphasis;
+      /** Type-size multiplier from the tenant's layout; absent means 1. */
+      readonly scale?: number;
+    }
+  | {
+      readonly kind: 'row';
+      readonly label: string;
+      readonly value: string;
+      readonly emphasis: FlowEmphasis;
+      readonly strong?: boolean;
+      readonly scale?: number;
+    }
   | { readonly kind: 'rule' }
   | { readonly kind: 'spacer'; readonly lines: number }
   | {
@@ -40,128 +77,342 @@ export type FlowBlock =
  * opposite edge, and the fiscal code goes to the top of the page with the
  * identity block so the bottom of the page is only the money.
  */
-export type PrintDesign = 'centred' | 'split';
+export type PrintDesign = PrintComposition;
+
+export interface FlowOptions {
+  showSku: boolean;
+  showTaxRegistration: boolean;
+  footerLines: readonly string[];
+  /** Composition for the standard layout; a tenant's own layout wins over it. */
+  design?: PrintComposition;
+  /**
+   * Renders this layout instead of the document's. The editor's live preview
+   * uses it to show an unsaved change without rebuilding the document.
+   */
+  template?: TenantPrintTemplate;
+  /** Labels of the print language; defaults to the document's locale. */
+  labels?: PrintLabels;
+}
+
+/** Finds a field of a block, or undefined when the layout does not carry it. */
+function fieldOf(block: TemplateBlock, id: TemplateFieldId): TemplateField | undefined {
+  return block.fields.find((field) => field.id === id);
+}
+
+/** True when the field is absent (older layout) or explicitly shown. */
+function shown(block: TemplateBlock, id: TemplateFieldId): boolean {
+  return fieldOf(block, id)?.visible !== false;
+}
+
+/** The static text the owner set for a field, or undefined to follow the document. */
+function textOf(block: TemplateBlock, id: TemplateFieldId): string | undefined {
+  const text = fieldOf(block, id)?.text;
+  return text && text.trim() !== '' ? text : undefined;
+}
+
+function scaleOf(block: TemplateBlock, id: TemplateFieldId): number | undefined {
+  const scale = fieldOf(block, id)?.scale;
+  return scale && scale !== 1 ? scale : undefined;
+}
+
+function boldOf(block: TemplateBlock, id: TemplateFieldId): boolean | undefined {
+  return fieldOf(block, id)?.bold === true ? true : undefined;
+}
+
+/** Attaches a size to a block only when it differs from normal. */
+function withScale<T extends FlowBlock>(block: T, scale: number | undefined): T {
+  if (scale === undefined || scale === 1) return block;
+  return { ...block, scale } as T;
+}
+
+/** The total row a template field governs, by the row's own kind. */
+const TOTAL_FIELD_BY_KIND: Readonly<Record<PrintTotalRow['kind'], TemplateFieldId>> = {
+  subtotal: 'total-subtotal',
+  discount: 'total-discount',
+  'taxable-base': 'total-taxable-base',
+  tax: 'total-tax',
+  'grand-total': 'total-grand-total',
+  other: 'total-other',
+};
 
 /** Builds the flow for a document. */
-export function buildFlow(
-  document: PrintDocument,
-  options: {
-    showSku: boolean;
-    showTaxRegistration: boolean;
-    footerLines: readonly string[];
-    design?: PrintDesign;
-  },
-): FlowBlock[] {
+export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBlock[] {
+  const labels = options.labels ?? labelsFor(document.locale);
   const blocks: FlowBlock[] = [];
   const readingEdge: FlowAlign = document.direction === 'rtl' ? 'end' : 'start';
-  const design: PrintDesign = options.design ?? 'centred';
+
+  // The document carries the tenant's layout when there is one. Resolving it here
+  // rather than trusting it is the second line of defence: the model already
+  // repairs a stored layout that hides something protected, and this catches a
+  // document built by a caller that skipped the store.
+  const resolved = resolveTenantPrintTemplate({
+    stored: options.template ?? document.layout ?? null,
+    context: { eInvoicingEnabled: document.fiscalQr !== undefined },
+    documentKind: document.kind,
+    composition: options.design ?? document.layout?.composition ?? 'centred',
+  });
+  const template = resolved.template;
+  const design: PrintComposition = template.composition;
+  const eInvoicing = document.fiscalQr !== undefined;
+
   // In the split design the identity block moves to the reading edge and the
   // title to the opposite edge; the centred design keeps everything on the
   // centre line.
   const headAlign: FlowAlign = design === 'split' ? readingEdge : 'center';
   const titleAlign: FlowAlign = design === 'split' ? (readingEdge === 'end' ? 'start' : 'end') : 'center';
-
-  // ── header ────────────────────────────────────────────────────────────────
-  blocks.push({ kind: 'text', text: document.company.companyName, align: headAlign, emphasis: 'title' });
-  blocks.push({ kind: 'text', text: document.company.branchName, align: headAlign, emphasis: 'body' });
-  if (document.company.branchAddress) {
-    blocks.push({ kind: 'text', text: document.company.branchAddress, align: headAlign, emphasis: 'small' });
-  }
-  if (document.company.phone) {
-    blocks.push({ kind: 'text', text: document.company.phone, align: headAlign, emphasis: 'small' });
-  }
-  blocks.push({ kind: 'rule' });
-  // The split design carries the fiscal code at the top, next to the identity it
-  // is derived from; the centred design keeps it under the totals it summarises.
-  blocks.push({ kind: 'text', text: document.title, align: titleAlign, emphasis: 'bold' });
-
-  // ── meta ──────────────────────────────────────────────────────────────────
-  for (const field of document.meta) {
-    if (field.label === '' && field.value === '') continue;
-    const value =
-      field.value === '' ? formatDocumentDateTime(document.issuedAt, document.timeZone, document.numerals) : field.value;
-    blocks.push({ kind: 'row', label: field.label, value, emphasis: 'body' });
-  }
-
-  // ── body ──────────────────────────────────────────────────────────────────
-  if (document.body.type === 'items') {
-    blocks.push({ kind: 'rule' });
-    if (document.paper === '80mm') {
-      // On an 80mm head there is no room for columns: the item name takes a line
-      // and its quantity and total share the next one.
-      for (const item of document.body.items) {
-        blocks.push({ kind: 'text', text: item.name, align: readingEdge, emphasis: 'body' });
-        if (options.showSku && item.sku) {
-          blocks.push({ kind: 'text', text: item.sku, align: readingEdge, emphasis: 'small' });
-        }
-        blocks.push({
-          kind: 'row',
-          label: `${formatAmount(item.qty, document.numerals)} × ${formatAmount(item.unitPricePiasters, document.numerals)}`,
-          value: formatAmount(item.lineTotalPiasters, document.numerals),
-          emphasis: 'body',
-        });
-      }
-    } else {
-      // On paper there is room for a real table, so the same items are printed as
-      // columns instead of being stacked.
-      const labels = labelsFor(document.locale);
-      const columns: PrintTableColumn[] = [
-        { key: 'name', label: labels.item, weight: 5 },
-        { key: 'qty', label: labels.qty, weight: 1, align: 'end' },
-        { key: 'unitPrice', label: labels.unitPrice, weight: 2, align: 'end' },
-        { key: 'lineTotal', label: labels.lineTotal, weight: 2, align: 'end' },
-      ];
-      const rows: PrintTableRow[] = document.body.items.map((item) => ({
-        name: item.name,
-        qty: formatAmount(item.qty, document.numerals),
-        unitPrice: formatAmount(item.unitPricePiasters, document.numerals),
-        lineTotal: formatAmount(item.lineTotalPiasters, document.numerals),
-      }));
-      blocks.push({ kind: 'table', columns, rows, showHeader: true });
-    }
-    blocks.push({ kind: 'rule' });
-    blocks.push({ kind: 'totals', rows: document.body.totals });
-  } else if (document.body.type === 'table') {
-    blocks.push({ kind: 'spacer', lines: 1 });
-    blocks.push({ kind: 'table', columns: document.body.columns, rows: document.body.rows, showHeader: true });
-    if (document.body.totals && document.body.totals.length > 0) {
-      blocks.push({ kind: 'rule' });
-      blocks.push({ kind: 'totals', rows: document.body.totals });
-    }
-  } else {
-    blocks.push({ kind: 'rule' });
-    for (const paragraph of document.body.paragraphs) {
-      blocks.push({ kind: 'text', text: paragraph, align: readingEdge, emphasis: 'body' });
-    }
-  }
-
-  // ── fiscal QR ─────────────────────────────────────────────────────────────
-  // Placed before the footer so the code sits next to the totals it summarises.
-  if (document.fiscalQr) {
-    blocks.push({ kind: 'rule' });
-    blocks.push({ kind: 'qr', payload: document.fiscalQr.payload, caption: document.fiscalQr.caption });
-  }
-
-  // ── footer ────────────────────────────────────────────────────────────────
-  blocks.push({ kind: 'rule' });
   const footAlign: FlowAlign = design === 'split' ? readingEdge : 'center';
-  for (const note of document.footer.notes) {
-    const isTaxNote =
-      document.company.taxRegistrationNumber !== undefined && note.includes(document.company.taxRegistrationNumber);
-    if (isTaxNote && !options.showTaxRegistration) continue;
-    blocks.push({ kind: 'text', text: note, align: footAlign, emphasis: 'small' });
-  }
-  for (const line of options.footerLines) {
-    blocks.push({ kind: 'text', text: line, align: footAlign, emphasis: 'small' });
-  }
-  if (document.footer.closing) {
-    blocks.push({ kind: 'text', text: document.footer.closing, align: footAlign, emphasis: 'body' });
-  }
-  if (document.footer.licenseLine) {
-    blocks.push({ kind: 'text', text: document.footer.licenseLine, align: footAlign, emphasis: 'small' });
+
+  const byId = new Map(template.blocks.map((block) => [block.id, block]));
+  /** A block the tenant hid, unless hiding it would remove something protected. */
+  const visible = (id: TemplateBlock['id']): TemplateBlock | null => {
+    const block = byId.get(id);
+    if (!block) return null;
+    // The fiscal code is not a preference: a document that carries one prints it.
+    if (id === 'fiscal-qr' && eInvoicing) return block;
+    return block.visible ? block : null;
+  };
+
+  for (const blockId of template.blocks.map((block) => block.id)) {
+    const block = visible(blockId);
+    if (!block) continue;
+
+    switch (block.id) {
+      case 'identity': {
+        const before = blocks.length;
+        const push = (id: TemplateFieldId, emphasis: FlowEmphasis, text: string | undefined): void => {
+          if (!text || !shown(block, id)) return;
+          blocks.push(
+            withScale(
+              {
+                kind: 'text',
+                text,
+                align: headAlign,
+                emphasis: boldOf(block, id) ? 'bold' : emphasis,
+              },
+              scaleOf(block, id),
+            ),
+          );
+        };
+        push('identity-company-name', 'title', document.company.companyName);
+        push('identity-branch-name', 'body', document.company.branchName);
+        push('identity-branch-address', 'small', document.company.branchAddress);
+        push('identity-phone', 'small', document.company.phone);
+        if (blocks.length > before) blocks.push({ kind: 'rule' });
+        break;
+      }
+
+      case 'title': {
+        if (!shown(block, 'title-document')) break;
+        blocks.push(
+          withScale(
+            {
+              kind: 'text',
+              text: textOf(block, 'title-document') ?? document.title,
+              align: titleAlign,
+              emphasis: 'bold',
+            },
+            scaleOf(block, 'title-document'),
+          ),
+        );
+        break;
+      }
+
+      case 'meta': {
+        for (const field of document.meta) {
+          const templateFieldId = field.key ? (`meta-${field.key}` as TemplateFieldId) : undefined;
+          const templateField = templateFieldId ? fieldOf(block, templateFieldId) : undefined;
+          // A row the layout knows about can be hidden or renamed; a row it does
+          // not know about (a report's period, a new field) prints as built.
+          if (templateField && !templateField.visible) continue;
+          if (field.label === '' && field.value === '') continue;
+          const value =
+            field.value === ''
+              ? formatDocumentDateTime(document.issuedAt, document.timeZone, document.numerals)
+              : field.value;
+          blocks.push(
+            withScale(
+              {
+                kind: 'row',
+                label: templateField?.text?.trim() || field.label,
+                value,
+                emphasis: 'body',
+                ...(templateField?.bold ? { strong: true } : {}),
+              },
+              templateField?.scale && templateField.scale !== 1 ? templateField.scale : undefined,
+            ),
+          );
+        }
+        break;
+      }
+
+      case 'items': {
+        blocks.push({ kind: 'rule' });
+        if (document.body.type !== 'items') break;
+        if (document.paper === '80mm') {
+          // On an 80mm head there is no room for columns: the item name takes a line
+          // and its quantity and total share the next one.
+          for (const item of document.body.items) {
+            if (shown(block, 'item-name')) {
+              blocks.push(
+                withScale(
+                  { kind: 'text', text: item.name, align: readingEdge, emphasis: 'body' },
+                  scaleOf(block, 'item-name'),
+                ),
+              );
+            }
+            if (options.showSku && item.sku && shown(block, 'item-sku')) {
+              blocks.push({ kind: 'text', text: item.sku, align: readingEdge, emphasis: 'small' });
+            }
+            const parts: string[] = [];
+            if (shown(block, 'item-qty')) parts.push(formatAmount(item.qty, document.numerals));
+            if (shown(block, 'item-unit-price')) parts.push(formatAmount(item.unitPricePiasters, document.numerals));
+            const value = shown(block, 'item-line-total')
+              ? formatAmount(item.lineTotalPiasters, document.numerals)
+              : '';
+            if (parts.length === 0 && value === '') continue;
+            blocks.push(
+              withScale(
+                { kind: 'row', label: parts.join(' × '), value, emphasis: 'body' },
+                scaleOf(block, 'item-line-total') ?? scaleOf(block, 'item-unit-price'),
+              ),
+            );
+          }
+        } else {
+          // On paper there is room for a real table, so the same items are printed as
+          // columns instead of being stacked. The layout decides which columns exist,
+          // in which order, under which heading and at what size.
+          const column = (
+            id: TemplateFieldId,
+            key: string,
+            label: string,
+            weight: number,
+            align?: 'start' | 'end',
+          ): PrintTableColumn | null =>
+            shown(block, id)
+              ? {
+                  key,
+                  label: textOf(block, id) ?? label,
+                  weight,
+                  ...(align ? { align } : {}),
+                  ...(scaleOf(block, id) ? { scale: scaleOf(block, id) } : {}),
+                }
+              : null;
+          const columns = [
+            column('item-name', 'name', labels.item, 5),
+            column('item-qty', 'qty', labels.qty, 1, 'end'),
+            column('item-unit-price', 'unitPrice', labels.unitPrice, 2, 'end'),
+            column('item-line-total', 'lineTotal', labels.lineTotal, 2, 'end'),
+          ].filter((entry): entry is PrintTableColumn => entry !== null);
+          if (columns.length > 0) {
+            const rows: PrintTableRow[] = document.body.items.map((item) => ({
+              name: item.name,
+              qty: formatAmount(item.qty, document.numerals),
+              unitPrice: formatAmount(item.unitPricePiasters, document.numerals),
+              lineTotal: formatAmount(item.lineTotalPiasters, document.numerals),
+            }));
+            blocks.push({ kind: 'table', columns, rows, showHeader: true });
+          }
+        }
+        blocks.push({ kind: 'rule' });
+        break;
+      }
+
+      case 'totals': {
+        if (document.body.type === 'items') {
+          blocks.push({ kind: 'totals', rows: applyTotalsLayout(document.body.totals, block) });
+        } else if (document.body.type === 'table' && document.body.totals && document.body.totals.length > 0) {
+          blocks.push({ kind: 'totals', rows: applyTotalsLayout(document.body.totals, block) });
+        }
+        break;
+      }
+
+      case 'fiscal-qr': {
+        if (!document.fiscalQr || !shown(block, 'fiscal-qr')) break;
+        blocks.push({ kind: 'rule' });
+        blocks.push({ kind: 'qr', payload: document.fiscalQr.payload, caption: document.fiscalQr.caption });
+        break;
+      }
+
+      case 'footer': {
+        blocks.push({ kind: 'rule' });
+        const taxNumber = document.company.taxRegistrationNumber;
+        const isTaxNote = (note: string): boolean => taxNumber !== undefined && note.includes(taxNumber);
+        // The tax number is its own field so that it can be protected on its own:
+        // a tenant that reports cannot lose it while losing the return policy.
+        if (taxNumber && shown(block, 'footer-tax-registration')) {
+          const label = textOf(block, 'footer-tax-registration') ?? labels.taxRegistration;
+          blocks.push(
+            withScale(
+              { kind: 'text', text: `${label}: ${taxNumber}`, align: footAlign, emphasis: 'small' },
+              scaleOf(block, 'footer-tax-registration'),
+            ),
+          );
+        } else if (taxNumber && eInvoicing && !options.showTaxRegistration) {
+          // The setting hides the number for a shop that does not report; a
+          // reporting tenant prints it whatever the branch preference says.
+          const label = textOf(block, 'footer-tax-registration') ?? labels.taxRegistration;
+          blocks.push({ kind: 'text', text: `${label}: ${taxNumber}`, align: footAlign, emphasis: 'small' });
+        }
+        if (shown(block, 'footer-notes')) {
+          const override = textOf(block, 'footer-notes');
+          const notes = override
+            ? override.split('\n').map((line) => line.trim()).filter(Boolean)
+            : document.footer.notes.filter((note) => !isTaxNote(note));
+          for (const note of notes) {
+            blocks.push(
+              withScale({ kind: 'text', text: note, align: footAlign, emphasis: 'small' }, scaleOf(block, 'footer-notes')),
+            );
+          }
+        }
+        for (const line of options.footerLines) {
+          blocks.push({ kind: 'text', text: line, align: footAlign, emphasis: 'small' });
+        }
+        if (document.footer.closing && shown(block, 'footer-closing')) {
+          blocks.push(
+            withScale(
+              {
+                kind: 'text',
+                text: textOf(block, 'footer-closing') ?? document.footer.closing,
+                align: footAlign,
+                emphasis: 'body',
+              },
+              scaleOf(block, 'footer-closing'),
+            ),
+          );
+        }
+        if (document.footer.licenseLine && shown(block, 'footer-license')) {
+          blocks.push({ kind: 'text', text: document.footer.licenseLine, align: footAlign, emphasis: 'small' });
+        }
+        break;
+      }
+    }
   }
 
   return blocks;
+}
+
+/**
+ * The totals rows the layout asks for, in the layout's order of importance.
+ *
+ * A row the owner hid is dropped unless it is protected, and the size the owner
+ * set for the grand total reaches the renderers on the row itself, so "make the
+ * total bigger" is one number rather than a special case per renderer.
+ */
+function applyTotalsLayout(rows: readonly PrintTotalRow[], block: TemplateBlock): PrintTotalRow[] {
+  const out: PrintTotalRow[] = [];
+  for (const row of rows) {
+    const fieldId = TOTAL_FIELD_BY_KIND[row.kind];
+    const field = fieldOf(block, fieldId);
+    if (field && !field.visible) continue;
+    const label = field?.text?.trim();
+    out.push({
+      ...row,
+      ...(label ? { label } : {}),
+      ...(field?.scale && field.scale !== 1 ? { scale: field.scale } : {}),
+      ...(field?.bold ? { bold: true } : {}),
+    });
+  }
+  return out;
 }
 
 /** Text of a total row as printed: the grand total carries the currency. */

@@ -122,7 +122,10 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
   const missing: number[] = [];
   let y = 8;
 
-  const metricsFor = (emphasis: FlowEmphasis): { size: number; advance: number; bold: boolean } => {
+  const metricsFor = (
+    emphasis: FlowEmphasis,
+    extra = 1,
+  ): { size: number; advance: number; bold: boolean } => {
     const base =
       emphasis === 'title'
         ? METRICS.title
@@ -132,8 +135,8 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
             ? METRICS.small
             : METRICS.body;
     return {
-      size: Math.round(base.size * scale),
-      advance: Math.round(base.advance * scale),
+      size: Math.round(base.size * scale * extra),
+      advance: Math.round(base.advance * scale * extra),
       bold: emphasis === 'title' || emphasis === 'bold',
     };
   };
@@ -141,8 +144,13 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
   const fontFor = (bold: boolean): TrueTypeFont => (bold ? options.boldFont : options.font);
   const defaultAlign = (): 'start' | 'end' => (document.direction === 'rtl' ? 'end' : 'start');
 
-  const emitText = (value: string, emphasis: FlowEmphasis, align: 'start' | 'end' | 'center'): void => {
-    const metrics = metricsFor(emphasis);
+  const emitText = (
+    value: string,
+    emphasis: FlowEmphasis,
+    align: 'start' | 'end' | 'center',
+    fieldScale = 1,
+  ): void => {
+    const metrics = metricsFor(emphasis, fieldScale);
     const layout = layoutText(value, {
       font: fontFor(metrics.bold),
       size: metrics.size,
@@ -166,8 +174,14 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
     missing.push(...layout.missingCodePoints);
   };
 
-  const emitRow = (label: string, value: string, emphasis: FlowEmphasis, strong = false): void => {
-    const metrics = metricsFor(strong ? 'bold' : emphasis);
+  const emitRow = (
+    label: string,
+    value: string,
+    emphasis: FlowEmphasis,
+    strong = false,
+    fieldScale = 1,
+  ): void => {
+    const metrics = metricsFor(strong ? 'bold' : emphasis, fieldScale);
     ops.push({
       kind: 'row',
       y: y + metrics.advance - Math.round(metrics.size * 0.25),
@@ -196,10 +210,10 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
   for (const block of blocks) {
     switch (block.kind) {
       case 'text':
-        emitText(block.text, block.emphasis, block.align);
+        emitText(block.text, block.emphasis, block.align, block.scale ?? 1);
         break;
       case 'row':
-        emitRow(block.label, block.value, block.emphasis, block.strong);
+        emitRow(block.label, block.value, block.emphasis, block.strong, block.scale ?? 1);
         break;
       case 'rule':
         emitRule();
@@ -212,7 +226,13 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
           // The grand total gets a little air above it so it reads as the answer
           // to the rows above rather than as one more of them.
           if (total.kind === 'grand-total') y += 4;
-          emitRow(total.label, totalCellText(total, document), 'body', total.kind === 'grand-total');
+          emitRow(
+            total.label,
+            totalCellText(total, document),
+            'body',
+            total.kind === 'grand-total' || total.bold === true,
+            total.scale ?? 1,
+          );
         }
         break;
       case 'qr': {

@@ -130,7 +130,7 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
     design: options.design,
   });
 
-  const typeFor = (emphasis: FlowEmphasis): { size: number; bold: boolean } => ({
+  const typeFor = (emphasis: FlowEmphasis, scale = 1): { size: number; bold: boolean } => ({
     size:
       (emphasis === 'title'
         ? TYPE.title
@@ -138,7 +138,9 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
           ? TYPE.bold
           : emphasis === 'small'
             ? TYPE.small
-            : TYPE.body) * settings.fontScale,
+            : TYPE.body) *
+      settings.fontScale *
+      scale,
     bold: emphasis === 'title' || emphasis === 'bold',
   });
 
@@ -174,13 +176,24 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
   const items: Item[] = [];
   const readingAlign: 'start' | 'end' = document.direction === 'rtl' ? 'end' : 'start';
 
-  const pushText = (text: string, emphasis: FlowEmphasis, align: 'start' | 'end' | 'center'): void => {
-    const { size, bold } = typeFor(emphasis);
+  const pushText = (
+    text: string,
+    emphasis: FlowEmphasis,
+    align: 'start' | 'end' | 'center',
+    scale = 1,
+  ): void => {
+    const { size, bold } = typeFor(emphasis, scale);
     items.push({ kind: 'text', layout: layoutIn(text, size, bold, contentWidth, align), size, bold, offsetX: 0 });
   };
 
-  const pushRow = (label: string, value: string, emphasis: FlowEmphasis, strong = false): void => {
-    const { size, bold } = typeFor(strong ? 'bold' : emphasis);
+  const pushRow = (
+    label: string,
+    value: string,
+    emphasis: FlowEmphasis,
+    strong = false,
+    scale = 1,
+  ): void => {
+    const { size, bold } = typeFor(strong ? 'bold' : emphasis, scale);
     // The label takes the reading edge and the value the far edge. Each gets its
     // own box, so a long label cannot push the value off the page, and they share
     // one baseline so a row reads as one line.
@@ -218,10 +231,10 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
   for (const block of blocks) {
     switch (block.kind) {
       case 'text':
-        pushText(block.text, block.emphasis, block.align);
+        pushText(block.text, block.emphasis, block.align, block.scale ?? 1);
         break;
       case 'row':
-        pushRow(block.label, block.value, block.emphasis, block.strong);
+        pushRow(block.label, block.value, block.emphasis, block.strong, block.scale ?? 1);
         break;
       case 'rule':
         items.push({ kind: 'rule', size: TYPE.body * settings.fontScale });
@@ -237,7 +250,13 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
         break;
       case 'totals':
         for (const total of block.rows) {
-          pushRow(total.label, totalCellText(total, document), 'body', total.kind === 'grand-total');
+          pushRow(
+            total.label,
+            totalCellText(total, document),
+            'body',
+            total.kind === 'grand-total' || total.bold === true,
+            total.scale ?? 1,
+          );
         }
         break;
       case 'table': {
@@ -263,19 +282,26 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
         }
         const cellType = typeFor('body');
         for (const tableRow of block.rows) {
-          items.push({
-            kind: 'tableRow',
-            cells: geometry.map((entry) => ({
+          const cells = geometry.map((entry) => {
+            const size = cellType.size * (entry.column.scale ?? 1);
+            return {
               layout: layoutIn(
                 tableRow[entry.column.key] ?? '',
-                cellType.size,
+                size,
                 cellType.bold,
                 entry.width,
                 entry.column.align === 'end' ? 'end' : readingAlign,
               ),
               offsetX: entry.offsetX,
-            })),
-            size: cellType.size,
+              size,
+            };
+          });
+          items.push({
+            kind: 'tableRow',
+            cells,
+            // The row is as tall as its tallest cell, so an enlarged column cannot
+            // overlap the row beneath it.
+            size: cells.reduce((tallest, cell) => Math.max(tallest, cell.size), cellType.size),
             bold: cellType.bold,
           });
         }

@@ -140,8 +140,10 @@ describe('renderHtml page breaking', () => {
       'A5',
     );
     const a5 = renderHtml(a5Document, { settings, fontBytes: new Uint8Array([0]), boldFontBytes: new Uint8Array([0]) });
-    expect(a4).toContain('font-size: 10.50pt');
-    expect(a5).toContain('font-size: 8.19pt');
+    // The size is expressed as a calc so a tenant's layout can multiply it
+    // (`--s`), which is how "make the total bigger" reaches this path too.
+    expect(a4).toContain('font-size: calc(10.50pt * var(--s, 1))');
+    expect(a5).toContain('font-size: calc(8.19pt * var(--s, 1))');
     // The rhythm scales with the paper too. Type alone shrinking left A5 with
     // A4's margins and padding, which is what pushed a short invoice onto a
     // second page even after the type scale was reduced.
