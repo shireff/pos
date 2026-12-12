@@ -62,7 +62,26 @@ describe('the link decides the tenant', () => {
   });
 
   it('derives the link from the slug, with no second identifier to keep in step', () => {
-    expect(tenantLink('abu-tarek')).toBe('https://abu-tarek.<tenant-domain>');
+    const before = process.env.TENANT_BASE_DOMAIN;
+    process.env.TENANT_BASE_DOMAIN = 'retail.example.com';
+    try {
+      expect(tenantLink('abu-tarek')).toBe('https://abu-tarek.retail.example.com');
+    } finally {
+      if (before === undefined) delete process.env.TENANT_BASE_DOMAIN;
+      else process.env.TENANT_BASE_DOMAIN = before;
+    }
+  });
+
+  it('says there is no link yet when no domain is configured, rather than a placeholder', () => {
+    // A made-up host handed to the master would be sent to a client as if it were
+    // real. Null says "not yet", and the master shows that instead.
+    const before = process.env.TENANT_BASE_DOMAIN;
+    delete process.env.TENANT_BASE_DOMAIN;
+    try {
+      expect(tenantLink('abu-tarek')).toBeNull();
+    } finally {
+      if (before !== undefined) process.env.TENANT_BASE_DOMAIN = before;
+    }
   });
 });
 

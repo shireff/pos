@@ -184,7 +184,7 @@ export const TEMPLATE_FIELD_DEFINITIONS: readonly TemplateFieldDefinition[] = [
   { id: 'identity-branch-address', block: 'identity', label: { ar: 'عنوان الفرع', en: 'Branch address' }, editableText: false },
   { id: 'identity-phone', block: 'identity', label: { ar: 'هاتف الفرع', en: 'Branch phone' }, editableText: false },
   { id: 'title-document', block: 'title', label: { ar: 'العنوان', en: 'Title' }, editableText: true },
-  { id: 'meta-order', block: 'meta', label: { ar: 'رقم الطلب', en: 'Order number' }, editableText: true },
+  { id: 'meta-order', block: 'meta', label: { ar: 'رقم الفاتورة', en: 'Invoice number' }, editableText: true },
   { id: 'meta-date', block: 'meta', label: { ar: 'التاريخ', en: 'Date' }, editableText: true },
   { id: 'meta-cashier', block: 'meta', label: { ar: 'الكاشير', en: 'Cashier' }, editableText: true },
   { id: 'item-name', block: 'items', label: { ar: 'عمود الصنف', en: 'Item column' }, editableText: true },

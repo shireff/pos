@@ -83,7 +83,7 @@ describe('backup events are audited', () => {
 
   it('records backup.triggered when a backup is created', async () => {
     const response = await createBackup(
-      post('/api/v1/backups', ['backup.create'], { type: 'full', triggeredBy: 'manual' }),
+      post('/api/v1/backups', ['backup.trigger_manual'], { type: 'full', triggeredBy: 'manual' }),
     );
 
     expect(response.status).toBe(201);

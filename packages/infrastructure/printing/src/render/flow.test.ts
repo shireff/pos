@@ -74,7 +74,7 @@ describe('the flow follows the tenant layout', () => {
     const blocks = buildFlow(invoice(template), options);
     expect(blocks.some((block) => block.kind === 'row' && block.label === 'الكاشير')).toBe(false);
     // The rest of the document is untouched.
-    expect(blocks.some((block) => block.kind === 'row' && block.label === 'رقم الطلب')).toBe(true);
+    expect(blocks.some((block) => block.kind === 'row' && block.label === 'رقم الفاتورة')).toBe(true);
   });
 
   it('prints the words the owner typed instead of the standard ones', () => {
