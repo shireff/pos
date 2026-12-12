@@ -1,4 +1,4 @@
-import type { TenantPrintTemplate } from '@packages/domain-printing';
+import type { TenantPrintTemplate, TemplateViolation } from '@packages/domain-printing';
 import axios, { AxiosError } from 'axios';
 import { clearSession, readSession } from './session';
 
@@ -109,7 +109,7 @@ export interface PrintTemplateView {
   shippedVersion: string;
   eInvoicingEnabled: boolean;
   protection: { eInvoicingEnabled: boolean };
-  violations: Array<{ code: string; message: { ar: string; en: string } }>;
+  violations: readonly TemplateViolation[];
   fallbackReason?: { ar: string; en: string };
   upgrade?: { shippedVersion: string; basedOnVersion: string; message: { ar: string; en: string } };
   updatedAt?: string;
