@@ -8,10 +8,11 @@ const submitFeedbackHandler = new SubmitFeedbackHandler();
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
     assertAiViewPermission(request);
+    const { id } = await params;
 
     const body: unknown = await request.json();
     const parsed = AiInsightFeedbackSchema.safeParse(body);
@@ -24,7 +25,7 @@ export async function POST(
 
     const userId = getActorId(request);
     const result = await submitFeedbackHandler.execute({
-      insightId: params.id,
+      insightId: id,
       userId,
       accepted: data.action === 'accept',
       modifiedValue: data.modifiedValue ?? undefined,
