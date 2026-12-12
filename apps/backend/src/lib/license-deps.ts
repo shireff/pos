@@ -7,6 +7,7 @@ import {
   RequestLicense,
   RevokeLicense,
   SaleLicenseGuard,
+  SellAccess,
   SuspendLicense,
   UpdateLicenseTerms,
   systemLicenseClock,
@@ -23,6 +24,7 @@ import {
   MongoCompanyProfileReader,
   MongoLicenseRepository,
   MongoPosTerminalRegistry,
+  MongoTrialReader,
 } from './license-repository';
 import { signOfflineLicense } from './license-signing';
 import { getMongoDb } from './cloud-db';
@@ -51,6 +53,8 @@ export interface LicenseDeps {
   getCompanyLicense: GetCompanyLicense;
   posRegistrationGuard: PosRegistrationGuard;
   saleLicenseGuard: SaleLicenseGuard;
+  /** The one answer to "may this company sell today", for the panel as well. */
+  sellAccess: SellAccess;
 }
 
 /** Signs offline snapshots with the platform key. */
@@ -77,6 +81,8 @@ function buildDeps(): LicenseDeps {
   const companies = new MongoCompanyProfileReader();
   const terminals = new MongoPosTerminalRegistry();
   const clock = systemLicenseClock;
+  const trials = new MongoTrialReader();
+  const sellAccess = new SellAccess(licenses, trials, clock);
 
   return {
     licenses,
@@ -94,7 +100,8 @@ function buildDeps(): LicenseDeps {
     listLicenses: new ListLicenses(licenses),
     getCompanyLicense: new GetCompanyLicense(licenses, companies, platformSigner, clock),
     posRegistrationGuard: new PosRegistrationGuard(licenses, terminals, clock),
-    saleLicenseGuard: new SaleLicenseGuard(licenses, clock),
+    saleLicenseGuard: new SaleLicenseGuard(sellAccess, clock),
+    sellAccess,
   };
 }
 

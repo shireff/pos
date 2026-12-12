@@ -8,6 +8,7 @@ import {
   RequestLicense,
   RevokeLicense,
   SaleLicenseGuard,
+  SellAccess,
   SuspendLicense,
   UpdateLicenseTerms,
 } from './use-cases';
@@ -372,15 +373,31 @@ describe('enforcement guards', () => {
     ).rejects.toMatchObject({ code: 'LICENSE_MULTIPLE_POS_NOT_ALLOWED' });
   });
 
-  it('blocks selling without an active license', async () => {
-    await expect(new SaleLicenseGuard(memoryRepo(), clock).assertCanSell('company-1')).rejects.toMatchObject({
-      code: 'LICENSE_NOT_ACTIVE',
-      statusCode: 403,
-    });
-
+  it('blocks selling with neither a license nor a trial', async () => {
+    const noTrial = { findLiveTrial: async () => null };
     await expect(
-      new SaleLicenseGuard(memoryRepo([active()]), clock).assertCanSell('company-1'),
-    ).resolves.toBeUndefined();
+      new SaleLicenseGuard(new SellAccess(memoryRepo(), noTrial, clock), clock).assertCanSell('company-1'),
+    ).rejects.toMatchObject({ code: 'LICENSE_NOT_ACTIVE', statusCode: 403 });
+  });
+
+  it('lets an active license sell', async () => {
+    const noTrial = { findLiveTrial: async () => null };
+    await expect(
+      new SaleLicenseGuard(new SellAccess(memoryRepo([active()]), noTrial, clock), clock).assertCanSell('company-1'),
+    ).resolves.toMatchObject({ allowed: true, source: 'license' });
+  });
+
+  it('lets a live trial sell, and stops it when the trial has ended', async () => {
+    const endsAt = new Date(NOW.getTime() + 86_400_000);
+    const liveTrial = { findLiveTrial: async () => ({ endsAt, pointsOfSaleLimit: 1 }) };
+    await expect(
+      new SaleLicenseGuard(new SellAccess(memoryRepo(), liveTrial, clock), clock).assertCanSell('company-1'),
+    ).resolves.toMatchObject({ allowed: true, status: 'trialing', source: 'trial' });
+
+    const ended = { findLiveTrial: async () => ({ endsAt: new Date(NOW.getTime() - 1000), pointsOfSaleLimit: 1 }) };
+    await expect(
+      new SaleLicenseGuard(new SellAccess(memoryRepo(), ended, clock), clock).assertCanSell('company-1'),
+    ).rejects.toMatchObject({ code: 'LICENSE_NOT_ACTIVE' });
   });
 });
 

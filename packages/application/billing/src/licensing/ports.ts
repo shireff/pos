@@ -1,6 +1,7 @@
 import type {
   License,
   LicenseStatus,
+  LiveTrial,
   OfflineLicenseFile,
   StoredLicenseStatus,
 } from '@packages/domain-billing';
@@ -47,6 +48,19 @@ export interface CompanyProfile {
 
 export interface CompanyProfileReader {
   getCompany(companyId: string): Promise<CompanyProfile | null>;
+}
+
+/**
+ * Where a client's trial lives.
+ *
+ * The trial is the platform's own record, opened when the master creates a client,
+ * and it is not a licence: it has no number and no signature. The selling gate asks
+ * this port rather than reading a subscription row itself, so the trial has one
+ * reader and one meaning.
+ */
+export interface TrialReader {
+  /** The live trial for a company, or null when it has none or it has ended. */
+  findLiveTrial(companyId: string, asOf: Date): Promise<LiveTrial | null>;
 }
 
 /** Injected so tests can pin "now" and so expiry is derived consistently. */

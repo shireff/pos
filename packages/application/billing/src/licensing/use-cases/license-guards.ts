@@ -1,11 +1,36 @@
 import {
+  evaluateCompanySellAccess,
   evaluatePosRegistration,
-  evaluateSellAccess,
   LicenseError,
+  type CompanySellAccess,
   type License,
 } from '@packages/domain-billing';
-import type { LicenseClock, LicenseRepository, PosTerminalRegistry } from '../ports';
+import type { LicenseClock, LicenseRepository, PosTerminalRegistry, TrialReader } from '../ports';
 import { systemLicenseClock } from '../ports';
+
+/**
+ * May this company sell today?
+ *
+ * The one place that answers it. A signed licence in force allows it; so does a
+ * live trial; nothing else does. The sale path, the terminal gate and the master
+ * panel all ask here, so a shop cannot be tradeable on one surface and not another.
+ */
+export class SellAccess {
+  public constructor(
+    private readonly licenses: LicenseRepository,
+    private readonly trials: TrialReader,
+    private readonly clock: LicenseClock = systemLicenseClock,
+  ) {}
+
+  public async resolve(companyId: string): Promise<CompanySellAccess> {
+    const now = this.clock.now();
+    const [license, trial] = await Promise.all([
+      this.licenses.findActiveByCompany(companyId),
+      this.trials.findLiveTrial(companyId, now),
+    ]);
+    return evaluateCompanySellAccess({ license, trial }, now);
+  }
+}
 
 /**
  * The enforcement point where a POS terminal registers.
@@ -64,14 +89,13 @@ export class PosRegistrationGuard {
  */
 export class SaleLicenseGuard {
   public constructor(
-    private readonly licenses: LicenseRepository,
+    private readonly access: SellAccess,
     private readonly clock: LicenseClock = systemLicenseClock,
   ) {}
 
-  public async assertCanSell(companyId: string): Promise<void> {
-    const now = this.clock.now();
-    const license = await this.licenses.findActiveByCompany(companyId);
-    const decision = evaluateSellAccess(license, now);
+  public async assertCanSell(companyId: string): Promise<CompanySellAccess> {
+    const decision = await this.access.resolve(companyId);
     if (!decision.allowed) throw LicenseError.notActive(decision.status);
+    return decision;
   }
 }

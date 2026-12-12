@@ -43,6 +43,7 @@
     "045_credit_ledger_due_date",
     "046_quotes_schema",
     "047_refresh_token_tenant_slug",
+    "051_line_item_snapshot_fields",
     "049_product_localized_name"
   ],
   "collections": [
@@ -1200,8 +1201,10 @@
         "created_at",
         "discount_amount_piasters",
         "order_id",
+        "product_name",
         "product_variant_id",
         "quantity",
+        "sku",
         "tax_amount_piasters",
         "tax_exemption_code",
         "tax_treatment",
@@ -1860,10 +1863,12 @@
         "_id",
         "batch_id",
         "original_order_line_id",
+        "product_name",
         "product_variant_id",
         "quantity",
         "refund_amount_piasters",
-        "return_id"
+        "return_id",
+        "sku"
       ],
       "indexes": [
         {

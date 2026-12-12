@@ -133,3 +133,75 @@ export function resolveTenantDisplayName(
     licenseStatus: identity.license ? identity.license.statusAt(asOf) : null,
   });
 }
+
+/**
+ * A trial the platform opened for a new client.
+ *
+ * It is not a licence: it carries no number, no signature and no owner. It is the
+ * window in which the shop may trade before it buys one, and the selling gate has
+ * to treat it as tradeable or a client the master just created cannot make a sale
+ * on its first day - which is not a trial, it is a dead end.
+ */
+export interface LiveTrial {
+  /** When the trial stops being a trial. Null means it was opened without an end. */
+  endsAt: Date | null;
+  /** How many tills the trial allows. */
+  pointsOfSaleLimit: number;
+}
+
+export interface CompanySellAccess {
+  allowed: boolean;
+  /** "trialing" for a live trial, the licence status for a licence, "none" for neither. */
+  status: LicenseStatus | 'none';
+  /** Which record let the shop sell, so a caller can say so. */
+  source: 'license' | 'trial' | 'none';
+  /** The limit in force, from whichever record applies. */
+  pointsOfSaleLimit: number | null;
+  /** When the right to sell ends, from whichever record applies. */
+  endsAt: Date | null;
+}
+
+/**
+ * May this company sell today?
+ *
+ * One question, one answer, asked by the sale path, the terminal registration and
+ * the master panel, so they cannot disagree about whether a shop may trade. A
+ * signed licence in force wins; otherwise a live trial does; otherwise nothing.
+ */
+export function evaluateCompanySellAccess(
+  context: { license: License | null; trial: LiveTrial | null },
+  asOf: Date = new Date(),
+): CompanySellAccess {
+  const { license, trial } = context;
+
+  if (license) {
+    const status = license.statusAt(asOf);
+    if (status === 'active') {
+      return {
+        allowed: true,
+        status,
+        source: 'license',
+        pointsOfSaleLimit: license.pointsOfSaleLimit,
+        endsAt: license.validTo,
+      };
+    }
+  }
+
+  if (trial && (trial.endsAt === null || trial.endsAt.getTime() > asOf.getTime())) {
+    return {
+      allowed: true,
+      status: 'trialing',
+      source: 'trial',
+      pointsOfSaleLimit: trial.pointsOfSaleLimit,
+      endsAt: trial.endsAt,
+    };
+  }
+
+  return {
+    allowed: false,
+    status: license ? license.statusAt(asOf) : 'none',
+    source: 'none',
+    pointsOfSaleLimit: null,
+    endsAt: null,
+  };
+}

@@ -1,11 +1,12 @@
 import { Int32 } from 'mongodb';
-import { License, type StoredLicenseStatus } from '@packages/domain-billing';
+import { License, type LiveTrial, type StoredLicenseStatus } from '@packages/domain-billing';
 import type {
   CompanyProfile,
   CompanyProfileReader,
   LicenseListFilter,
   LicenseRepository,
   PosTerminalRegistry,
+  TrialReader,
 } from '@packages/application-billing';
 import { getMongoDb } from './cloud-db';
 
@@ -200,4 +201,33 @@ export function reconstitute(doc: Doc): License {
 function toIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
   return new Date(String(value)).toISOString();
+}
+
+/**
+ * The client's trial, as the selling gate sees it.
+ *
+ * A client the master creates starts on a trial, and a client that cannot sell on
+ * its first day is not a trial. The trial lives in the tenant's own subscriptions
+ * row; this reads it and answers the one question the gate asks: is it still
+ * running, and how many tills does it allow.
+ */
+export class MongoTrialReader implements TrialReader {
+  public async findLiveTrial(companyId: string, asOf: Date): Promise<LiveTrial | null> {
+    const db = await getMongoDb();
+    const doc = await db
+      .collection<Record<string, unknown>>('subscriptions')
+      .findOne({ company_id: companyId });
+
+    if (!doc) return null;
+    if (doc.status !== 'trialing') return null;
+
+    const endsAt = doc.trial_ends_at instanceof Date ? doc.trial_ends_at : null;
+    if (endsAt && endsAt.getTime() <= asOf.getTime()) return null;
+
+    // A trial is one till unless the platform says otherwise: the limit is the
+    // point of the paid tiers, and a trial that allowed a whole chain would not be
+    // a trial either.
+    const limit = Number(doc.point_of_sale_limit ?? doc.points_of_sale_limit ?? 1);
+    return { endsAt, pointsOfSaleLimit: Number.isFinite(limit) && limit > 0 ? limit : 1 };
+  }
 }
