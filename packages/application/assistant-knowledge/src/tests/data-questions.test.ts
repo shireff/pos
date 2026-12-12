@@ -26,6 +26,7 @@ function createPorts() {
     totalTaxPiasters: 42000,
     totalDiscountPiasters: 12000,
     topProducts: [{ name: 'cotton shirt', quantity: 4, revenuePiasters: 90000 }],
+    paymentMethodSplit: { cash: 300000, card: 120000 },
   }));
   const employeePerformance = vi.fn(async () => ({
     from: '2026-12-12',
@@ -41,8 +42,24 @@ function createPorts() {
     totalValuePiasters: 1500000,
   }));
 
-  const ports: DataQuestionPorts = { dailySales, employeePerformance, inventoryValuation };
-  return { ports, dailySales, employeePerformance, inventoryValuation };
+  const shiftSummary = vi.fn(async () => ({
+    shiftSessionId: 'shift-1',
+    shiftNumber: 1,
+    status: 'closed' as const,
+    openedAt: '2026-12-12T06:00:00.000Z',
+    totalOrders: 37,
+    totalRevenuePiasters: 420000,
+    paymentMethodSplit: { cash: 300000, card: 120000 },
+    returnsCount: 2,
+    returnsTotalPiasters: 15000,
+    openingFloatPiasters: 50000,
+    expectedCashPiasters: 350000,
+    countedCashPiasters: 345000,
+    variancePiasters: -5000,
+  }));
+
+  const ports: DataQuestionPorts = { dailySales, employeePerformance, inventoryValuation, shiftSummary };
+  return { ports, dailySales, employeePerformance, inventoryValuation, shiftSummary };
 }
 
 function context(overrides: Partial<Parameters<DataQuestionService['answer']>[1]> = {}) {
@@ -158,6 +175,94 @@ describe('data questions: metrics and periods', () => {
   });
 });
 
+describe('shift-scoped questions', () => {
+  it('answers "this shift" from the shift report and states the shift', async () => {
+    const { ports, shiftSummary } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('how much did I sell this shift', context());
+
+    expect(answer?.answered).toBe(true);
+    expect(shiftSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ companyId: 'company-1', branchId: 'branch-1', shiftRef: { kind: 'current' } }),
+    );
+    expect(answer?.text.en).toContain('4,200.00 EGP');
+    expect(answer?.text.en).toContain('Shift: shift-1 (#1) (closed)');
+  });
+
+  it('resolves a named shift number', async () => {
+    const { ports, shiftSummary } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('sales for shift 3', context());
+
+    expect(shiftSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ shiftRef: { kind: 'number', shiftNumber: 3 } }),
+    );
+    expect(answer?.answered).toBe(true);
+  });
+
+  it('reads the Arabic "الوردية رقم كام" as a shift sales question', async () => {
+    const { ports, shiftSummary } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('الوردية رقم كام', context({ language: 'ar' }));
+
+    expect(answer?.metric).toBe('shift_sales');
+    expect(shiftSummary).toHaveBeenCalled();
+    expect(answer?.text.ar).toContain('4,200.00 EGP');
+  });
+
+  it('answers cashier variance from the drawer reconciliation', async () => {
+    const { ports } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('what is the cashier variance in this shift', context());
+
+    expect(answer?.answered).toBe(true);
+    expect(answer?.text.en).toContain('short by 50.00 EGP');
+  });
+
+  it('answers the drawer count with float, expected and counted', async () => {
+    const { ports } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('how much cash is in the drawer', context());
+
+    expect(answer?.answered).toBe(true);
+    expect(answer?.text.en).toContain('opened with 500.00 EGP');
+    expect(answer?.text.en).toContain('3,450.00 EGP');
+  });
+
+  it('refuses rather than guessing which shift when none can be resolved', async () => {
+    const { ports } = createPorts();
+    const service = new DataQuestionService({
+      ...ports,
+      shiftSummary: async () => null,
+    });
+
+    const answer = await service.answer('what is the cashier variance in this shift', context());
+
+    expect(answer?.answered).toBe(false);
+    expect(answer?.refusalCode).toBe('SHIFT_NOT_RESOLVED');
+    expect(answer?.text.en).toContain('could not resolve that shift');
+  });
+});
+
+describe('payment split', () => {
+  it('reads the tender split from the daily sales report', async () => {
+    const { ports } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('how did customers pay today', context());
+
+    expect(answer?.answered).toBe(true);
+    expect(answer?.text.en).toContain('cash: 3,000.00 EGP');
+    expect(answer?.text.en).toContain('card: 1,200.00 EGP');
+    expect(answer?.text.en).toContain('tender rows');
+  });
+});
+
 describe('data questions: honest limits', () => {
   it('states the assumed period instead of assuming silently', async () => {
     const { ports } = createPorts();
@@ -215,15 +320,6 @@ describe('data questions: honest limits', () => {
     expect(inventoryValuation).not.toHaveBeenCalled();
   });
 
-  it('refuses a shift-scoped question because no report is shift-scoped', async () => {
-    const { ports } = createPorts();
-    const service = new DataQuestionService(ports);
-
-    const answer = await service.answer('how much did I sell this shift', context());
-
-    expect(answer?.refusalCode).toBe('PERIOD_NOT_REPORTED');
-  });
-
   it('refuses company totals to a cashier without the all-branches permission', async () => {
     const { ports, dailySales } = createPorts();
     const service = new DataQuestionService(ports);
@@ -265,11 +361,11 @@ describe('data questions: honest limits', () => {
     const { ports, dailySales } = createPorts();
     const service = new DataQuestionService(ports);
 
-    const answer = await service.answer('what is the cashier variance today', context());
+    const answer = await service.answer('what is the profit per product today', context());
 
     expect(answer?.answered).toBe(false);
     expect(answer?.refusalCode).toBe('METRIC_NOT_REPORTED');
-    expect(answer?.text.en).toContain('cashier variance');
+    expect(answer?.text.en).toContain('profit per product');
     expect(dailySales).not.toHaveBeenCalled();
   });
 

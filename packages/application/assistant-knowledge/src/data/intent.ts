@@ -10,7 +10,12 @@ export type DataMetric =
   | 'discount_total'
   | 'top_products'
   | 'returns_total'
-  | 'inventory_valuation';
+  | 'inventory_valuation'
+  | 'payment_split'
+  | 'shift_sales'
+  | 'shift_returns'
+  | 'cashier_variance'
+  | 'drawer_count';
 
 export type PeriodKind =
   | 'today'
@@ -20,7 +25,15 @@ export type PeriodKind =
   | 'this_month'
   | 'last_7_days'
   | 'this_shift'
+  | 'named_shift'
   | 'unspecified';
+
+/** Which shift the question means, when it names one. */
+export interface ShiftRef {
+  readonly kind: 'current' | 'number' | 'session';
+  readonly shiftNumber?: number;
+  readonly shiftSessionId?: string;
+}
 
 export interface ResolvedPeriod {
   readonly kind: PeriodKind;
@@ -32,15 +45,14 @@ export interface ResolvedPeriod {
   /** True when the question named no period and today was assumed. */
   readonly assumed: boolean;
   readonly label: BilingualText;
+  /** Set when the period is a shift. */
+  readonly shiftRef?: ShiftRef;
 }
 
 /** Metrics people ask for that no report computes yet. */
 export const UNSUPPORTED_METRICS: ReadonlyArray<{ label: string; patterns: readonly RegExp[] }> = [
-  { label: 'cashier variance', patterns: [/cashier variance/i, /shift variance/i, /(?:عجز|فرق) (?:الكاش|الوردية|الدرج)/] },
-  { label: 'drawer count', patterns: [/drawer (?:count|total|balance)/i, /(?:جرد|عد) (?:الدرج|النقدية)/] },
   { label: 'profit per product', patterns: [/profit (?:per|by) product/i, /(?:ربح|هامش) (?:كل|لكل) صنف/] },
   { label: 'customer spend', patterns: [/how much did (?:a |the )?customer spend/i, /(?:العميل) (?:اشترى|صرف) بكام/] },
-  { label: 'returns by shift', patterns: [/returns? (?:in|by|per) (?:this |the )?shift/i, /(?:مرتجعات) (?:في|خلال) الوردية/] },
 ];
 
 export interface DataIntent {
@@ -70,6 +82,7 @@ export interface DailySalesFigures {
   readonly totalTaxPiasters: number;
   readonly totalDiscountPiasters: number;
   readonly topProducts: ReadonlyArray<{ name: string; quantity: number; revenuePiasters: number }>;
+  readonly paymentMethodSplit: Readonly<Record<string, number>>;
 }
 
 export interface EmployeePerformanceFigures {
@@ -115,6 +128,35 @@ export interface DataQuestionPorts {
     warehouseId: string;
     date: string;
   }): Promise<InventoryValuationFigures>;
+  /**
+   * One shift's figures, resolved the same way the shift report route resolves
+   * them. Returns null when the caller may not see that shift or it does not
+   * exist: the assistant then refuses rather than guessing which shift was meant.
+   */
+  shiftSummary(input: {
+    companyId: string;
+    branchId: string;
+    cashierId: string;
+    permissions: readonly string[];
+    shiftRef: ShiftRef;
+    date?: string;
+  }): Promise<ShiftFigures | null>;
+}
+
+export interface ShiftFigures {
+  readonly shiftSessionId: string;
+  readonly shiftNumber: number | null;
+  readonly status: 'open' | 'closed';
+  readonly openedAt: string;
+  readonly totalOrders: number;
+  readonly totalRevenuePiasters: number;
+  readonly paymentMethodSplit: Readonly<Record<string, number>>;
+  readonly returnsCount: number;
+  readonly returnsTotalPiasters: number;
+  readonly openingFloatPiasters: number;
+  readonly expectedCashPiasters: number;
+  readonly countedCashPiasters: number | null;
+  readonly variancePiasters: number | null;
 }
 
 export type DataRefusalCode =
@@ -122,7 +164,8 @@ export type DataRefusalCode =
   | 'PERIOD_NOT_REPORTED'
   | 'SCOPE_NOT_PERMITTED'
   | 'PERIOD_AMBIGUOUS'
-  | 'SCOPE_AMBIGUOUS';
+  | 'SCOPE_AMBIGUOUS'
+  | 'SHIFT_NOT_RESOLVED';
 
 export interface DataAnswer {
   readonly kind: 'data';
@@ -145,10 +188,55 @@ export interface DataAnswerContext {
   readonly language: 'ar' | 'en';
   /** Warehouse for stock valuation; defaults to all warehouses. */
   readonly warehouseId?: string | null;
+  /** The asking user, needed to resolve "my shift". */
+  readonly cashierId?: string | null;
   readonly now?: Date;
 }
 
 const METRIC_PATTERNS: ReadonlyArray<{ metric: DataMetric; patterns: readonly RegExp[] }> = [
+  {
+    metric: 'cashier_variance',
+    patterns: [
+      /(?:cashier|shift) variance/i,
+      /(?:cash )?(?:shortage|overage)/i,
+      /variance/i,
+      /(?:عجز|فرق|زيادة) (?:الكاش|الوردية|الدرج)/,
+      /الفرق في الوردية/,
+    ],
+  },
+  {
+    metric: 'drawer_count',
+    patterns: [
+      /drawer (?:count|total|balance|amount)/i,
+      /counted cash/i,
+      /how much (?:cash )?(?:is )?in the drawer/i,
+      /(?:جرد|عد|فلوس) (?:الدرج|النقدية|الكاش)/,
+      /كام في الدرج/,
+    ],
+  },
+  {
+    metric: 'shift_returns',
+    patterns: [/returns? (?:in|by|per) (?:this |the )?shift/i, /(?:مرتجعات|مرتجع) (?:في|خلال) الوردية/],
+  },
+  {
+    metric: 'shift_sales',
+    patterns: [
+      /(?:shift) (?:sales|total|takings)/i,
+      /sales (?:in|during) (?:this |the )?shift/i,
+      /مبيعات الوردية/,
+      /الوردية (?:رقم )?كام/,
+      /الشيفت (?:ده |بتاع )?كام/,
+    ],
+  },
+  {
+    metric: 'payment_split',
+    patterns: [
+      /(?:payment|tender) (?:split|breakdown|mix)/i,
+      /how did (?:customers |they )?pay/i,
+      /(?:توزيع|طرق) (?:الدفع|التحصيل)/,
+      /الناس بتدفع ازاي/,
+    ],
+  },
   {
     metric: 'average_basket',
     patterns: [/average (?:basket|ticket|order)/i, /متوسط (?:الفاتورة|السلة|الطلب)/],
@@ -198,6 +286,9 @@ const METRIC_PATTERNS: ReadonlyArray<{ metric: DataMetric; patterns: readonly Re
   },
 ];
 
+/** Metrics that are about a shift and therefore imply shift scope. */
+const SHIFT_METRICS = new Set<DataMetric>(['shift_sales', 'shift_returns', 'cashier_variance', 'drawer_count']);
+
 const PERIOD_PATTERNS: ReadonlyArray<{ kind: PeriodKind; patterns: readonly RegExp[] }> = [
   { kind: 'today', patterns: [/\btoday\b/i, /(?:النهاردة|النهارده|اليوم|دلوقتي)/] },
   { kind: 'yesterday', patterns: [/\byesterday\b/i, /(?:امبارح|أمس|امس)/] },
@@ -208,6 +299,9 @@ const PERIOD_PATTERNS: ReadonlyArray<{ kind: PeriodKind; patterns: readonly RegE
 ];
 
 const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/;
+const SHIFT_NUMBER = /(?:shift|وردية|شيفت)\s*(?:رقم\s*)?([0-9\u0660-\u0669]+)/i;
+const SHIFT_SESSION = /\b([0-9A-HJKMNP-TV-Z]{26})\b/;
+const SHIFT_CURRENT = /(?:this|current)\s+shift|الوردية\s*(?:الحالية|بتاعي|دي)|الشيفت\s*(?:الحالي|ده|بتاعي)|ورديتي/i;
 
 /** Parses the question into a data intent, or null when it names no metric. */
 const INSTRUCTIONAL = /^(?:how (?:do|can|should) i|how to|what is the (?:process|procedure)|where do i|ازاي|إزاي|كيف|طريقة|منين)/i;
@@ -247,9 +341,29 @@ export function parseDataIntent(question: string, now: Date = new Date()): DataI
   if (metric === 'returns_total' && !hasPeriodCue(question) && !AGGREGATE_CUE.test(question)) return null;
   if (metric === 'returns_total') metric = 'returns_total';
 
+  const period = resolvePeriod(question, now);
+
+  // "How much did I sell this shift" names a shift, so it is a shift question
+  // even though its wording matches the daily sales pattern.
+  let resolvedMetric = metric;
+  if (period.shiftRef) {
+    if (metric === 'sales_total') resolvedMetric = 'shift_sales';
+    else if (metric === 'returns_total') resolvedMetric = 'shift_returns';
+  }
+  const shiftMetric = SHIFT_METRICS.has(resolvedMetric);
+  const resolvedPeriod =
+    shiftMetric && !period.shiftRef
+      ? {
+          ...period,
+          assumed: true,
+          label: { en: 'the current shift (assumed)', ar: 'الوردية الحالية (افتراض)' },
+          shiftRef: { kind: 'current' as const },
+        }
+      : period;
+
   return {
-    metric,
-    period: resolvePeriod(question, now),
+    metric: resolvedMetric,
+    period: resolvedPeriod,
     branchHint: undefined,
     warehouseHint: undefined,
     cashierHint: undefined,
@@ -280,6 +394,22 @@ export function resolvePeriod(question: string, now: Date = new Date()): Resolve
     };
   }
 
+  const shift = resolveShiftRef(question);
+  if (shift) {
+    return {
+      kind: shift.kind === 'current' ? 'this_shift' : 'named_shift',
+      from: isoDay(now),
+      to: isoDay(now),
+      singleDay: true,
+      assumed: false,
+      label: {
+        en: shift.kind === 'current' ? 'the current shift' : shift.kind === 'number' ? `shift ${shift.shiftNumber}` : `shift ${shift.shiftSessionId}`,
+        ar: shift.kind === 'current' ? 'الوردية الحالية' : shift.kind === 'number' ? `الوردية رقم ${shift.shiftNumber}` : `الوردية ${shift.shiftSessionId}`,
+      },
+      shiftRef: shift,
+    };
+  }
+
   for (const { kind, patterns } of PERIOD_PATTERNS) {
     if (!patterns.some((pattern) => pattern.test(question) || pattern.test(normalized))) continue;
     return periodFor(kind, now);
@@ -287,6 +417,21 @@ export function resolvePeriod(question: string, now: Date = new Date()): Resolve
 
   // No period named: today, stated as an assumption rather than assumed silently.
   return { ...periodFor('today', now), assumed: true };
+}
+
+/** A shift the question names: current, a number in the branch's day, or a session id. */
+export function resolveShiftRef(question: string): ShiftRef | null {
+  const session = SHIFT_SESSION.exec(question);
+  if (session) return { kind: 'session', shiftSessionId: session[1] };
+
+  const numbered = SHIFT_NUMBER.exec(question);
+  if (numbered) {
+    const value = Number(numbered[1].replace(/[\u0660-\u0669]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))));
+    if (Number.isInteger(value) && value > 0) return { kind: 'number', shiftNumber: value };
+  }
+
+  if (SHIFT_CURRENT.test(question)) return { kind: 'current' };
+  return null;
 }
 
 function periodFor(kind: PeriodKind, now: Date): ResolvedPeriod {

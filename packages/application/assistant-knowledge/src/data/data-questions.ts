@@ -9,16 +9,24 @@ import {
   type ResolvedPeriod,
 } from './intent';
 
-/** The permission each metric needs, using the codes the product already defines. */
-const METRIC_PERMISSION: Record<DataMetric, string> = {
-  sales_total: 'reports.view.sales',
-  transaction_count: 'reports.view.sales',
-  average_basket: 'reports.view.sales',
-  tax_total: 'reports.view.sales',
-  discount_total: 'reports.view.sales',
-  top_products: 'reports.view.sales',
-  returns_total: 'reports.view.employees',
-  inventory_valuation: 'reports.view.inventory',
+/**
+ * The permissions each metric accepts, using the codes the product already
+ * defines. Holding any one of them is enough, mirroring the shift report route.
+ */
+const METRIC_PERMISSION: Record<DataMetric, readonly string[]> = {
+  sales_total: ['reports.view.sales'],
+  transaction_count: ['reports.view.sales'],
+  average_basket: ['reports.view.sales'],
+  tax_total: ['reports.view.sales'],
+  discount_total: ['reports.view.sales'],
+  top_products: ['reports.view.sales'],
+  payment_split: ['reports.view.sales'],
+  returns_total: ['reports.view.employees'],
+  inventory_valuation: ['reports.view.inventory'],
+  shift_sales: ['sales.shift.reconciliation.view', 'reports.view.sales'],
+  shift_returns: ['sales.shift.reconciliation.view', 'reports.view.sales'],
+  cashier_variance: ['sales.shift.reconciliation.view', 'reports.view.sales'],
+  drawer_count: ['sales.shift.reconciliation.view', 'reports.view.sales'],
 };
 
 /** Where each figure comes from, so the answer can name its source. */
@@ -31,6 +39,11 @@ const METRIC_SOURCE: Record<DataMetric, string> = {
   top_products: 'Reports.md §2.1 daily sales summary',
   returns_total: 'Reports.md §2.7 employee and cashier performance',
   inventory_valuation: 'Reports.md §2.3 inventory valuation',
+  payment_split: 'Reports.md §2.1 daily sales summary (tender rows)',
+  shift_sales: 'Reports.md §4 shift summary report',
+  shift_returns: 'Reports.md §4 shift summary report',
+  cashier_variance: 'Reports.md §4 shift summary report (drawer reconciliation)',
+  drawer_count: 'Reports.md §4 shift summary report (drawer reconciliation)',
 };
 
 /**
@@ -39,6 +52,9 @@ const METRIC_SOURCE: Record<DataMetric, string> = {
  * is a snapshot and has no range meaning.
  */
 const SINGLE_DAY_ONLY = new Set<DataMetric>(['inventory_valuation']);
+
+/** Metrics answered by the shift summary report. */
+const SHIFT_METRICS = new Set<DataMetric>(['shift_sales', 'shift_returns', 'cashier_variance', 'drawer_count']);
 
 /**
  * DataQuestionService — answers "how much did I sell today" from the reports
@@ -86,12 +102,13 @@ export class DataQuestionService {
       };
     }
 
-    const permission = METRIC_PERMISSION[metric];
-    if (!hasPermission(context.permissions, permission)) {
+    const acceptedPermissions = METRIC_PERMISSION[metric];
+    const permission = acceptedPermissions.join(' or ');
+    if (!acceptedPermissions.some((code) => hasPermission(context.permissions, code))) {
       return refusal(metric, period, null, 'SCOPE_NOT_PERMITTED', language, permission);
     }
 
-    if (period.kind === 'this_shift') {
+    if (period.kind === 'this_shift' && !SHIFT_METRICS.has(metric) && !period.shiftRef) {
       return refusal(metric, period, null, 'PERIOD_NOT_REPORTED', language, permission);
     }
 
@@ -115,6 +132,41 @@ export class DataQuestionService {
           ar: 'لم تحدد فترة، فتم افتراض اليوم.',
         }
       : undefined;
+
+    if (SHIFT_METRICS.has(metric)) {
+      const shift = await this.ports.shiftSummary({
+        companyId: context.companyId,
+        branchId: scope.branchId ?? '',
+        cashierId: context.cashierId ?? '',
+        permissions: context.permissions,
+        shiftRef: period.shiftRef ?? { kind: 'current' },
+        ...(period.kind === 'named_shift' ? { date: period.from } : {}),
+      });
+
+      if (!shift) {
+        return refusal(metric, period, scope, 'SHIFT_NOT_RESOLVED', language, permission);
+      }
+
+      const body = readShiftMetric(metric, shift);
+      const footer = {
+        en: `Shift: ${shift.shiftSessionId}${shift.shiftNumber ? ` (#${shift.shiftNumber})` : ''} (${shift.status}), opened ${shift.openedAt} · Scope: ${scope.label.en} · Source: ${METRIC_SOURCE[metric]}`,
+        ar: `الوردية: ${shift.shiftSessionId}${shift.shiftNumber ? ` (#${shift.shiftNumber})` : ''} (${shift.status})، بدأت ${shift.openedAt} · النطاق: ${scope.label.ar} · المصدر: ${METRIC_SOURCE[metric]}`,
+      };
+
+      return {
+        kind: 'data',
+        metric,
+        answered: true,
+        text: {
+          en: `${body.en}\n\n${footer.en}${assumption ? `\n${assumption.en}` : ''}`,
+          ar: `${body.ar}\n\n${footer.ar}${assumption ? `\n${assumption.ar}` : ''}`,
+        },
+        period,
+        scope,
+        source: METRIC_SOURCE[metric],
+        ...(assumption ? { assumption } : {}),
+      };
+    }
 
     const body = await this.readMetric(metric, scope, period, context);
     const footer = {
@@ -146,6 +198,24 @@ export class DataQuestionService {
     const branchId = scope.branchId ?? '';
 
     switch (metric) {
+      case 'payment_split': {
+        const sales = await this.ports.dailySales({
+          companyId: context.companyId,
+          branchId,
+          date: period.from,
+          to: period.to,
+        });
+        const when = period.singleDay ? sales.date : `${sales.from ?? period.from} to ${sales.to ?? period.to}`;
+        const parts = Object.entries(sales.paymentMethodSplit ?? {})
+          .filter(([, amount]) => amount > 0)
+          .sort((a, b) => b[1] - a[1])
+          .map(([method, amount]) => `${method}: ${formatMoney(amount)}`);
+        return {
+          en: parts.length > 0 ? `Payments for ${when}: ${parts.join('; ')}.` : `No tender rows were recorded for ${when}.`,
+          ar: parts.length > 0 ? `طرق الدفع لـ ${when}: ${parts.join('؛ ')}.` : `لا توجد سطور تحصيل مسجلة لـ ${when}.`,
+        };
+      }
+
       case 'inventory_valuation': {
         const valuation = await this.ports.inventoryValuation({
           companyId: context.companyId,
@@ -239,6 +309,58 @@ export class DataQuestionService {
   }
 }
 
+function readShiftMetric(metric: DataMetric, shift: {
+  totalOrders: number;
+  totalRevenuePiasters: number;
+  returnsCount: number;
+  returnsTotalPiasters: number;
+  openingFloatPiasters: number;
+  expectedCashPiasters: number;
+  countedCashPiasters: number | null;
+  variancePiasters: number | null;
+}): { en: string; ar: string } {
+  switch (metric) {
+    case 'shift_returns':
+      return {
+        en: `${shift.returnsCount} returns worth ${formatMoney(shift.returnsTotalPiasters)} were recorded in this shift.`,
+        ar: `تم تسجيل ${shift.returnsCount} مرتجع بقيمة ${formatMoney(shift.returnsTotalPiasters)} في هذه الوردية.`,
+      };
+    case 'drawer_count': {
+      const counted =
+        shift.countedCashPiasters === null
+          ? 'the drawer has not been counted yet (the shift is still open)'
+          : formatMoney(shift.countedCashPiasters);
+      return {
+        en:
+          `The drawer opened with ${formatMoney(shift.openingFloatPiasters)} and should hold ` +
+          `${formatMoney(shift.expectedCashPiasters)}; counted: ${counted}.`,
+        ar:
+          `الدرج بدأ بـ ${formatMoney(shift.openingFloatPiasters)} والمفروض يكون فيه ` +
+          `${formatMoney(shift.expectedCashPiasters)}؛ المعدود: ${counted}.`,
+      };
+    }
+    case 'cashier_variance': {
+      if (shift.variancePiasters === null) {
+        return {
+          en: 'The variance is not known yet: the drawer has not been counted, so the shift is still open.',
+          ar: 'الفرق غير معروف بعد: الدرج لم يُعد، فالوردية لسه مفتوحة.',
+        };
+      }
+      const direction = shift.variancePiasters === 0 ? 'balanced' : shift.variancePiasters > 0 ? 'over' : 'short';
+      return {
+        en: `This shift is ${direction} by ${formatMoney(Math.abs(shift.variancePiasters))}.`,
+        ar: `هذه الوردية ${shift.variancePiasters === 0 ? 'مطابقة' : shift.variancePiasters > 0 ? 'زيادة' : 'عجز'} بمقدار ${formatMoney(Math.abs(shift.variancePiasters))}.`,
+      };
+    }
+    case 'shift_sales':
+    default:
+      return {
+        en: `This shift took ${formatMoney(shift.totalRevenuePiasters)} across ${shift.totalOrders} orders.`,
+        ar: `هذه الوردية حققت ${formatMoney(shift.totalRevenuePiasters)} على ${shift.totalOrders} عملية.`,
+      };
+  }
+}
+
 function resolveScope(context: DataAnswerContext, wantsAllBranches: boolean): DataScope | null {
   if (wantsAllBranches) {
     return {
@@ -290,6 +412,14 @@ function refusal(
     PERIOD_AMBIGUOUS: {
       en: 'I need a period for that question.',
       ar: 'محتاج فترة للسؤال ده.',
+    },
+    SHIFT_NOT_RESOLVED: {
+      en:
+        'I could not resolve that shift: there is no such shift for this branch that you are allowed to see, or it has ' +
+        'no recorded takings yet. Name the shift number, say "this shift", or open the shift summary report.',
+      ar:
+        'مش قادر أحدد الوردية دي: مفيش وردية بالرقم ده في الفرع ده مسموح لك تشوفها، أو لسه مفيش تحصيل مسجل فيها. ' +
+        'حدد رقم الوردية، أو قول "الوردية الحالية"، أو افتح تقرير ملخص الوردية.',
     },
     METRIC_NOT_REPORTED: {
       en: 'No report computes that figure yet, so I will not guess it.',
