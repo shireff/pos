@@ -100,6 +100,18 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '018_ai_recommendations_schema',
     note: 'First migration above the original set; creates ai_recommendations.',
   },
+  {
+    name: '019_stock_items_warehouse_index',
+    note: 'Phase 19 index audit: stock_items lookup by warehouse_id, which every earlier index left uncovered.',
+  },
+  {
+    name: '020_stock_movement_created_at_index',
+    note: 'Phase 19 index audit: the stock-movement report filters created_at, not occurred_at.',
+  },
+  {
+    name: '021_sync_inbox_backlog_index',
+    note: 'Phase 19 index audit: pending backlog scan, plus the source_device_id index the device_id one should have been.',
+  },
 ];
 
 /**
