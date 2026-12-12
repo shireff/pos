@@ -80,6 +80,7 @@ export const TEMPLATE_FIELD_IDS = [
   'item-unit-price',
   'item-line-total',
   'item-sku',
+  'item-tax-statement',
   'total-subtotal',
   'total-discount',
   'total-taxable-base',
@@ -191,6 +192,16 @@ export const TEMPLATE_FIELD_DEFINITIONS: readonly TemplateFieldDefinition[] = [
   { id: 'item-unit-price', block: 'items', label: { ar: 'عمود السعر', en: 'Price column' }, editableText: true },
   { id: 'item-line-total', block: 'items', label: { ar: 'عمود الإجمالي', en: 'Line total column' }, editableText: true },
   { id: 'item-sku', block: 'items', label: { ar: 'كود الصنف', en: 'Item code' }, editableText: false },
+  {
+    // The statement an exempt or zero-rated line has to carry. Protected: a
+    // layout may move it but not hide it, because a zero-tax line with no
+    // explanation is what an inspector reads as an error.
+    id: 'item-tax-statement',
+    block: 'items',
+    label: { ar: 'بيان الإعفاء', en: 'Exemption statement' },
+    editableText: false,
+    protection: 'always',
+  },
   { id: 'total-subtotal', block: 'totals', label: { ar: 'المجموع', en: 'Subtotal' }, editableText: true },
   { id: 'total-discount', block: 'totals', label: { ar: 'الخصم', en: 'Discount' }, editableText: true },
   { id: 'total-taxable-base', block: 'totals', label: { ar: 'الوعاء الضريبي', en: 'Taxable amount' }, editableText: true },

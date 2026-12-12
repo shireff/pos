@@ -263,6 +263,11 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
             if (options.showSku && item.sku && shown(block, 'item-sku')) {
               blocks.push({ kind: 'text', text: item.sku, align: readingEdge, emphasis: 'small' });
             }
+            if (item.taxStatement && shown(block, 'item-tax-statement')) {
+              // Directly under the item it belongs to: on this paper there is no
+              // column to put it in.
+              blocks.push({ kind: 'text', text: item.taxStatement, align: readingEdge, emphasis: 'small' });
+            }
             const parts: string[] = [];
             if (shown(block, 'item-qty')) parts.push(formatAmount(item.qty, document.numerals));
             if (shown(block, 'item-unit-price')) parts.push(formatAmount(item.unitPricePiasters, document.numerals));
@@ -311,6 +316,19 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
               lineTotal: formatAmount(item.lineTotalPiasters, document.numerals),
             }));
             blocks.push({ kind: 'table', columns, rows, showHeader: true });
+            if (shown(block, 'item-tax-statement')) {
+              // On paper it is a note under the table, prefixed with the item,
+              // rather than a fifth column squeezing the money columns on A5.
+              for (const item of document.body.items) {
+                if (!item.taxStatement) continue;
+                blocks.push({
+                  kind: 'text',
+                  text: `${item.name}: ${item.taxStatement}`,
+                  align: readingEdge,
+                  emphasis: 'small',
+                });
+              }
+            }
           }
         }
         blocks.push({ kind: 'rule' });

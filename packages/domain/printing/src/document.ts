@@ -66,6 +66,19 @@ export interface PrintLineItem {
   readonly lineTotalPiasters: number;
   /** Optional SKU/barcode, printed small under the name when the paper allows. */
   readonly sku?: string;
+  /**
+   * How this line was taxed, when it was not taxed at the standard rate.
+   *
+   * Carried on the line rather than inferred from a zero total: a zero-tax line
+   * that says nothing reads as an error to the customer and as an unexplained
+   * entry to an inspector, and the law requires the exemption to be stated.
+   */
+  readonly taxTreatment?: 'exempt' | 'zero_rated';
+  /**
+   * The statement printed under the line, already in the document's language:
+   * the treatment plus the provision that puts the item in the schedule.
+   */
+  readonly taxStatement?: string;
 }
 
 /** A money row in the totals block. */

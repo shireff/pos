@@ -55,6 +55,10 @@ export interface PrintLabels {
   readonly lineTotal: string;
   readonly item: string;
   readonly period: string;
+  /** Printed beside an exempt line: "معفى من الضريبة" / "Exempt from tax". */
+  readonly exemptStatement: string;
+  /** Printed beside a zero-rated line: the tax line stays, at zero. */
+  readonly zeroRatedStatement: string;
 }
 
 /** Arabic field labels — the product default (Design System.md typography). */
@@ -77,6 +81,8 @@ export const AR_PRINT_LABELS: PrintLabels = {
   lineTotal: 'الإجمالي',
   item: 'الصنف',
   period: 'الفترة',
+  exemptStatement: 'معفى من الضريبة',
+  zeroRatedStatement: 'خاضع للضريبة بنسبة صفر',
 };
 
 /** English field labels, for shops that print in English. */
@@ -99,6 +105,8 @@ export const EN_PRINT_LABELS: PrintLabels = {
   lineTotal: 'Total',
   item: 'Item',
   period: 'Period',
+  exemptStatement: 'Exempt from tax',
+  zeroRatedStatement: 'Zero-rated',
 };
 
 /** Labels for a locale. */
@@ -114,11 +122,26 @@ export interface ReceiptSourceLine {
   readonly lineTotalPiasters: number;
   readonly sku?: string;
   /**
+  /**
    * True when the line is exempt from tax. An exempt line is legitimate inside a
    * taxed invoice, but it must not sit inside the amount the rate is applied to
    * (Printing.md §1.4).
    */
   readonly taxExempt?: boolean;
+  /**
+   * The exemption the sale recorded, with the provision behind it.
+   *
+   * The caller passes the recorded facts, not a sentence: the wording and its
+   * language belong to the document, so the receipt and the A4 invoice cannot
+   * end up saying different things about the same line. When this is set,
+   * `taxExempt` is implied, so a caller that has the full record does not have
+   * to set both.
+   */
+  readonly taxExemption?: {
+    readonly treatment: 'exempt' | 'zero_rated';
+    /** The schedule entry, e.g. "البند 19 من قائمة السلع والخدمات المعفاة…". */
+    readonly provision: string;
+  } | null;
 }
 
 /** The sale data a receipt needs. Mapped from the sales Order by the caller. */
@@ -157,6 +180,30 @@ export interface DocumentContext {
   readonly template?: TenantPrintTemplate;
 }
 
+/** A line carries no tax either because the sale exempted it or because it is zero-rated. */
+function lineCarriesNoTax(line: ReceiptSourceLine): boolean {
+  return line.taxExempt === true || line.taxExemption != null;
+}
+
+/**
+ * The statement printed under a line, in the document's language.
+ *
+ * Built here rather than by the caller so the receipt and the invoice cannot
+ * word the same exemption differently.
+ */
+function taxStatementFor(
+  line: ReceiptSourceLine,
+  labels: PrintLabels,
+): { taxTreatment: 'exempt' | 'zero_rated'; taxStatement: string } | Record<string, never> {
+  if (!line.taxExemption) return {};
+  const prefix =
+    line.taxExemption.treatment === 'zero_rated' ? labels.zeroRatedStatement : labels.exemptStatement;
+  return {
+    taxTreatment: line.taxExemption.treatment,
+    taxStatement: `${prefix} — ${line.taxExemption.provision}`,
+  };
+}
+
 function documentId(kind: DocumentKind, reference: string, issuedAt: string): string {
   // Deterministic: the same sale printed twice yields the same id, so a reprint
   // is recognisable as a reprint rather than a new document.
@@ -184,6 +231,7 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
     unitPricePiasters: line.unitPricePiasters,
     lineTotalPiasters: line.lineTotalPiasters,
     sku: line.sku,
+    ...taxStatementFor(line, labels),
   }));
   const meta: PrintMetaField[] = [
     { key: 'order', label: labels.order, value: source.orderId },
@@ -267,6 +315,7 @@ function invoiceDocumentUnchecked(
         unitPricePiasters: line.unitPricePiasters,
         lineTotalPiasters: line.lineTotalPiasters,
         sku: line.sku,
+        ...taxStatementFor(line, labels),
       })),
       totals: buildTotals({
         subtotalPiasters: source.subtotalPiasters,
@@ -356,7 +405,7 @@ export type DocumentBuildResult =
 /** The figures and the tenant's rate, in the shape the check takes. */
 function totalsInput(source: ReceiptSource, context: DocumentContext): TotalsInput {
   const exemptLineTotalPiasters = source.lines
-    .filter((line) => line.taxExempt === true)
+    .filter((line) => lineCarriesNoTax(line))
     .reduce((total, line) => total + line.lineTotalPiasters, 0);
   return {
     subtotalPiasters: source.subtotalPiasters,

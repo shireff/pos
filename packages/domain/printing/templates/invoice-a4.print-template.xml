@@ -42,6 +42,7 @@
     <field id="item-unit-price" visible="true" />
     <field id="item-line-total" visible="true" />
     <field id="item-sku" visible="true" />
+    <field id="item-tax-statement" visible="true" />
   </block>
   <block id="totals" visible="true">
     <field id="total-subtotal" visible="true" />
