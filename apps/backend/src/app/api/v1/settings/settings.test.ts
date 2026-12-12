@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   overrides: [] as Record<string, any>[],
   actions: [] as Record<string, any>[],
   admins: [] as Record<string, any>[],
+  audits: [] as Record<string, any>[],
 }));
 
 function matches(doc: Record<string, any>, query: Record<string, any>): boolean {
@@ -49,6 +50,7 @@ function fakeDb() {
     sale_override_records: state.overrides,
     platform_admin_actions: state.actions,
     platform_admins: state.admins,
+    audit_entries: state.audits,
   };
   return {
     collection: (name: string) => {
@@ -140,6 +142,7 @@ function seed() {
   state.overrides.length = 0;
   state.actions.length = 0;
   state.admins.length = 0;
+  state.audits.length = 0;
   state.admins.push({
     _id: 'admin-founder',
     email: 'founder@example.test',
@@ -247,6 +250,41 @@ describe('tenant settings', () => {
       scope: 'company',
       value: false,
       updated_by: 'user-cashier',
+    });
+  });
+
+  it('records who changed the setting, and what it changed from', async () => {
+    seed();
+    state.settings.push(
+      settingRow({
+        company_id: 'company-1',
+        key: 'catalog.numbering.mode',
+        scope: 'company',
+        value: 'automatic',
+      }),
+    );
+
+    const response = await patchSettings(
+      tenantRequest('/api/v1/settings', {
+        method: 'PATCH',
+        body: { key: 'catalog.numbering.mode', value: 'manual' },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const entry = state.audits.at(-1);
+    expect(entry).toMatchObject({
+      action_code: 'settings.changed',
+      entity_type: 'setting',
+      actor_user_id: 'user-cashier',
+    });
+    expect(JSON.parse(String(entry?.before_json))).toMatchObject({
+      key: 'catalog.numbering.mode',
+      value: 'automatic',
+    });
+    expect(JSON.parse(String(entry?.after_json))).toMatchObject({
+      key: 'catalog.numbering.mode',
+      value: 'manual',
     });
   });
 

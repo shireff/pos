@@ -4,6 +4,7 @@ import { getAuthContext } from '../../../../lib/auth';
 import { ValidationError, handleApiError } from '../../../../lib/errors';
 import { findSettingDefinition } from '@packages/domain-settings';
 import { settingsService } from '../../../../lib/settings';
+import { recordAuditEntry } from '../../../../lib/audit-log';
 
 /**
  * The tenant's own settings.
@@ -64,12 +65,27 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       throw new ValidationError(`Invalid request: ${parsed.error.message}`);
     }
 
+    const branchId = parsed.data.branchId ?? null;
+    // Read the value as it stood, so the audit trail records what the setting
+    // changed from, not only what it became. A trail that says "numbering is now
+    // manual" without saying it used to be automatic cannot answer the question
+    // anyone actually asks.
+    const before = await settingsService.resolveOne(companyId, branchId, parsed.data.key);
+
     const resolved = await settingsService.setTenant({
       companyId,
-      branchId: parsed.data.branchId ?? null,
+      branchId,
       key: parsed.data.key,
       value: parsed.data.value,
       actorId: userId,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'settings.changed',
+      entityType: 'setting',
+      entityId: `${companyId}:${resolved.source}:${branchId ?? '-'}:${resolved.key}`,
+      before: { key: before.key, value: before.value, source: before.source },
+      after: { key: resolved.key, value: resolved.value, source: resolved.source },
     });
 
     return NextResponse.json({ success: true, data: { setting: resolved } }, { status: 200 });

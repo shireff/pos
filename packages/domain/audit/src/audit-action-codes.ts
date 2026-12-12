@@ -80,6 +80,13 @@ export const AUDIT_ACTION_CODES = [
     description: 'The receipt font or size of this tenant was changed by its Owner.',
   },
   {
+    code: 'settings.changed',
+    category: 'Catalog and pricing',
+    event: 'SettingsChanged',
+    description:
+      'A tenant setting changed: which setting, at which branch, the value before and after, and who changed it. Numbering, till input mode and the public menu switch all record here.',
+  },
+  {
     code: 'product.price_changed',
     category: 'Catalog and pricing',
     event: 'ProductUpdated',
