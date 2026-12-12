@@ -44,8 +44,9 @@ describe('the preview follows the page it draws', () => {
     const html = renderInvoicePreview(template, { locale: 'en', currencyCode: 'SAR' });
     expect(html).toContain('Al Sharq Market');
     expect(html).toContain('Fresh milk 1L');
-    // The label comes from the money module, not from the ISO code.
-    expect(html).toContain('ر.س');
+    // The label follows the language of the page: an English invoice writes SAR,
+    // an Arabic one writes ر.س. Both come from the money module.
+    expect(html).toContain('SAR');
   });
 
   it('prints the same page in Arabic when the company prints in Arabic', () => {

@@ -118,7 +118,7 @@ export function renderInvoicePreview(
     // The numerals follow the language the page prints in, as they do on paper.
     numerals: options.numerals ?? numeralsForLocale(options.locale),
     // The label comes from the money module, which owns it for screen and paper.
-    currencyCode: currencyLabel(options.currencyCode),
+    currencyCode: currencyLabel(options.currencyCode, options.locale),
     timeZone: options.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone,
     template,
   };

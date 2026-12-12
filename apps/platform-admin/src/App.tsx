@@ -33,6 +33,7 @@ import {
 } from './api';
 import { clearSession, readSession, writeSession, type AdminSession } from './session';
 import { PrintLayoutEditor } from './print-layout';
+import { useLocale } from '@packages/ui-components';
 
 type Tab = 'clients' | 'licenses';
 
@@ -148,25 +149,57 @@ function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void })
 
 // ─── Panel ───────────────────────────────────────────────────────────────────
 
+/**
+ * The language switch: one control, the product's two languages.
+ *
+ * It writes through the provider, which keeps the choice in the browser, so the
+ * panel and the till agree on the language the operator works in.
+ */
+function LanguageSwitch(): JSX.Element {
+  const { locale, setLocale, t } = useLocale();
+  return (
+    <div className="lang-switch" role="group" aria-label={t('admin.language')}>
+      <button
+        type="button"
+        className={locale === 'ar' ? 'tab active' : 'tab'}
+        aria-pressed={locale === 'ar'}
+        onClick={() => setLocale('ar')}
+      >
+        {t('admin.language.ar')}
+      </button>
+      <button
+        type="button"
+        className={locale === 'en' ? 'tab active' : 'tab'}
+        aria-pressed={locale === 'en'}
+        onClick={() => setLocale('en')}
+      >
+        {t('admin.language.en')}
+      </button>
+    </div>
+  );
+}
+
 function Panel({ session, onSignOut }: { session: AdminSession; onSignOut: () => void }) {
+  const { t } = useLocale();
   const [tab, setTab] = useState<Tab>('licenses');
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
     <div className="shell">
       <header className="topbar">
-        <strong>Master panel</strong>
+        <strong>{t('admin.panel.title')}</strong>
         <nav>
           <button className={tab === 'licenses' ? 'tab active' : 'tab'} onClick={() => setTab('licenses')}>
-            Licences
+            {t('admin.tab.licences')}
           </button>
           <button className={tab === 'clients' ? 'tab active' : 'tab'} onClick={() => setTab('clients')}>
-            Clients
+            {t('admin.tab.clients')}
           </button>
         </nav>
+        <LanguageSwitch />
         <span className="muted">{session.admin.email}</span>
         <button className="ghost" onClick={onSignOut}>
-          Sign out
+          {t('admin.signOut')}
         </button>
       </header>
 

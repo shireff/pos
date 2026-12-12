@@ -118,3 +118,7 @@ label.switch input { width: auto; margin: 0; }
   margin-block-end: 8px;
 }
 td select { min-width: 180px; }
+
+/* The language switch: one control, the product's two languages. */
+.lang-switch { display: flex; gap: 2px; margin-inline-start: 12px; }
+.lang-switch button { min-width: 0; }

@@ -1340,6 +1340,24 @@ export const ar: Dict = {
   'printing.preview.line.milk': 'حليب طازج ١ لتر',
   'printing.preview.line.bread': 'خبز بلدي',
   'printing.preview.line.cheese': 'جبن أبيض',
+  // ── The master panel ────────────────────────────────────────────────────
+  'admin.panel.title': 'لوحة التحكم',
+  'admin.tab.licences': 'التراخيص',
+  'admin.tab.clients': 'العملاء',
+  'admin.signOut': 'خروج',
+  'admin.language': 'اللغة',
+  'admin.language.ar': 'العربية',
+  'admin.language.en': 'English',
+  'admin.print.saved': 'تم حفظ تخطيط الفاتورة (إصدار {revision}).',
+  'admin.print.savedWithCorrections':
+    'تم حفظ تخطيط الفاتورة (إصدار {revision}) مع {count} تصحيحاً أجره النموذج.',
+  'admin.print.conflict':
+    'غيّر شخص آخر تخطيط هذا العميل أثناء تعديلك. عُرضت نسخته أدناه، ولم يُحفظ تغييرك.',
+  'admin.print.reset': 'عاد التخطيط القياسي للفاتورة إلى الاستخدام.',
+  'admin.print.loading': 'جارٍ تحميل تخطيط الفاتورة…',
+  'admin.print.sourceDefault': 'هذا العميل يطبع التخطيط القياسي.',
+  'admin.print.sourceTenant': 'هذا العميل له تخطيطه الخاص (إصدار {revision}).',
+  'admin.print.fallback': 'تعذّر استخدام التخطيط المحفوظ، ويُطبع القياسي: {reason}',
 };
 
 export const en: Dict = {
@@ -2648,4 +2666,25 @@ export const en: Dict = {
   'printing.preview.line.milk': 'Fresh milk 1L',
   'printing.preview.line.bread': 'Baladi bread',
   'printing.preview.line.cheese': 'White cheese',
+  // ── The master panel ────────────────────────────────────────────────────
+  'admin.panel.title': 'Master panel',
+  'admin.tab.licences': 'Licences',
+  'admin.tab.clients': 'Clients',
+  'admin.signOut': 'Sign out',
+  'admin.language': 'Language',
+  // Each language is named in the language the panel is in, because the English
+  // dictionary may not carry Arabic copy: a switch that reads Arabic script
+  // inside an English panel is the mixing this rule exists to stop.
+  'admin.language.ar': 'Arabic',
+  'admin.language.en': 'English',
+  'admin.print.saved': 'Invoice layout saved (revision {revision}).',
+  'admin.print.savedWithCorrections':
+    'Invoice layout saved (revision {revision}) with {count} correction(s) the model had to make.',
+  'admin.print.conflict':
+    'Someone else changed this client layout while you were editing. Their version is shown below; your change was not saved.',
+  'admin.print.reset': 'The standard invoice layout is in use again.',
+  'admin.print.loading': 'Loading the invoice layout…',
+  'admin.print.sourceDefault': 'This client prints the standard layout.',
+  'admin.print.sourceTenant': 'This client has its own layout (revision {revision}).',
+  'admin.print.fallback': 'The saved layout could not be used, so the standard one is printing: {reason}',
 };

@@ -10,20 +10,30 @@ import { useLocale } from '../i18n';
  * translate between the screen and the paper, so the screen uses the same
  * formatter, the same numerals and the same label: ج.م, not the ISO code.
  */
-const CURRENCY_LABEL: Record<string, string> = {
-  EGP: 'ج.م',
-  SAR: 'ر.س',
-  AED: 'د.إ',
-  USD: '$',
-  EUR: '€',
+/**
+ * The label a market writes on its money, per language.
+ *
+ * A page carries one language, so it carries that language's money label too: an
+ * Arabic invoice writes ج.م and an English one writes EGP, which is what the
+ * reference sheet shows and what an inspector reads off a tax document. The
+ * symbol is used where it is the same word in both languages ($, €).
+ */
+const CURRENCY_LABEL: Record<string, { readonly ar: string; readonly en: string }> = {
+  EGP: { ar: 'ج.م', en: 'EGP' },
+  SAR: { ar: 'ر.س', en: 'SAR' },
+  AED: { ar: 'د.إ', en: 'AED' },
+  USD: { ar: '$', en: '$' },
+  EUR: { ar: '€', en: '€' },
 };
 
 /**
  * The ISO code in, the label the shop writes on paper out. One map, so the
  * screen and the printed receipt cannot label the same money differently.
  */
-export function currencyLabel(currencyCode: string): string {
-  return CURRENCY_LABEL[currencyCode] ?? currencyCode;
+export function currencyLabel(currencyCode: string, locale: 'ar' | 'en' = 'ar'): string {
+  const entry = CURRENCY_LABEL[currencyCode];
+  if (!entry) return currencyCode;
+  return locale === 'ar' ? entry.ar : entry.en;
 }
 
 export function numeralsForLocale(locale: string): NumeralSystem {
@@ -32,11 +42,14 @@ export function numeralsForLocale(locale: string): NumeralSystem {
 
 export function formatMoneyFor(
   piasters: number,
-  options: { numerals?: NumeralSystem; currencyCode: string },
+  options: { numerals?: NumeralSystem; currencyCode: string; locale?: 'ar' | 'en' },
 ): string {
   // No default currency: the product runs in Egypt, Saudi Arabia and wherever
   // the next market is, so a guessed symbol would be wrong somewhere.
-  return `${formatAmount(piasters, options.numerals ?? 'arabic-indic')} ${currencyLabel(options.currencyCode)}`;
+  return `${formatAmount(piasters, options.numerals ?? 'arabic-indic')} ${currencyLabel(
+    options.currencyCode,
+    options.locale ?? 'ar',
+  )}`;
 }
 
 export type MoneyFormatter = (piasters: number) => string;
@@ -56,5 +69,6 @@ export function useMoney(currencyCode: string | null): MoneyFormatter {
   const { locale } = useLocale();
   const numerals = numeralsForLocale(locale);
   if (!currencyCode) return () => UNKNOWN_MONEY;
-  return (piasters: number) => formatMoneyFor(piasters, { numerals, currencyCode });
+  return (piasters: number) =>
+    formatMoneyFor(piasters, { numerals, currencyCode, locale: locale === 'ar' ? 'ar' : 'en' });
 }

@@ -14,7 +14,7 @@ import {
   type TemplateViolation,
   type TenantPrintTemplate,
 } from '@packages/domain-printing';
-import { PrintTemplateEditor, createInvoicePreviewRenderer } from '@packages/ui-components';
+import { PrintTemplateEditor, createInvoicePreviewRenderer, useLocale } from '@packages/ui-components';
 import {
   getPrintTemplate,
   resetPrintTemplate,
@@ -25,6 +25,7 @@ import {
 } from './api';
 
 export function PrintLayoutEditor({ companyId, onSaved }: { companyId: string; onSaved: (message: string) => void }) {
+  const { t, locale } = useLocale();
   const [view, setView] = useState<PrintTemplateView | null>(null);
   const [draft, setDraft] = useState<TenantPrintTemplate | null>(null);
   const [violations, setViolations] = useState<readonly TemplateViolation[]>([]);
@@ -94,16 +95,15 @@ export function PrintLayoutEditor({ companyId, onSaved }: { companyId: string; o
       setDirty(false);
       onSaved(
         saved.violations.length === 0
-          ? `Invoice layout saved (revision ${saved.revision}).`
-          : `Invoice layout saved (revision ${saved.revision}) with ${saved.violations.length} correction(s) the model had to make.`,
+          ? t('admin.print.saved', { revision: saved.revision })
+          : t('admin.print.savedWithCorrections', {
+              revision: saved.revision,
+              count: saved.violations.length,
+            }),
       );
     } catch (caught) {
       const apiError: ApiError = toApiError(caught);
-      setError(
-        apiError.status === 409
-          ? 'Someone else changed this client\'s layout while you were editing. Reloaded their version below; your change was not saved.'
-          : apiError.message,
-      );
+      setError(apiError.status === 409 ? t('admin.print.conflict') : apiError.message);
       if (apiError.status === 409) await load();
     } finally {
       setBusy(false);
@@ -120,7 +120,7 @@ export function PrintLayoutEditor({ companyId, onSaved }: { companyId: string; o
       setDraft(restored.template);
       setViolations(restored.violations);
       setDirty(false);
-      onSaved('The standard invoice layout is in use again.');
+      onSaved(t('admin.print.reset'));
     } catch (caught) {
       setError(toApiError(caught).message);
     } finally {
@@ -129,20 +129,23 @@ export function PrintLayoutEditor({ companyId, onSaved }: { companyId: string; o
   };
 
   if (!draft) {
-    return <p className="muted">{error ?? 'Loading the invoice layout…'}</p>;
+    return <p className="muted">{error ?? t('admin.print.loading')}</p>;
   }
 
   return (
     <>
       <p className="muted small">
         {view?.source === 'default'
-          ? 'This client prints the standard layout.'
-          : `This client has its own layout (revision ${view?.revision}).`}
+          ? t('admin.print.sourceDefault')
+          : t('admin.print.sourceTenant', { revision: view?.revision ?? 0 })}
         {view?.fallbackReason
-          ? ` The saved layout could not be used, so the standard one is printing: ${view.fallbackReason.en}`
+          ? ` ${t('admin.print.fallback', {
+              reason: view.fallbackReason[locale] ?? view.fallbackReason.en,
+            })}`
           : ''}
       </p>
       <PrintTemplateEditor
+        locale={locale}
         template={draft}
         protection={{ eInvoicingEnabled: view?.eInvoicingEnabled ?? false }}
         onChange={onChange}
@@ -155,7 +158,6 @@ export function PrintLayoutEditor({ companyId, onSaved }: { companyId: string; o
         dirty={dirty}
         saving={busy}
         error={error}
-        locale="ar"
       />
     </>
   );
