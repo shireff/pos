@@ -100,6 +100,7 @@ export enum ApiEndpoints {
 
   // ── Reports ──────────────────────────────────────────────────
   ReportsDailySales = '/api/v1/reports/daily-sales',
+  ReportsShiftSummary = '/api/v1/reports/shift-summary',
   ReportsProfitLoss = '/api/v1/reports/profit-loss',
   ReportsInventoryValuation = '/api/v1/reports/inventory-valuation',
   ReportsStockMovements = '/api/v1/reports/stock-movements',

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
   fetchDailySales,
+  fetchShiftSummary,
   fetchProfitLoss,
   fetchInventoryValuation,
   fetchStockMovements,
@@ -15,7 +16,7 @@ import {
 } from '../../lib/store/reportsSlice';
 import { Icon, type IconName, useT } from '@packages/ui-components';
 
-type ReportTab = 'daily-sales' | 'pnl' | 'inventory-valuation' | 'stock-movements' | 'branch-comparison' | 'employee-performance' | 'customer-loyalty' | 'tax' | 'supplier-performance' | 'store-health' | 'cash-flow';
+type ReportTab = 'daily-sales' | 'shift-summary' | 'pnl' | 'inventory-valuation' | 'stock-movements' | 'branch-comparison' | 'employee-performance' | 'customer-loyalty' | 'tax' | 'supplier-performance' | 'store-health' | 'cash-flow';
 
 export function ReportsScreen(): React.ReactElement {
   const t = useT();
@@ -35,6 +36,9 @@ export function ReportsScreen(): React.ReactElement {
       switch (tab) {
         case 'daily-sales':
           await dispatch(fetchDailySales({ branchId: '', date: new Date().toISOString().slice(0, 10) })).unwrap();
+          break;
+        case 'shift-summary':
+          await dispatch(fetchShiftSummary({ ref: 'current' })).unwrap();
           break;
         case 'pnl':
           await dispatch(fetchProfitLoss({ from: new Date().toISOString().slice(0, 7) + '-01', to: new Date().toISOString().slice(0, 10) })).unwrap();
@@ -77,6 +81,7 @@ export function ReportsScreen(): React.ReactElement {
   const getReportData = (): Record<string, unknown> | null => {
     switch (tab) {
       case 'daily-sales': return reports.dailySales;
+      case 'shift-summary': return reports.shiftSummary;
       case 'pnl': return reports.profitLoss;
       case 'inventory-valuation': return reports.inventoryValuation;
       case 'stock-movements': return reports.stockMovements;
@@ -93,6 +98,7 @@ export function ReportsScreen(): React.ReactElement {
 
   const tabIcons: Record<ReportTab, IconName> = {
     'daily-sales': 'clock',
+    'shift-summary': 'user',
     'pnl': 'wallet',
     'inventory-valuation': 'package',
     'stock-movements': 'archive',
@@ -111,6 +117,7 @@ export function ReportsScreen(): React.ReactElement {
       <div style={{ display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-4)', flexWrap: 'wrap' }}>
         {([
           { key: 'daily-sales', label: t('reports.dailySales') },
+          { key: 'shift-summary', label: t('reports.shiftSummary') },
           { key: 'pnl', label: t('reports.profitLoss') },
           { key: 'inventory-valuation', label: t('reports.inventoryValuation') },
           { key: 'stock-movements', label: t('reports.stockMovements') },

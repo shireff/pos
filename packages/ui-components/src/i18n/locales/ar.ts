@@ -381,6 +381,7 @@ export const ar: Dict = {
   // ── Reports ──
   'reports.title': 'التقارير',
   'reports.dailySales': 'مبيعات يومية',
+  'reports.shiftSummary': 'ملخص الوردية',
   'reports.profitLoss': 'الأرباح والخسائر',
   'reports.inventoryValuation': 'تقييم المخزون',
   'reports.stockMovements': 'حركات المخزون',
@@ -1529,6 +1530,7 @@ export const en: Dict = {
   // ── Reports ──
   'reports.title': 'Reports',
   'reports.dailySales': 'Daily Sales',
+  'reports.shiftSummary': 'Shift Summary',
   'reports.profitLoss': 'Profit & Loss',
   'reports.inventoryValuation': 'Inventory Valuation',
   'reports.stockMovements': 'Stock Movements',

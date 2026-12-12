@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
   fetchDailySales,
+  fetchShiftSummary,
   fetchProfitLoss,
   fetchInventoryValuation,
   fetchStockMovements,
@@ -15,7 +16,7 @@ import {
 } from '../../lib/store/reportsSlice';
 import { Icon, useT, type IconName } from '@packages/ui-components';
 
-type ReportTab = 'daily-sales' | 'pnl' | 'inventory-valuation' | 'stock-movements' | 'branch-comparison' | 'employee-performance' | 'customer-loyalty' | 'tax' | 'supplier-performance' | 'store-health' | 'cash-flow';
+type ReportTab = 'daily-sales' | 'shift-summary' | 'pnl' | 'inventory-valuation' | 'stock-movements' | 'branch-comparison' | 'employee-performance' | 'customer-loyalty' | 'tax' | 'supplier-performance' | 'store-health' | 'cash-flow';
 
 export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): React.ReactElement {
   const t = useT();
@@ -35,6 +36,9 @@ export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): Rea
       switch (tab) {
         case 'daily-sales':
           await dispatch(fetchDailySales({ branchId: '', date: new Date().toISOString().slice(0, 10) })).unwrap();
+          break;
+        case 'shift-summary':
+          await dispatch(fetchShiftSummary({ ref: 'current' })).unwrap();
           break;
         case 'pnl':
           await dispatch(fetchProfitLoss({ from: new Date().toISOString().slice(0, 7) + '-01', to: new Date().toISOString().slice(0, 10) })).unwrap();
@@ -94,6 +98,7 @@ export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): Rea
   const getReportData = (): Record<string, unknown> | null => {
     switch (tab) {
       case 'daily-sales': return reports.dailySales;
+      case 'shift-summary': return reports.shiftSummary;
       case 'pnl': return reports.profitLoss;
       case 'inventory-valuation': return reports.inventoryValuation;
       case 'stock-movements': return reports.stockMovements;
@@ -129,6 +134,7 @@ export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): Rea
         <nav className="reports-sidebar" aria-label="Reports">
           {([
             { key: 'daily-sales', label: t('reports.dailySales'), icon: 'clock' },
+            { key: 'shift-summary', label: t('reports.shiftSummary'), icon: 'user' },
             { key: 'pnl', label: t('reports.profitLoss'), icon: 'wallet' },
             { key: 'inventory-valuation', label: t('reports.inventoryValuation'), icon: 'package' },
             { key: 'stock-movements', label: t('reports.stockMovements'), icon: 'archive' },

@@ -13,6 +13,34 @@ export interface DailySalesReport {
     topProducts: { productId: string; name: string; quantity: number; revenue: number }[];
 }
 
+/**
+ * One shift's takings and drawer reconciliation. Same figures the daily sales
+ * report shows for the same orders, plus the float, the counted cash and the
+ * variance between them.
+ */
+export interface ShiftSummaryReport {
+    shiftSessionId: string;
+    shiftNumber: number | null;
+    branchId: string;
+    cashierId: string;
+    status: 'open' | 'closed';
+    openedAt: string;
+    closedAt: string | null;
+    asOf: string;
+    totalOrders: number;
+    totalRevenue: number;
+    totalTax: number;
+    totalDiscount: number;
+    paymentMethodSplit: Record<string, number>;
+    returnsCount: number;
+    returnsTotalPiasters: number;
+    openingFloatPiasters: number;
+    countedCashPiasters: number | null;
+    expectedCashPiasters: number;
+    variancePiasters: number | null;
+    kpis: { name: string; label: string; value: number; format: string }[];
+}
+
 export interface ProfitLossReport {
     from: string;
     to: string;
@@ -25,6 +53,7 @@ export interface ProfitLossReport {
 
 export interface ReportState {
     dailySales: DailySalesReport | null;
+    shiftSummary: ShiftSummaryReport | null;
     profitLoss: ProfitLossReport | null;
     inventoryValuation: Record<string, unknown> | null;
     stockMovements: Record<string, unknown> | null;
@@ -41,6 +70,7 @@ export interface ReportState {
 
 const initialState: ReportState = {
     dailySales: null,
+    shiftSummary: null,
     profitLoss: null,
     inventoryValuation: null,
     stockMovements: null,
@@ -73,6 +103,27 @@ export const fetchDailySales = createAsyncThunk<
             );
         }
         return thunkAPI.rejectWithValue('Failed to fetch daily sales report');
+    }
+});
+
+export const fetchShiftSummary = createAsyncThunk<
+    ShiftSummaryReport,
+    { ref: string },
+    { rejectValue: string }
+>('reports/fetchShiftSummary', async ({ ref }, thunkAPI) => {
+    try {
+        const response = await client.get(
+            `${ApiEndpoints.ReportsShiftSummary}?ref=${encodeURIComponent(ref)}`,
+        );
+        return response.data.data as ShiftSummaryReport;
+    } catch (error) {
+        if (axios.isAxiosError(error)) {
+            return thunkAPI.rejectWithValue(
+                (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
+                error.message,
+            );
+        }
+        return thunkAPI.rejectWithValue('Failed to fetch shift summary');
     }
 });
 
@@ -272,6 +323,18 @@ const reportsSlice = createSlice({
                 state.dailySales = action.payload;
             })
             .addCase(fetchDailySales.rejected, (state, action) => {
+                state.status = 'failed';
+                state.error = action.payload ?? 'Failed to fetch report';
+            })
+            .addCase(fetchShiftSummary.pending, (state) => {
+                state.status = 'loading';
+                state.error = null;
+            })
+            .addCase(fetchShiftSummary.fulfilled, (state, action) => {
+                state.status = 'succeeded';
+                state.shiftSummary = action.payload;
+            })
+            .addCase(fetchShiftSummary.rejected, (state, action) => {
                 state.status = 'failed';
                 state.error = action.payload ?? 'Failed to fetch report';
             })
