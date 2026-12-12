@@ -38,7 +38,10 @@ describe('master panel session isolation', () => {
   });
 
   it('imports no tenant application code', () => {
-    const forbidden = ['@apps/desktop', '@apps/android', '@packages/ui-components'];
+    // The shared design system is not tenant application code: the panel may
+    // use its components (the invoice layout editor does), but it must never
+    // import a tenant app or its feature modules.
+    const forbidden = ['@apps/desktop', '@apps/android'];
     const offenders: string[] = [];
 
     for (const file of sources(join(APP_ROOT, 'src'))) {

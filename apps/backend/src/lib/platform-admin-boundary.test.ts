@@ -83,24 +83,19 @@ describe('platform-admin import boundary', () => {
       })
       .map((file) => file.replace(REPO + '/', ''));
 
-    // rbac.ts and errors.ts define the gate itself; everything else belongs to
-    // the admin surface.
     // Outside the admin routes, only the admin modules themselves may reference
     // the console packages.
     expect(importers.sort()).toEqual(
       [
-        // The licensing lane's own audit trail reuses the platform-admin
-        // action type; it is not part of the console.
+        // The licensing lane's audit recorder writes licence decisions into the
+        // same append-only cross-tenant trail (Security.md §11.4). It is a
+        // platform writer, not tenant code, so it belongs on this list; tenant
+        // modules still may not import the console.
         'apps/backend/src/lib/license-audit.ts',
         'apps/backend/src/lib/platform-admin-actor.ts',
         'apps/backend/src/lib/platform-admin-audit.ts',
         'apps/backend/src/lib/platform-admin-clients.ts',
         'apps/backend/src/lib/platform-admin-services.ts',
-        // The license audit recorder writes license decisions into the same
-        // append-only cross-tenant trail (Security.md §11.4). It is a platform
-        // writer, not tenant code, so it belongs on this list; tenant modules
-        // still may not import the console.
-        'apps/backend/src/lib/license-audit.ts',
       ].sort(),
     );
   });
