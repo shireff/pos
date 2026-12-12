@@ -337,35 +337,35 @@ export default function App() {
               className={`top-nav__item${activeView === 'catalog' ? ' active' : ''}`}
               onClick={() => setActiveView('catalog')}
             >
-              <Icon name="package" size={16} /> Catalog
+              <Icon name="package" size={16} /> {t('nav.catalog')}
             </button>
             <button
               type="button"
               className={`top-nav__item${activeView === 'purchasing' ? ' active' : ''}`}
               onClick={() => setActiveView('purchasing')}
             >
-              <Icon name="shopping-cart" size={16} /> Purchasing
+              <Icon name="shopping-cart" size={16} /> {t('nav.purchasing')}
             </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'customers' ? ' active' : ''}`}
                 onClick={() => setActiveView('customers')}
               >
-                <Icon name="users" size={16} /> Customers
+                <Icon name="users" size={16} /> {t('nav.customers')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'suppliers' ? ' active' : ''}`}
                 onClick={() => setActiveView('suppliers')}
               >
-                <Icon name="box" size={16} /> Suppliers
+                <Icon name="box" size={16} /> {t('nav.suppliers')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'pos' ? ' active' : ''}`}
                 onClick={() => setActiveView('pos')}
               >
-                <Icon name="credit-card" size={16} /> POS
+                <Icon name="credit-card" size={16} /> {t('nav.pos')}
               </button>
               {(permissions.can('sync.conflicts.view') || permissions.can('sync.conflicts.resolve')) && (
                 <button
@@ -373,7 +373,7 @@ export default function App() {
                   className={`top-nav__item${activeView === 'sync' ? ' active' : ''}`}
                   onClick={() => setActiveView('sync')}
                 >
-                  <Icon name="refresh" size={16} /> Sync
+                  <Icon name="refresh" size={16} /> {t('nav.sync')}
                 </button>
               )}
               {permissions.can('catalog.create') && (
@@ -382,7 +382,7 @@ export default function App() {
                   className={`top-nav__item${activeView === 'menu-import' ? ' active' : ''}`}
                   onClick={() => setActiveView('menu-import')}
                 >
-                  <Icon name="layers" size={16} /> Menu import
+                  <Icon name="layers" size={16} /> {t('nav.menuImport')}
                 </button>
               )}
               {permissions.can('sales.view') && (
@@ -391,7 +391,7 @@ export default function App() {
                   className={`top-nav__item${activeView === 'quotes' ? ' active' : ''}`}
                   onClick={() => setActiveView('quotes')}
                 >
-                  <Icon name="receipt" size={16} /> Quotes
+                  <Icon name="receipt" size={16} /> {t('nav.quotes')}
                 </button>
               )}
               {(permissions.can('sales.return.create') || permissions.can('sales.refund.approve')) && (
@@ -400,7 +400,7 @@ export default function App() {
                   className={`top-nav__item${activeView === 'returns' ? ' active' : ''}`}
                   onClick={() => setActiveView('returns')}
                 >
-                  <Icon name="refresh" size={16} /> Returns
+                  <Icon name="refresh" size={16} /> {t('nav.returns')}
                 </button>
               )}
               <button
@@ -408,14 +408,14 @@ export default function App() {
                 className={`top-nav__item${activeView === 'discounts' ? ' active' : ''}`}
                 onClick={() => setActiveView('discounts')}
               >
-                <Icon name="tag" size={16} /> Discounts
+                <Icon name="tag" size={16} /> {t('nav.discounts')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'pricing' ? ' active' : ''}`}
                 onClick={() => setActiveView('pricing')}
               >
-                <Icon name="percent" size={16} /> Pricing
+                <Icon name="percent" size={16} /> {t('nav.pricing')}
               </button>
               {canOpenReports(permissions) && (
                 <button
@@ -423,7 +423,7 @@ export default function App() {
                   className={`top-nav__item${activeView === 'reports' ? ' active' : ''}`}
                   onClick={() => setActiveView('reports')}
                 >
-                  <Icon name="bar-chart" size={16} /> Reports
+                  <Icon name="bar-chart" size={16} /> {t('nav.reports')}
                 </button>
               )}
               <button
@@ -431,42 +431,42 @@ export default function App() {
                 className={`top-nav__item${activeView === 'discount-rules' ? ' active' : ''}`}
                 onClick={() => setActiveView('discount-rules')}
               >
-                <Icon name="tag" size={16} /> Discount Rules
+                <Icon name="tag" size={16} /> {t('nav.discountRules')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'coupons' ? ' active' : ''}`}
                 onClick={() => setActiveView('coupons')}
               >
-                <Icon name="qr" size={16} /> Coupons
+                <Icon name="qr" size={16} /> {t('nav.coupons')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'tax-rules' ? ' active' : ''}`}
                 onClick={() => setActiveView('tax-rules')}
               >
-                <Icon name="receipt" size={16} /> Tax Rules
+                <Icon name="receipt" size={16} /> {t('nav.taxRules')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'price-changes' ? ' active' : ''}`}
                 onClick={() => setActiveView('price-changes')}
               >
-                <Icon name="wallet" size={16} /> Price Changes
+                <Icon name="wallet" size={16} /> {t('nav.priceChanges')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'notifications' || activeView === 'notification-preferences' ? ' active' : ''}`}
                 onClick={() => setActiveView('notifications')}
               >
-                  <Icon name="bell" size={16} /> Notifications
+                  <Icon name="bell" size={16} /> {t('nav.notifications')}
               </button>
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'backup' ? ' active' : ''}`}
                 onClick={() => setActiveView('backup')}
               >
-                <Icon name="archive" size={16} /> Backup
+                <Icon name="archive" size={16} /> {t('nav.backup')}
               </button>
               {permissions.can('users.view') && (
                 <button
@@ -474,7 +474,7 @@ export default function App() {
                   className={`top-nav__item${activeView === 'users' ? ' active' : ''}`}
                   onClick={() => setActiveView('users')}
                 >
-                  <Icon name="users" size={16} /> Users
+                  <Icon name="users" size={16} /> {t('nav.users')}
                 </button>
               )}
             <button
@@ -482,14 +482,14 @@ export default function App() {
               className={`top-nav__item${activeView === 'settings' ? ' active' : ''}`}
               onClick={() => setActiveView('settings')}
             >
-              <Icon name="settings" size={16} /> Settings
+              <Icon name="settings" size={16} /> {t('nav.settings')}
             </button>
             <button
               type="button"
               className={`top-nav__item${activeView === 'e-invoicing' ? ' active' : ''}`}
               onClick={() => setActiveView('e-invoicing')}
             >
-              <Icon name="receipt" size={16} /> E-invoicing
+              <Icon name="receipt" size={16} /> {t('nav.eInvoice')}
             </button>
             <button
               type="button"
@@ -503,7 +503,7 @@ export default function App() {
               className={`top-nav__item${activeView === 'license' ? ' active' : ''}`}
                 onClick={() => setActiveView('license')}
               >
-                <Icon name="shield" size={16} /> License
+                <Icon name="shield" size={16} /> {t('nav.license')}
               </button>
               <button
                 type="button"

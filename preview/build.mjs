@@ -7,7 +7,11 @@ await esbuild.build({
   format: 'esm',
   outfile: 'preview/bundle.js',
   jsx: 'automatic',
-  define: { 'process.env.NODE_ENV': '"development"' },
+  define: {
+    'process.env.NODE_ENV': '"development"',
+    'import.meta.env': '{"VITE_API_BASE_URL":"","VITE_API_TIMEOUT":"5000","VITE_SYNC_RELAY_URL":""}',
+    __APP_VERSION__: '"preview"',
+  },
   logLevel: 'error',
   plugins: [
     {

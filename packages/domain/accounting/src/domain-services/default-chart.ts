@@ -29,6 +29,7 @@ export const DEFAULT_CHART: readonly DefaultAccountDefinition[] = [
   { code: '111', name: 'النقدية وما يعادلها', nameEn: 'Cash and equivalents', type: 'asset', parentCode: '11', role: null },
   { code: '1111', name: 'الخزينة', nameEn: 'Cash on hand', type: 'asset', parentCode: '111', role: null },
   { code: '1112', name: 'البنك', nameEn: 'Bank', type: 'asset', parentCode: '111', role: 'bank' },
+  { code: '1114', name: 'الخزنة الرئيسية', nameEn: 'Safe', type: 'asset', parentCode: '111', role: 'safe' },
   { code: '1113', name: 'المحافظ الإلكترونية', nameEn: 'Mobile wallets', type: 'asset', parentCode: '111', role: 'wallet' },
   { code: '112', name: 'العملاء (مدينون)', nameEn: 'Customers receivable', type: 'asset', parentCode: '11', role: 'receivable' },
   { code: '113', name: 'المخزون', nameEn: 'Inventory', type: 'asset', parentCode: '11', role: 'inventory' },
@@ -43,6 +44,7 @@ export const DEFAULT_CHART: readonly DefaultAccountDefinition[] = [
   { code: '212', name: 'ضريبة القيمة المضافة المستحقة', nameEn: 'VAT payable', type: 'liability', parentCode: '21', role: 'vat_output' },
   { code: '213', name: 'أرصدة عملاء دائنة (رصيد المتجر)', nameEn: 'Customer store credit', type: 'liability', parentCode: '21', role: 'store_credit_liability' },
   { code: '214', name: 'رواتب مستحقة', nameEn: 'Salaries payable', type: 'liability', parentCode: '21', role: null },
+  { code: '215', name: 'دفعات مقدمة من العملاء', nameEn: 'Customer advances', type: 'liability', parentCode: '21', role: 'customer_advances' },
 
   { code: '3', name: 'حقوق الملكية', nameEn: 'Equity', type: 'equity', parentCode: null, role: null },
   { code: '31', name: 'رأس المال', nameEn: 'Capital', type: 'equity', parentCode: '3', role: 'capital' },
@@ -52,6 +54,7 @@ export const DEFAULT_CHART: readonly DefaultAccountDefinition[] = [
   { code: '4', name: 'الإيرادات', nameEn: 'Revenue', type: 'revenue', parentCode: null, role: null },
   { code: '41', name: 'إيرادات المبيعات', nameEn: 'Sales revenue', type: 'revenue', parentCode: '4', role: 'revenue_sales' },
   { code: '42', name: 'إيرادات أخرى', nameEn: 'Other revenue', type: 'revenue', parentCode: '4', role: 'revenue_other' },
+  { code: '43', name: 'مردودات المبيعات', nameEn: 'Sales returns', type: 'revenue', parentCode: '4', role: 'sales_returns' },
 
   { code: '5', name: 'المصروفات', nameEn: 'Expenses', type: 'expense', parentCode: null, role: null },
   { code: '51', name: 'تكلفة البضاعة المباعة', nameEn: 'Cost of goods sold', type: 'expense', parentCode: '5', role: 'cogs' },

@@ -11,6 +11,7 @@ export const ACCOUNT_CREATED_ACTION: PlatformAdminActionCode = 'account_created'
 export const CLIENT_BACKUP_TRIGGERED_ACTION: PlatformAdminActionCode = 'client_backup_triggered';
 export const CLIENT_BACKUP_RESTORED_ACTION: PlatformAdminActionCode = 'client_backup_restored';
 export const CLIENT_TENDER_TYPES_CHANGED_ACTION: PlatformAdminActionCode = 'tender_types_changed';
+export const CLIENT_DATA_RESET_ACTION: PlatformAdminActionCode = 'client_data_reset';
 
 export type PlatformAdminActionCode =
   | 'plan_changed'
@@ -25,6 +26,7 @@ export type PlatformAdminActionCode =
   | 'user_created'
   | 'user_role_changed'
   | 'tender_types_changed'
+  | 'client_data_reset'
   | 'admin_login'
   | 'admin_logout'
   | 'admin_login_failed'

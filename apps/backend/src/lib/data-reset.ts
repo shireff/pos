@@ -181,11 +181,47 @@ export async function previewReset(
   };
 }
 
+/**
+ * Sets the shop back up with the chart a new shop starts from.
+ *
+ * A reset of the accounts erases the chart with the rest of the books, and a
+ * shop without a chart cannot post a sale. So the same use case that provisions
+ * a new client is run again afterwards, from the same code path, rather than the
+ * reset writing a chart of its own. Injected so a test does not need the
+ * accounting stack to prove the reset erases.
+ */
+export type ReseedChart = (companyId: string, actorId: string) => Promise<boolean>;
+
+export async function reseedChartFromProvisioning(
+  db: Db,
+  companyId: string,
+  actorId: string,
+): Promise<boolean> {
+  const branch = (await db
+    .collection('branches')
+    .findOne({ company_id: companyId, is_deleted: { $ne: true } })) as
+    | { _id?: unknown; name?: unknown }
+    | null;
+  const branchId = branch?._id;
+  if (typeof branchId !== 'string') return false;
+
+  const { getAccountingDeps } = await import('./accounting-deps');
+  await getAccountingDeps().seedChart.execute({
+    companyId,
+    branchId,
+    branchName: typeof branch?.name === 'string' ? branch.name : null,
+    actorUserId: actorId,
+  });
+  return true;
+}
+
 export interface RunResetInput {
   readonly companyId: string;
   readonly scopes: readonly ResetScope[];
   readonly reason: string;
   readonly actor: { readonly id: string; readonly source: 'shop' | 'platform' };
+  /** Defaults to the provisioning path; a test passes its own. */
+  readonly reseedChart?: ReseedChart;
 }
 
 export interface RunResetResult {
@@ -195,6 +231,8 @@ export interface RunResetResult {
   readonly backupRunId: string;
   readonly backupAt: string;
   readonly closureId: string;
+  /** True when the accounts were erased and the default chart was put back. */
+  readonly chartReseeded: boolean;
 }
 
 /**
@@ -252,6 +290,21 @@ export async function runReset(db: Db, input: RunResetInput): Promise<RunResetRe
     }
   }
 
+  // The chart goes with the books, and a shop without one cannot post a sale, so
+  // it is put back from the path that provisions a new client. A reset that
+  // cannot do that says so instead of leaving the shop unable to trade.
+  let chartReseeded = false;
+  if (scopes.includes('accounts')) {
+    const reseed = input.reseedChart ?? ((companyId, actorId) => reseedChartFromProvisioning(db, companyId, actorId));
+    chartReseeded = await reseed(input.companyId, input.actor.id);
+    await db
+      .collection('period_closures')
+      .updateOne(
+        { _id: closure._id } as never,
+        { $set: { chart_reseeded: chartReseeded } } as never,
+      );
+  }
+
   return {
     scopes: [...scopes],
     erased,
@@ -259,5 +312,6 @@ export async function runReset(db: Db, input: RunResetInput): Promise<RunResetRe
     backupRunId: backup.run.id,
     backupAt: closure.backup_at as string,
     closureId: closure._id,
+    chartReseeded,
   };
 }

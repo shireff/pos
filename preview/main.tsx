@@ -7,6 +7,7 @@ import purchasingReducer from '../apps/desktop/src/lib/store/purchasingSlice';
 import { PosScreen } from '@packages/ui-components/screens/pos/PosScreen';
 import { AccountingPage } from '@packages/ui-components/screens/accounting/AccountingPage';
 import { PurchasingPage } from '../apps/desktop/src/features/purchasing/PurchasingPage';
+import DesktopApp from '../apps/desktop/src/app/App';
 
 const store = configureStore({
   reducer: {
@@ -14,7 +15,7 @@ const store = configureStore({
     catalog: catalogReducer,
     system: systemReducer,
     purchasing: purchasingReducer,
-    auth: (state: any = { user: { id: 'user-1', companyId: 'c1', name: 'آية محمود', branchRoles: [] }, branchRoles: [], status: 'idle' }) => state,
+    auth: (state: any = { user: { id: 'user-1', companyId: 'c1', name: 'Aya Mahmoud', branchRoles: ['reports.all_branches'] }, token: 'preview-token', branchRoles: ['reports.all_branches'], status: 'idle' }) => state,
   },
   preloadedState: {
     sales: { currentShift: { id: 'shift-1', status: 'open' }, status: 'idle', error: null } as any,
@@ -50,6 +51,7 @@ document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
 
 const screen = params.get('screen') ?? 'pos';
 function Screen() {
+  if (screen === 'app') return <DesktopApp />;
   if (screen === 'accounting') return <AccountingPage />;
   if (screen === 'purchasing') return <PurchasingPage />;
   return <PosScreen />;

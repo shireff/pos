@@ -93,6 +93,15 @@ export interface TenantProvisioningPorts {
   assignRole(assignment: UserBranchRole): Promise<void>;
   /** Opens the tenant's trial subscription, which is what the master console shows as its status. */
   startTrial(companyId: string): Promise<void>;
+  /**
+   * Creates the company's chart of accounts and its first branch's drawer.
+   *
+   * A shop born without a chart cannot post anything: the till refuses the first
+   * sale because there is no cash account to debit. Provisioning is the one moment
+   * a tenant exists with no history, so this is where the books start. Optional so
+   * a caller with no accounting wiring still compiles; the backend always supplies it.
+   */
+  seedChart?(input: { companyId: string; branchId: string; branchName: string }): Promise<void>;
 }
 
 const DEFAULT_CURRENCY = 'EGP';
@@ -180,6 +189,15 @@ export class ProvisionTenant {
       isActive: true,
     });
     await this.ports.saveBranch(branch);
+
+    // The books start with the shop, not with the first sale: the chart and this
+    // branch's drawer exist before anybody signs in, so the first sale has an
+    // account to debit and the owner opens the accounts screen on a full chart.
+    await this.ports.seedChart?.({
+      companyId: company.id,
+      branchId: branch.id,
+      branchName: branch.name,
+    });
 
     // Every tenant permission gets a row scoped to this tenant, so a role's grant
     // is a set of ids inside one company and can never name another tenant's row.

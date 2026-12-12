@@ -50,6 +50,7 @@ import { GET as getPrinting, PATCH as setPrinting } from './clients/[companyId]/
 import { GET as getHealth } from './clients/[companyId]/health/route';
 import { GET as listClientUsers, POST as createClientUser } from './clients/[companyId]/users/route';
 import { PATCH as changeClientUserRole } from './clients/[companyId]/users/[userId]/route';
+import { GET as getReset, POST as runReset } from './clients/[companyId]/reset/route';
 import {
   GET as getTenderTypes,
   PATCH as setTenderTypes,
@@ -174,6 +175,19 @@ const ENDPOINTS: Endpoint[] = [
     path: '/api/platform-admin/clients/company-1/tender-types',
     body: { tenderTypes: ['cash'], reason: 'x' },
     call: setTenderTypes as unknown as Handler,
+  },
+  {
+    name: 'preview a client reset',
+    method: 'GET',
+    path: '/api/platform-admin/clients/company-1/reset',
+    call: getReset as unknown as Handler,
+  },
+  {
+    name: 'reset a client',
+    method: 'POST',
+    path: '/api/platform-admin/clients/company-1/reset',
+    body: { scopes: ['sales'], reason: 'x', confirmCompanyId: 'company-1' },
+    call: runReset as unknown as Handler,
   },
   {
     name: 'get client health',

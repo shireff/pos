@@ -23,6 +23,26 @@ import { publishCompanySnapshot } from './company-sync';
 type Doc = Record<string, unknown> & { _id: string };
 
 export class MongoTenantProvisioning implements TenantProvisioningPorts {
+  /**
+   * The shop's books, created the moment the shop is.
+   *
+   * Imported here rather than at the top of the file so the accounting wiring and
+   * this file do not load each other in a cycle: provisioning is the only place
+   * that needs the books at birth, and the import happens once, on that path.
+   */
+  public async seedChart(input: {
+    companyId: string;
+    branchId: string;
+    branchName: string;
+  }): Promise<void> {
+    const { getAccountingDeps } = await import('./accounting-deps');
+    await getAccountingDeps().seedChart.execute({
+      companyId: input.companyId,
+      branchId: input.branchId,
+      branchName: input.branchName,
+    });
+  }
+
   public async isSlugTaken(slug: string): Promise<boolean> {
     const db = await getMongoDb();
     const existing = await db.collection<Doc>('companies').findOne({ slug });

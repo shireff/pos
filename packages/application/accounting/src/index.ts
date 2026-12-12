@@ -7,3 +7,4 @@ export * from './use-cases/issue-receipt-voucher';
 export * from './use-cases/issue-payment-voucher';
 export * from './use-cases/reverse-voucher';
 export * from './queries';
+export * from './use-cases/post-ledger-entry';

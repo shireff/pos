@@ -52,7 +52,10 @@ export type AccountRole =
   | 'capital'
   | 'retained_earnings'
   | 'owner_drawings'
-  | 'employee_advances';
+  | 'employee_advances'
+  | 'safe'
+  | 'sales_returns'
+  | 'customer_advances';
 
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
   'cash',
@@ -71,6 +74,9 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
   'retained_earnings',
   'owner_drawings',
   'employee_advances',
+  'safe',
+  'sales_returns',
+  'customer_advances',
 ];
 
 export function isAccountRole(value: unknown): value is AccountRole {

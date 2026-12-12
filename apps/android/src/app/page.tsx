@@ -255,7 +255,7 @@ export default function AndroidPage() {
     // see the tab at all, and the API refuses the call behind it either way.
     { id: 'users', label: t('nav.users'), icon: 'users' },
     { id: 'settings', label: t('nav.settings'), icon: 'settings' },
-    { id: 'e-invoicing', label: 'E-invoicing', icon: 'receipt' },
+    { id: 'e-invoicing', label: t('nav.eInvoice'), icon: 'receipt' },
     { id: 'accounting', label: t('nav.accounting'), icon: 'receipt' },
   ] as { id: ActiveTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[]).filter(
     // Reports are not everybody's, and "may see reports" is several codes, not

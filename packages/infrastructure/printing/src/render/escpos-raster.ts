@@ -45,6 +45,15 @@ export const ESCPOS = {
  */
 const QR_QUIET_MODULES = 4;
 
+/**
+ * The widest a fiscal code may print on thermal paper: 30mm, about a third of an
+ * 80mm head. 203dpi means 8 dots per millimetre, so 240 dots.
+ */
+const QR_MAX_WIDTH_DOTS = 240;
+
+/** A module bigger than this is only for a payload too short to matter. */
+const QR_MAX_DOTS_PER_MODULE = 8;
+
 /** Type sizes and spacing in dots at scale 1, for a 203dpi 80mm head. */
 const METRICS = {
   title: { size: 28, advance: 36 },
@@ -254,13 +263,17 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
         // fail at the counter.
         const matrix = encodeQrMatrix(block.payload);
         const quiet = QR_QUIET_MODULES;
-        // Sized for a scanner, not for the layout: a module below about 0.4mm
-        // does not survive thermal print, and 203dpi means 8 dots per mm, so the
-        // floor here is 5 dots (0.63mm). The code is centred and may use most of
-        // the head width.
-        // Floor 5 dots (0.63mm) for thermal survival, ceiling 8 dots (1mm) so the
-        // code does not push a receipt to twice its length for no scanning gain.
-        const moduleSize = Math.min(8, Math.max(5, Math.floor((inner - 8) / (matrix.moduleCount + quiet * 2))));
+        // Sized so the receipt stays a receipt. A code may not take more than
+        // QR_MAX_WIDTH_DOTS of the head: at 30mm it is about a third of an 80mm
+        // slip, and the rest of the paper still carries the sale. The old rule
+        // here filled the head instead, which on a 57-module payload drew 65mm of
+        // code. The floor of 2 dots exists so a very long payload still draws
+        // something a scanner can find; every size this picks was decoded from the
+        // produced raster before it shipped.
+        const moduleSize = Math.min(
+          QR_MAX_DOTS_PER_MODULE,
+          Math.max(2, Math.floor(QR_MAX_WIDTH_DOTS / (matrix.moduleCount + quiet * 2))),
+        );
         ops.push({ kind: 'qr', y, payload: block.payload, moduleCount: matrix.moduleCount, moduleSize });
         y += (matrix.moduleCount + quiet * 2) * moduleSize + 6;
         if (block.caption) emitText(block.caption, 'small', 'center');

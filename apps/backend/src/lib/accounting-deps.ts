@@ -15,6 +15,7 @@ import {
   IssuePaymentVoucher,
   IssueReceiptVoucher,
   ListVouchers,
+  PostLedgerEntry,
   PostSaleToLedger,
   ReverseVoucher,
   SeedChartOfAccounts,
@@ -65,6 +66,7 @@ export interface AccountingDeps {
   numbers: VoucherNumberAllocator;
   categories: ExpenseCategoryRepository;
   saleLedger: SaleLedgerPort;
+  postEntry: PostLedgerEntry;
   seedChart: SeedChartOfAccounts;
   createAccount: CreateAccount;
   receiptVoucher: IssueReceiptVoucher;
@@ -91,6 +93,7 @@ function build(): AccountingDeps {
     numbers,
     categories,
     saleLedger: new PostSaleToLedger(accounts, entries, SYSTEM_CLOCK),
+    postEntry: new PostLedgerEntry(entries, SYSTEM_CLOCK),
     seedChart: new SeedChartOfAccounts(accounts, categories, auditPort, SYSTEM_CLOCK),
     createAccount: new CreateAccount(accounts, auditPort, SYSTEM_CLOCK),
     receiptVoucher: new IssueReceiptVoucher(accounts, entries, vouchers, numbers, categories, auditPort, SYSTEM_CLOCK),

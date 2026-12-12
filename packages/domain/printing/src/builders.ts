@@ -21,6 +21,7 @@ import {
   type TotalsInput,
   type TotalsProblem,
   directionForLocale,
+  formatDocumentDateTime,
   formatMoney,
   paperForKind,
   type CompanyIdentity,
@@ -85,6 +86,13 @@ export interface PrintLabels {
   readonly originalOrder: string;
   readonly approvedBy: string;
   readonly notApproved: string;
+  /** A price offered to a customer: never a fiscal document, never called one. */
+  readonly quotationTitle: string;
+  readonly quotationNumber: string;
+  /** The day the offer stops standing, printed on every quotation. */
+  readonly validUntil: string;
+  /** Printed when the offer has run out, so the paper says so itself. */
+  readonly quotationExpired: string;
   /** Printed beside an exempt line: "معفى من الضريبة" / "Exempt from tax". */
   readonly exemptStatement: string;
   /** Printed beside a zero-rated line: the tax line stays, at zero. */
@@ -137,6 +145,10 @@ export const AR_PRINT_LABELS: PrintLabels = {
   originalOrder: 'الفاتورة الأصلية',
   approvedBy: 'اعتمد بواسطة',
   notApproved: 'لم تتم الموافقة على هذا المرتجع بعد',
+  quotationTitle: 'عرض سعر',
+  quotationNumber: 'رقم العرض',
+  validUntil: 'صالح حتى',
+  quotationExpired: 'انتهت صلاحية هذا العرض',
 };
 
 /** English field labels, for shops that print in English. */
@@ -180,6 +192,10 @@ export const EN_PRINT_LABELS: PrintLabels = {
   originalOrder: 'Original invoice',
   approvedBy: 'Approved by',
   notApproved: 'This return has not been approved yet',
+  quotationTitle: 'Quotation',
+  quotationNumber: 'Quotation number',
+  validUntil: 'Valid until',
+  quotationExpired: 'This quotation has expired',
 };
 
 /** Labels for a locale. */
@@ -335,8 +351,8 @@ function documentId(kind: DocumentKind, reference: string, issuedAt: string): st
   return `${kind}:${reference}:${issuedAt}`;
 }
 
-function footerNotes(context: DocumentContext): string[] {
-  const notes: string[] = [...(context.notes ?? [])];
+function footerNotes(context: DocumentContext, extra: readonly string[] = []): string[] {
+  const notes: string[] = [...(context.notes ?? []), ...extra];
   if (context.company.taxRegistrationNumber) {
     const labels = context.labels ?? labelsFor(context.locale);
     notes.push(`${labels.taxRegistration}: ${context.company.taxRegistrationNumber}`);
@@ -830,6 +846,178 @@ export function tryBuildReturnReceiptDocument(
       }),
     },
   };
+}
+
+/**
+ * A price offered to a customer, on the sheet the shop already uses.
+ *
+ * A quotation is not a fiscal document: it has no tax invoice identity, no
+ * fiscal code and no tax line, because the quote a sale is written from carries
+ * no tax at all. What it carries is what the customer needs to decide: the lines
+ * and their prices, any discount, the total, and the day the offer stops
+ * standing.
+ */
+export interface QuoteSource {
+  readonly quoteId: string;
+  /** The quote's own series, never the invoice series. */
+  readonly quoteNumber: string;
+  readonly status: 'draft' | 'sent' | 'converted' | 'expired' | 'cancelled';
+  readonly customerName?: string | null;
+  readonly lines: readonly {
+    readonly name: string;
+    readonly sku?: string | null;
+    readonly qty: number;
+    readonly unitPricePiasters: number;
+    readonly lineTotalPiasters: number;
+  }[];
+  readonly subtotalPiasters: number;
+  readonly discountPiasters?: number;
+  readonly totalPiasters: number;
+  /** ISO-8601 instant the offer stops standing. */
+  readonly validUntil: string;
+  /** The quote's own note, printed beside the shop's standard ones. */
+  readonly notes?: string | null;
+  /** ISO-8601 instant the quote was written. */
+  readonly createdAt: string;
+}
+
+/** Why a quotation cannot be printed, in the cashier's two languages. */
+export interface QuoteWithdrawnProblem {
+  readonly code: 'quote-cancelled';
+  readonly status: QuoteSource['status'];
+  readonly message: LocalizedText;
+  readonly action: LocalizedText;
+}
+
+export type QuotationBuildResult =
+  | { readonly ok: true; readonly document: PrintDocument }
+  | { readonly ok: false; readonly problem: TotalsProblem | QuoteWithdrawnProblem };
+
+/**
+ * Builds the quotation for A4 or A5. Not the thermal paper: a price offer is a
+ * page a shop hands over or sends, and a till slip is not a document anyone
+ * keeps.
+ */
+export function tryBuildQuotationDocument(
+  source: QuoteSource,
+  context: DocumentContext,
+  paper: 'A4' | 'A5' = 'A4',
+): QuotationBuildResult {
+  // A withdrawn offer must not go out: printing it would hand a customer a price
+  // the shop has already taken back.
+  if (source.status === 'cancelled') {
+    return {
+      ok: false,
+      problem: {
+        code: 'quote-cancelled',
+        status: source.status,
+        message: {
+          ar: 'لا يمكن طباعة عرض سعر ملغى.',
+          en: 'A cancelled quotation cannot be printed.',
+        },
+        action: {
+          ar: 'أنشئ عرضاً جديداً بالسعر الحالي ثم اطبعه. لم يُطبع شيء.',
+          en: 'Create a new quotation at the current price, then print that. Nothing was printed.',
+        },
+      },
+    };
+  }
+
+  // A quote carries no tax, so the rate check is not run here: the arithmetic
+  // that has to hold is subtotal - discount = total.
+  const check = checkInvoiceTotals({
+    subtotalPiasters: source.subtotalPiasters,
+    discountPiasters: source.discountPiasters,
+    taxPiasters: 0,
+    grandTotalPiasters: source.totalPiasters,
+  });
+  if (!check.ok) return { ok: false, problem: check.problem };
+
+  const labels = context.labels ?? labelsFor(context.locale);
+  const kind: DocumentKind = paper === 'A4' ? 'invoice-a4' : 'invoice-a5';
+  const expired = source.status === 'expired';
+
+  const meta: PrintMetaField[] = [
+    { key: 'quotation-number', label: labels.quotationNumber, value: source.quoteNumber },
+    { key: 'date', label: labels.date, value: '' },
+    {
+      key: 'valid-until',
+      label: labels.validUntil,
+      // Formatted here rather than left empty: an empty value prints the issue
+      // date, and the day a price stops standing is a different day.
+      value: formatDocumentDateTime(source.validUntil, context.timeZone, context.numerals),
+    },
+  ];
+  const customer = (source.customerName ?? '').trim();
+  if (customer !== '') meta.push({ key: 'customer', label: labels.customer, value: customer });
+
+  const quoteNote = (source.notes ?? '').trim();
+
+  return {
+    ok: true,
+    document: {
+      id: documentId(kind, source.quoteId, source.createdAt),
+      kind,
+      paper: paperForKind(kind),
+      direction: directionForLocale(context.locale),
+      locale: context.locale,
+      numerals: context.numerals,
+      currencyCode: context.currencyCode,
+      company: context.company,
+      title: labels.quotationTitle,
+      // The sheet is the invoice's; the document is not.
+      kindLabel: labels.quotationTitle,
+      reference: source.quoteNumber,
+      issuedAt: source.createdAt,
+      timeZone: context.timeZone,
+      meta,
+      body: {
+        type: 'items',
+        items: source.lines.map((line) => ({
+          name: line.name,
+          qty: line.qty,
+          unitPricePiasters: line.unitPricePiasters,
+          lineTotalPiasters: line.lineTotalPiasters,
+          sku: line.sku ?? undefined,
+        })),
+        totals: buildTotals({
+          subtotalPiasters: source.subtotalPiasters,
+          discountPiasters: source.discountPiasters,
+          grandTotalPiasters: source.totalPiasters,
+          labels,
+        }),
+      },
+      ...(context.template ? { layout: context.template } : {}),
+      footer: buildFooter({
+        company: context.company,
+        notes: footerNotes(context, [
+          ...(quoteNote !== '' ? [quoteNote] : []),
+          // An expired offer says so on its own face: the validity date alone
+          // asks the customer to work out that it has passed.
+          ...(expired ? [labels.quotationExpired] : []),
+        ]),
+        closing: labels.thankYou,
+      }),
+    },
+  };
+}
+
+/** The fail-fast form, for callers that cannot continue without the document. */
+export function buildQuotationDocument(
+  source: QuoteSource,
+  context: DocumentContext,
+  paper: 'A4' | 'A5' = 'A4',
+): PrintDocument {
+  const result = tryBuildQuotationDocument(source, context, paper);
+  if (!result.ok) {
+    if (result.problem.code === 'quote-cancelled') {
+      const error = new Error(result.problem.message.en);
+      error.name = 'QuoteWithdrawnError';
+      throw error;
+    }
+    throw new TotalsDoNotReconcileError(result.problem);
+  }
+  return result.document;
 }
 
 /** The fail-fast form, for callers that cannot continue without the document. */

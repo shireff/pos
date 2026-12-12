@@ -12,3 +12,4 @@ export * from './domain-services/trial-balance';
 export * from './domain-services/cash-book';
 export * from './domain-services/expense-report';
 export * from './domain-services/amount-in-words';
+export * from './domain-services/posting-map';
