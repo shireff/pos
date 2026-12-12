@@ -156,6 +156,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '031_zatca_e_invoicing_schema',
     note: 'ZATCA storage: per-branch settings, certificates, signing keys, the invoice queue and the per-branch counter.',
   },
+  {
+    name: '032_zero_total_sale',
+    note: 'A giveaway is a real sale: orders.grand_total may be zero so a zero-value sale with stock and a receipt can be recorded.',
+  },
 ];
 
 /**

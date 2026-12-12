@@ -34,7 +34,8 @@
     "029_license_delivery_fields",
     "030_tenant_identity_schema",
     "040_product_image_url",
-    "031_zatca_e_invoicing_schema"
+    "031_zatca_e_invoicing_schema",
+    "032_zero_total_sale"
   ],
   "collections": [
     {

@@ -753,3 +753,4 @@ export {
   MongoZatcaInvoiceRepository,
   MongoBranchKeyStore,
 } from './e-invoicing.repository';
+export * from './sale-reconciliation-log.repository';
