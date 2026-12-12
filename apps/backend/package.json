@@ -30,6 +30,7 @@
     "@packages/domain-sales": "*",
     "@packages/domain-tax": "*",
     "@packages/infrastructure-backup": "*",
+    "@packages/infrastructure-desktop-provisioning": "*",
     "@packages/infrastructure-mongodb": "*",
     "@packages/infrastructure-notifications": "*",
     "@packages/infrastructure-sync": "*",
