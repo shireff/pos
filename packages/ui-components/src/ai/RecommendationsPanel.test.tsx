@@ -8,6 +8,9 @@ import type { InsightCardProps } from './InsightCard';
 const render = (el: React.ReactElement) =>
   renderToString(React.createElement(LocaleProvider, { locale: 'en' }, el));
 
+const renderArabic = (el: React.ReactElement) =>
+  renderToString(React.createElement(LocaleProvider, { locale: 'ar' }, el));
+
 const insight = (id: string, type = 'dead_product'): InsightCardProps => ({
   id,
   type,
@@ -56,6 +59,20 @@ describe('RecommendationsPanel', () => {
     // ai.insights.empty is now defined in both dictionaries, so English mode
     // renders the copy rather than falling back to the raw key.
     expect(html).toContain('No recommendations yet.');
+    expect(html).not.toContain('ai.insights.empty');
+  });
+
+  it('renders the Arabic copy in Arabic mode, not the key or the English string', () => {
+    const html = renderArabic(
+      React.createElement(RecommendationsPanel, {
+        insights: [],
+        onAccept: async () => undefined,
+      }),
+    );
+
+    expect(html).toContain('data-testid="recommendations-empty"');
+    expect(html).toContain('لا توجد توصيات حالياً.');
+    expect(html).not.toContain('No recommendations yet.');
   });
 
   it('offers accept, reject and modify on every card', () => {
