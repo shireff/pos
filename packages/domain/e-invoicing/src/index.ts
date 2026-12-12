@@ -10,3 +10,4 @@ export * from './signing';
 export * from './certificate';
 export * from './csr';
 export * from './compliance';
+export * from './labels';
