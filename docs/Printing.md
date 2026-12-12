@@ -456,3 +456,69 @@ disagree.
   not a second channel invented here.
 - Per-field size applies to text rows, totals rows and table columns; there is no
   free positioning, by design: the file stays a model, not a canvas.
+
+## 9. The reference design (owner-supplied)
+
+The look of every document comes from five reference sheets the owner supplied,
+not from a description of them. Read the images before writing a stylesheet: two
+attempts were built from adjectives and both were rejected, and the pictures are
+the specification.
+
+### 9.1 Structure, top to bottom
+
+1. A thin saturated bar across the very top of the sheet, outside the text
+   margins, edge to edge. It is the only element that touches the paper edge.
+2. **Header band, two columns.** On the reading edge the shop name in bold navy,
+   and under it one line of small grey metadata: licence number, phone, address,
+   separated by space rather than punctuation. On the opposite edge a small
+   filled chip carrying the document kind (light fill, accent text), and beneath
+   it two labelled pairs, number and date: small grey caption above, bold dark
+   value below.
+3. A hairline rule across the full page width under the header.
+4. **Title block.** Large bold navy title, a small grey subtitle under it, and a
+   light status chip where the document has a status.
+5. **Key/value pairs in two columns.** Small grey caption above, bold dark value
+   below, a hairline rule between each row spanning the full content width. Never
+   two columns of equal weight.
+6. **Section headings** in bold navy with a short accent underline beneath the
+   words only, never a full-width rule.
+7. **Items table.** The header row is a light fill with small dark centred
+   labels. Rows carry hairline separators and nothing else: no vertical rules, no
+   zebra.
+8. **Money.** The subtotal is a label and value on one line at the reading edge.
+   The grand total is a solid navy bar across the full content width, label on the
+   reading edge, amount on the other, both white and bold. It is the strongest
+   element on the sheet and it earns it.
+9. **Thank-you block** in a very light fill, an accent rule on its reading edge,
+   its title in the accent colour.
+10. **Payment details** as the same caption-above-value rows.
+11. **The code** inside its own bordered rounded box with a small caption, sitting
+    directly above the footer.
+12. **Footer.** Hairline rule, then one small grey line: contact details on one
+    side, the verify-with-the-code line and a page chip on the other.
+13. A very faint diagonal watermark of the document kind behind the content, light
+    enough that it never competes with the text.
+
+Two details that make it read as finished: the currency is one phrase with the
+amount ("250 ج.م", "250 EGP") and never a separate field; and every label is a
+small grey caption above a bold dark value.
+
+### 9.2 Palette
+
+A strong blue with a navy for text and two very light fills. Sampled from the
+reference sheets approximately, so re-sample the images before fixing the values:
+
+| Role | Approximate |
+| --- | --- |
+| Strong (bars, grand total, section underline) | `#05699D` |
+| Text navy | darker than the strong, near `#123A55` |
+| Light fill (table head, chips, thank-you) | `#E6EFF6` |
+| Page | `#FFFFFF` |
+
+### 9.3 The page chip
+
+The PDF path paginates and prints the true count, because that is the path the A4
+leaves on. The HTML path prints the chip only when the layout knows the document
+fits one page and omits it when it does not: a footer that lies about the page
+count is worse than a footer missing one item, on a document an inspector may
+hold.
