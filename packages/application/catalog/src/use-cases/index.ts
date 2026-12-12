@@ -1,6 +1,15 @@
 import { BarcodeGenerator, Product, type ProductType } from '@packages/domain-catalog';
 import { Category, type LocalizedName } from '@packages/domain-catalog';
 import { CategoryTreeService } from '@packages/domain-catalog';
+import {
+  CategoryCreated,
+  CategoryUpdated,
+  CategoryDeleted,
+  CategoryReordered,
+  UnitCreated,
+  UnitUpdated,
+} from '@packages/domain-catalog';
+import type { DomainEventPublisher } from '@packages/application-sync';
 import { Identifier } from '@packages/shared-kernel';
 import type { CategoryRepository, CompanyUnitRepository, ProductRepository } from '../ports';
 
@@ -327,7 +336,11 @@ export interface CreateCategoryOutput {
 }
 
 export class CreateCategoryUseCase {
-  public constructor(private readonly categories: CategoryRepository) { }
+  public constructor(
+    private readonly categories: CategoryRepository,
+    private readonly eventPublisher: DomainEventPublisher | null = null,
+  ) { }
+
 
   public async execute(input: CreateCategoryInput): Promise<CreateCategoryOutput> {
     const parentId = input.parentId ?? null;
@@ -367,6 +380,14 @@ export class CreateCategoryUseCase {
     });
 
     await this.categories.save(category);
+
+    if (this.eventPublisher) {
+      await this.eventPublisher.publish(
+        [new CategoryCreated({ categoryId: category.id, companyId: category.companyId, parentId })],
+        input.companyId,
+      );
+    }
+
     return { category };
   }
 }
@@ -383,7 +404,10 @@ export interface UpdateCategoryOutput {
 }
 
 export class UpdateCategoryUseCase {
-  public constructor(private readonly categories: CategoryRepository) { }
+  public constructor(
+    private readonly categories: CategoryRepository,
+    private readonly eventPublisher: DomainEventPublisher | null = null,
+  ) { }
 
   public async execute(input: UpdateCategoryInput): Promise<UpdateCategoryOutput> {
     const category = await this.categories.findById(input.categoryId, input.companyId);
@@ -404,6 +428,23 @@ export class UpdateCategoryUseCase {
     }
 
     await this.categories.save(category);
+
+    if (this.eventPublisher) {
+      const changedFields: string[] = [];
+      if (input.name !== undefined) changedFields.push('name');
+      if (input.sortOrder !== undefined) changedFields.push('sortOrder');
+      await this.eventPublisher.publish(
+        [
+          new CategoryUpdated({
+            categoryId: category.id,
+            companyId: category.companyId,
+            changedFields,
+          }),
+        ],
+        input.companyId,
+      );
+    }
+
     return { category };
   }
 }
@@ -421,7 +462,9 @@ export class DeleteCategoryUseCase {
   public constructor(
     private readonly categories: CategoryRepository,
     private readonly products: ProductRepository,
+      private readonly eventPublisher: DomainEventPublisher | null = null,
   ) { }
+
 
   public async execute(input: DeleteCategoryInput): Promise<DeleteCategoryOutput> {
     const category = await this.categories.findById(input.categoryId, input.companyId);
@@ -440,6 +483,19 @@ export class DeleteCategoryUseCase {
     const modified = allCategories.filter((c) => c.isDeleted);
     await this.categories.saveAll(modified);
 
+    if (this.eventPublisher) {
+      await this.eventPublisher.publish(
+        [
+          new CategoryDeleted({
+            categoryId: category.id,
+            companyId: input.companyId,
+            archivedCount: modified.length,
+          }),
+        ],
+        input.companyId,
+      );
+    }
+
     return { archivedCount: modified.length };
   }
 }
@@ -457,7 +513,10 @@ export interface ReorderCategoryOutput {
 }
 
 export class ReorderCategoryUseCase {
-  public constructor(private readonly categories: CategoryRepository) { }
+  public constructor(
+    private readonly categories: CategoryRepository,
+    private readonly eventPublisher: DomainEventPublisher | null = null,
+  ) { }
 
   public async execute(input: ReorderCategoryInput): Promise<ReorderCategoryOutput> {
     const category = await this.categories.findById(input.categoryId, input.companyId);
@@ -505,6 +564,21 @@ export class ReorderCategoryUseCase {
     }
 
     await this.categories.saveAll(toSave);
+
+    if (this.eventPublisher) {
+      await this.eventPublisher.publish(
+        [
+          new CategoryReordered({
+            categoryId: category.id,
+            companyId: input.companyId,
+            parentId: input.newParentId,
+            sortOrder,
+          }),
+        ],
+        input.companyId,
+      );
+    }
+
     return { category, updatedCount: toSave.length };
   }
 }
@@ -589,7 +663,11 @@ export interface CreateUnitOutput {
 }
 
 export class CreateUnitUseCase {
-  public constructor(private readonly units: CompanyUnitRepository) { }
+  public constructor(
+    private readonly units: CompanyUnitRepository,
+    private readonly eventPublisher: DomainEventPublisher | null = null,
+  ) { }
+
 
   public async execute(input: CreateUnitInput): Promise<CreateUnitOutput> {
     if (input.isBaseUnit && input.conversionFactorToBase !== 1.0) {
@@ -613,6 +691,13 @@ export class CreateUnitUseCase {
         isBaseUnit: input.isBaseUnit,
       }),
     );
+
+    if (this.eventPublisher) {
+      await this.eventPublisher.publish(
+        [new UnitCreated({ unitId: id, companyId: input.companyId, abbreviation: input.abbreviation })],
+        input.companyId,
+      );
+    }
 
     return {
       unit: {
@@ -646,7 +731,10 @@ export interface UpdateUnitOutput {
 }
 
 export class UpdateUnitUseCase {
-  public constructor(private readonly units: CompanyUnitRepository) { }
+  public constructor(
+    private readonly units: CompanyUnitRepository,
+    private readonly eventPublisher: DomainEventPublisher | null = null,
+  ) { }
 
   public async execute(input: UpdateUnitInput): Promise<UpdateUnitOutput> {
     const existing = await this.units.findById(input.unitId, input.companyId);
@@ -690,6 +778,17 @@ export class UpdateUnitUseCase {
         isBaseUnit: existing.isBaseUnit,
       }),
     );
+
+    if (this.eventPublisher) {
+      const changedFields: string[] = [];
+      if (input.name !== undefined) changedFields.push('name');
+      if (input.abbreviation !== undefined) changedFields.push('abbreviation');
+      if (input.conversionFactorToBase !== undefined) changedFields.push('conversionFactorToBase');
+      await this.eventPublisher.publish(
+        [new UnitUpdated({ unitId: existing.id, companyId: input.companyId, changedFields })],
+        input.companyId,
+      );
+    }
 
     return {
       unit: {
