@@ -13,8 +13,14 @@ await esbuild.build({
     {
       name: 'stub-permissions',
       setup(build) {
-        build.onResolve({ filter: /permissions\/session-permissions$/ }, (args) => ({
+        build.onResolve({ filter: /permissions\/session-permissions$/ }, () => ({
           path: path.resolve('preview/stub-permissions.ts'),
+        }));
+        build.onResolve({ filter: /screens\/accounting\/api$/ }, () => ({
+          path: path.resolve('preview/stub-accounting-api.ts'),
+        }));
+        build.onResolve({ filter: /api\/client$/ }, () => ({
+          path: path.resolve('preview/stub-api-client.ts'),
         }));
       },
     },

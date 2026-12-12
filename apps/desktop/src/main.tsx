@@ -8,7 +8,13 @@ import { store } from './lib/store';
 import { fetchMe } from './lib/store/authSlice';
 import { hardware } from './lib/hardware';
 import { printService, settingsFor } from './lib/printing';
-import { LocaleProvider, PlatformProvider, ToastProvider, useCompanyProfile } from '@packages/ui-components';
+import {
+  LocaleProvider,
+  LocalDataUnavailableBanner,
+  PlatformProvider,
+  ToastProvider,
+  useCompanyProfile,
+} from '@packages/ui-components';
 import { useSelector } from 'react-redux';
 import { setLocale } from '@packages/shared-kernel';
 import { desktopStartupProblem } from './bootstrap/startup-gate';
@@ -31,7 +37,7 @@ function Shell() {
   const token = useSelector((state: { auth?: { token?: string | null } }) => state.auth?.token ?? null);
   // Local row first (the shop's own database), API second: a till with no
   // network still prints the right money.
-  const company = useCompanyProfile(Boolean(token), 60_000, (command) => tauriInvoke(command));
+  const { profile: company, localStatus } = useCompanyProfile(Boolean(token), 60_000, (command) => tauriInvoke(command));
   // The shop's language comes from its own record, and the document follows it,
   // so an English shop is laid out left to right rather than Arabic with
   // English words in it.
@@ -63,6 +69,7 @@ function Shell() {
           company,
         }}
       >
+        <LocalDataUnavailableBanner localStatus={localStatus} />
         <ToastProvider>
           <App />
         </ToastProvider>

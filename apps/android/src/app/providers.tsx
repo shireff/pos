@@ -9,6 +9,7 @@ import { printService, settingsFor } from '../lib/printing';
 import {
   COMPANY_PROFILE_COMMAND,
   LocaleProvider,
+  LocalDataUnavailableBanner,
   PlatformProvider,
   useCompanyProfile,
 } from '@packages/ui-components';
@@ -31,7 +32,7 @@ async function readLocalCompany(command: string): Promise<unknown> {
 
 function AndroidShell({ children }: { children: ReactNode }) {
   const token = useSelector((state: { auth?: { token?: string | null } }) => state.auth?.token ?? null);
-  const company = useCompanyProfile(Boolean(token), 60_000, readLocalCompany);
+  const { profile: company, localStatus } = useCompanyProfile(Boolean(token), 60_000, readLocalCompany);
 
   // Every profile that arrives is written down, whether it came from the API or
   // from the cache, so the next boot with no network is already correct.
@@ -67,6 +68,7 @@ function AndroidShell({ children }: { children: ReactNode }) {
         company,
       }}
     >
+      <LocalDataUnavailableBanner localStatus={localStatus} />
       {children}
     </PlatformProvider>
     </LocaleProvider>

@@ -72,3 +72,4 @@ superAdminLogin.txt
 apps/desktop/src-tauri/binaries/
 
 preview/bundle.js
+preview/bundle.css
