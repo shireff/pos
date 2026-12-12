@@ -98,6 +98,26 @@ export const AUDIT_ACTION_CODES = [
     description: 'A menu sheet was imported: who imported it and how many rows were created, updated or skipped.',
   },
 
+  // ── Tax ──────────────────────────────────────────────────────────────────
+  {
+    code: 'tax.exemption_setting_changed',
+    category: 'Tax',
+    event: 'TaxExemptionSettingChanged',
+    description: 'The tax-exemption switch was turned on or off for a business.',
+  },
+  {
+    code: 'tax.product_exempted',
+    category: 'Tax',
+    event: 'ProductTaxExemptionChanged',
+    description: 'A product was marked exempt or zero-rated, with the schedule entry it was placed under.',
+  },
+  {
+    code: 'tax.product_exemption_cleared',
+    category: 'Tax',
+    event: 'ProductTaxExemptionChanged',
+    description: 'A product stopped being exempt, recording the entry that was removed.',
+  },
+
   // ── Inventory ────────────────────────────────────────────────────────────
   {
     code: 'stock.adjusted',

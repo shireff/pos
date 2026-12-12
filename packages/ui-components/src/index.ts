@@ -30,6 +30,8 @@ export type { UnitSelectorProps, UnitOption } from './catalog/UnitSelector';
 export { BarcodeDisplay } from './catalog/BarcodeDisplay';
 export type { BarcodeDisplayProps } from './catalog/BarcodeDisplay';
 export { encodeBarcode, computeEan13CheckDigit } from './catalog/barcode';
+export { TaxExemptionPicker } from './catalog/TaxExemptionPicker';
+export type { TaxExemptionPickerProps } from './catalog/TaxExemptionPicker';
 
 export { CategoryTreeNode } from './categories/CategoryTreeNode';
 export type { CategoryTreeNodeData, CategoryTreeNodeProps } from './categories/CategoryTreeNode';

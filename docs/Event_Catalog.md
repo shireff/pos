@@ -472,6 +472,9 @@ fails `audit-action-codes.test.ts`.
 | `product.price_changed` | Catalog and pricing | ProductUpdated | A price change was requested, approved or rejected. |
 | `product.archived` | Catalog and pricing | ProductArchived | A product was archived. |
 | `catalog.menu_imported` | Catalog and pricing | ProductUpdated | A menu sheet was imported: who imported it and how many rows were created, updated or skipped. |
+| `tax.exemption_setting_changed` | Tax | TaxExemptionSettingChanged | The tax-exemption switch was turned on or off for a business. |
+| `tax.product_exempted` | Tax | ProductTaxExemptionChanged | A product was marked exempt or zero-rated, with the schedule entry it was placed under. |
+| `tax.product_exemption_cleared` | Tax | ProductTaxExemptionChanged | A product stopped being exempt, recording the entry that was removed. |
 | `stock.adjusted` | Inventory | StockMovementRecorded | Stock was adjusted by hand, with a reason. |
 | `order.voided` | Sales | OrderVoided | A completed order was voided. |
 | `return.approved` | Sales | ReturnApproved | A return was approved, restoring stock and reversing loyalty. |
