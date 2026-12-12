@@ -11,8 +11,14 @@
  * their updated_at timestamp (logical=0, nodeId="server").
  */
 import { Db } from 'mongodb';
+import { HLC_MERGE_COLLECTIONS } from '@packages/application-sync';
 
-const HLC_COLLECTIONS = ['categories', 'units'] as const;
+/**
+ * Read from the sync classification rather than repeated here: a collection that
+ * is declared Class B but never gets an hlc_timestamp can never merge per field,
+ * and the two lists drifting apart is exactly how that happens silently.
+ */
+const HLC_COLLECTIONS = HLC_MERGE_COLLECTIONS;
 
 /** Build an initial HLC string from a Date (or now) for backfill. */
 function initialHlc(ts: Date | null | undefined): string {

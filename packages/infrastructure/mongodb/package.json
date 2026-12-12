@@ -15,14 +15,15 @@
   "dependencies": {
     "@packages/application-crm": "*",
     "@packages/application-sales": "*",
+    "@packages/application-sync": "*",
     "@packages/domain-crm": "*",
     "@packages/domain-inventory": "*",
     "@packages/domain-purchasing": "*",
     "@packages/domain-sales": "*",
     "@packages/shared-kernel": "*",
     "mongodb": "6.5.0",
-    "mongoose": "8.3.0",
-    "mongodb-client-encryption": "^6.5.0"
+    "mongodb-client-encryption": "^6.5.0",
+    "mongoose": "8.3.0"
   },
   "devDependencies": {
     "typescript": "^5.4.5",

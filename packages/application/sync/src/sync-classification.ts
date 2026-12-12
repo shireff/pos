@@ -60,8 +60,93 @@ export const PURCHASING_SYNC_CLASSIFICATIONS: SyncClassDefinition[] = [
   },
 ];
 
+/**
+ * Catalog context (Phase 04 - Categories & Units).
+ *
+ * Both collections were already treated as Class B by the default in
+ * getSyncClass below, and migration 005 already adds hlc_timestamp to them. The
+ * gap was that neither fact was declared anywhere: the behaviour was a
+ * consequence of the default, so nothing recorded the decision and a change to
+ * that default would have silently reclassified them.
+ */
+export const CATALOG_SYNC_CLASSIFICATIONS: SyncClassDefinition[] = [
+  {
+    collection: 'categories',
+    syncClass: 'B',
+    description:
+      'Class B - field-level HLC merge for name, parentId, sortOrder and archive state.',
+  },
+  {
+    collection: 'units',
+    syncClass: 'B',
+    description: 'Class B - field-level HLC merge for unit name, symbol and conversion factor.',
+  },
+];
+
+/**
+ * Inventory and audit context.
+ *
+ * These six were only ever declared in sync-classifier.ts, as a bare Set, which
+ * meant the two classification modules disagreed: getSyncClass() here defaulted
+ * every one of them to Class B while classifyEvent() called them Class A.
+ * Whichever module a caller happened to import decided the merge strategy for
+ * six collections. They are declared here now, and sync-classifier.ts derives
+ * its set from this table, so there is one answer.
+ *
+ * All six are Class A: append-only facts, or commutative signed-quantity deltas
+ * that converge regardless of application order.
+ */
+export const INVENTORY_SYNC_CLASSIFICATIONS: SyncClassDefinition[] = [
+  {
+    collection: 'stock_items',
+    syncClass: 'A',
+    description: 'Class A - stock levels are a projection of commutative signed deltas.',
+  },
+  {
+    collection: 'stock_movement_events',
+    syncClass: 'A',
+    description: 'Class A - append-only movement log (EXECUTION_RULES section 5).',
+  },
+  {
+    collection: 'stock_transfers',
+    syncClass: 'A',
+    description: 'Class A - transfer events are never overwritten.',
+  },
+  {
+    collection: 'stock_transfer_lines',
+    syncClass: 'A',
+    description: 'Class A - transfer lines follow their parent transfer.',
+  },
+  {
+    collection: 'loyalty_points',
+    syncClass: 'A',
+    description: 'Class A - points accrue as commutative deltas.',
+  },
+  {
+    collection: 'audit_entries',
+    syncClass: 'A',
+    description: 'Class A - append-only audit trail (EXECUTION_RULES section 5).',
+  },
+];
+
+/** Every declared classification. The sync engine and the migration runner both read this. */
+export const ALL_SYNC_CLASSIFICATIONS: SyncClassDefinition[] = [
+  ...PURCHASING_SYNC_CLASSIFICATIONS,
+  ...CATALOG_SYNC_CLASSIFICATIONS,
+  ...INVENTORY_SYNC_CLASSIFICATIONS,
+];
+
+/**
+ * Collections that need an hlc_timestamp field to be mergeable per field.
+ * Migration 005 reads this list, so the schema and the classifier cannot drift
+ * apart without a test failing.
+ */
+export const HLC_MERGE_COLLECTIONS: readonly string[] = ALL_SYNC_CLASSIFICATIONS.filter(
+  (definition) => definition.syncClass === 'B',
+).map((definition) => definition.collection);
+
 const BY_COLLECTION = new Map<string, SyncClassDefinition>(
-  PURCHASING_SYNC_CLASSIFICATIONS.map((d) => [d.collection, d]),
+  ALL_SYNC_CLASSIFICATIONS.map((d) => [d.collection, d]),
 );
 
 /** Returns the sync class for a collection, defaulting to Class B (HLC merge). */
