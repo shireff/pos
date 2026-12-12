@@ -209,10 +209,11 @@ export interface PrintDocument {
   readonly body: PrintBody;
   readonly footer: PrintFooter;
   /**
-   * ZATCA Phase 1 QR, present only when the tenant has e-invoicing enabled and a
-   * VAT number. The payload is built by `buildZatcaPhase1Qr` from tenant settings
-   * (see zatca.ts); renderers only draw it, so the code on paper and the code a
-   * submission lane would send cannot differ.
+   * The fiscal code, when the document carries one. The payload is handed in as a
+   * string by the fiscal use case, which gets it from the e-invoicing lane's
+   * encoder: which tags a code carries depends on the document's kind, so the
+   * printer must not build one. Renderers only draw it, so the code on paper and
+   * the code the same invoice carries digitally cannot differ.
    */
   readonly fiscalQr?: { readonly payload: string; readonly caption?: string };
   /**

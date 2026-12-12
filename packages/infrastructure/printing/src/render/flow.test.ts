@@ -4,7 +4,7 @@ import {
   buildInvoiceDocument,
   buildReceiptDocument,
   defaultTenantPrintTemplate,
-  withInvoiceQr,
+  withFiscalQr,
   type DocumentContext,
   type TenantPrintTemplate,
 } from '@packages/domain-printing';
@@ -166,8 +166,8 @@ describe('the flow follows the tenant layout', () => {
   it('prints the fiscal code for a reporting tenant even when the layout hides it', () => {
     // The model repairs this on the way in; this is the second line of defence for
     // a document built by a caller that skipped the store.
-    const tenant = { licensedName: 'متجر الشرق', vatNumber: '123-456-789', eInvoicingEnabled: true };
-    const document = withInvoiceQr(buildInvoiceDocument(source, context, 'A4'), tenant);
+    // A payload from the fiscal lane; a layout cannot drop it.
+    const document = withFiscalQr(buildInvoiceDocument(source, context, 'A4'), 'Q1BBQkNE');
     expect(document.fiscalQr).toBeDefined();
 
     const hidden = edit(
@@ -183,8 +183,7 @@ describe('the flow follows the tenant layout', () => {
   });
 
   it('keeps the tax number for a reporting tenant when the branch setting hides it', () => {
-    const tenant = { licensedName: 'متجر الشرق', vatNumber: '123-456-789', eInvoicingEnabled: true };
-    const document = withInvoiceQr(buildInvoiceDocument(source, context, 'A4'), tenant);
+    const document = withFiscalQr(buildInvoiceDocument(source, context, 'A4'), 'Q1BBQkNE');
     const blocks = buildFlow(document, { ...options, showTaxRegistration: false });
     expect(blocks.some((block) => block.kind === 'text' && block.text.includes('123-456-789'))).toBe(true);
   });

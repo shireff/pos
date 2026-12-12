@@ -89,6 +89,11 @@ export interface PrintLabels {
   readonly exemptStatement: string;
   /** Printed beside a zero-rated line: the tax line stays, at zero. */
   readonly zeroRatedStatement: string;
+  /**
+   * The caption under the fiscal code. Plain, by design: it says what the shape
+   * is and claims nothing about it, because the claim is the fiscal lane's.
+   */
+  readonly qrCaption: string;
 }
 
 /** Arabic field labels — the product default (Design System.md typography). */
@@ -124,6 +129,7 @@ export const AR_PRINT_LABELS: PrintLabels = {
   period: 'الفترة',
   exemptStatement: 'معفى من الضريبة',
   zeroRatedStatement: 'خاضع للضريبة بنسبة صفر',
+  qrCaption: 'رمز الاستجابة السريعة',
   returnTitle: 'إشعار مرتجع',
   refundTotal: 'المبلغ المسترد',
   refundMethod: 'طريقة الاسترداد',
@@ -166,6 +172,7 @@ export const EN_PRINT_LABELS: PrintLabels = {
   period: 'Period',
   exemptStatement: 'Exempt from tax',
   zeroRatedStatement: 'Zero-rated',
+  qrCaption: 'QR code',
   returnTitle: 'Return Receipt',
   refundTotal: 'Refunded',
   refundMethod: 'Refund method',

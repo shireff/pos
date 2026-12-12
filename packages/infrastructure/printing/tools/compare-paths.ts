@@ -4,7 +4,8 @@
  * Run with: npx vite-node packages/infrastructure/printing/tools/compare-paths.ts
  */
 import { writeFileSync } from 'node:fs';
-import { buildInvoiceDocument, resolvePrintSettings, withInvoiceQr } from '@packages/domain-printing';
+import { buildInvoiceDocument, resolvePrintSettings, withFiscalQr } from '@packages/domain-printing';
+import { sampleFiscalQr } from './sample-qr';
 import type { PrintLocale } from '@packages/domain-printing';
 import { loadFontBytesNode, loadPrintFontNode } from '../src/fonts/load-node';
 import { renderHtml } from '../src/render/html';
@@ -67,18 +68,16 @@ for (const locale of ['ar', 'en'] as const) {
     locale === 'ar'
       ? arLines
       : arLines.map((line, index) => ({ ...line, name: ['Fresh milk 1L', 'Baladi bread', 'White cheese', 'Egyptian rice 1kg', 'Fine sugar 1kg', 'Orange juice 1L'][index] ?? line.name }));
-  const document = withInvoiceQr(
-    buildInvoiceDocument(
-      {
-        ...source,
-        lines,
-        payments: [{ methodLabel: locale === 'ar' ? 'نقدي' : 'Cash', amountPiasters: taxable + tax }],
-      },
-      contextFor(locale),
-      'A4',
-    ),
-    tenant,
+  const plain = buildInvoiceDocument(
+    {
+      ...source,
+      lines,
+      payments: [{ methodLabel: locale === 'ar' ? 'نقدي' : 'Cash', amountPiasters: taxable + tax }],
+    },
+    contextFor(locale),
+    'A4',
   );
+  const document = withFiscalQr(plain, sampleFiscalQr(plain, tenant.licensedName, tenant.vatNumber));
   writeFileSync(`/tmp/same-${locale}.html`, renderHtml(document, { settings, fontBytes, boldFontBytes }));
   writeFileSync(`/downloads/same-${locale}-pdf.pdf`, renderPdf(document, { settings, font, boldFont }).bytes);
   console.log(locale, 'html + pdf written');

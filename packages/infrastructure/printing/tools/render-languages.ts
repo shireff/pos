@@ -10,12 +10,13 @@ import {
   defaultTenantPrintTemplate,
   labelsFor,
   resolvePrintSettings,
-  withInvoiceQr,
+  withFiscalQr,
 } from '@packages/domain-printing';
 import type { PrintLocale } from '@packages/domain-printing';
 import { loadFontBytesNode } from '../src/fonts/load-node';
 import { renderHtml } from '../src/render/html';
 import { renderPdf } from '../src/render/pdf';
+import { sampleFiscalQr } from './sample-qr';
 import { loadPrintFontNode } from '../src/fonts/load-node';
 
 const tenant = { licensedName: 'شركة الشرق للتجارة', vatNumber: '310123456700003', eInvoicingEnabled: true };
@@ -109,7 +110,12 @@ for (const [name, locale, linked, customer, watermark] of [
     context,
     'A4',
   );
-  const document = linked ? withInvoiceQr(plain, tenant) : plain;
+  const document = linked
+    ? withFiscalQr(
+        plain,
+        sampleFiscalQr(plain, locale === 'ar' ? tenant.licensedName : 'Al Sharq Trading Co.', tenant.vatNumber),
+      )
+    : plain;
   const settings = resolvePrintSettings('invoice-a4');
   writeFileSync(`/tmp/a4-${name}.html`, renderHtml(document, { settings, fontBytes, boldFontBytes }));
   writeFileSync(`/tmp/a4-${name}.pdf`, renderPdf(document, { settings, font, boldFont }).bytes);

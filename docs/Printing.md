@@ -252,39 +252,31 @@ Index: `{ company_id: 1 }`. One document per branch, so `_id` is the branch id a
 - **Bidi explicit embedding controls and rule N0** are not implemented (§2.3).
 - **The old hardware printer adapters remain.** `packages/infrastructure/hardware` still exposes `ReceiptPrinter` with the code-page template. Nothing in the POS screens uses it any more, but it is still exported and its tests still assert the broken behaviour. Removing it is a follow-up that should delete `templates/arabic-codepage.ts`, `arabic-rtl-receipt.template.ts` and the `PrinterNotAvailableError` paths that only served it.
 
-## 7. The ZATCA Phase 1 QR
+## 7. The fiscal code on the paper
 
-Every invoice for a tenant with e-invoicing enabled carries the Phase 1 fiscal
-code. It is built from local data only: the sale, the tenant's fiscal identity
-and the document timestamp. Nothing is fetched, so the receipt prints in a shop
-with no connection.
+Every invoice that carries a fiscal code prints it, on the thermal receipt and on
+the sheet, from one payload. Printing does not build that payload.
 
-### 7.1 The payload
+### 7.1 Who builds the payload
 
-`packages/domain/printing/src/zatca.ts`. Source: ZATCA *Electronic Invoice
-Security Features Implementation Standards*, version 1.1 (2022-06-24), §4.1 and
-Table 3.
+Not printing. Which tags a code carries depends on what the document is: a
+standard invoice stops at tag 8, a simplified one at tag 9, and the tags that make
+either of them compliant are the invoice hash and the signature the fiscal lane
+produces when it signs. A code assembled from the five local tags is not a
+compliant code for any of the four printed kinds, so building one here would be
+the printer making a fiscal claim of its own.
 
-| Tag | Field | Notes |
-| --- | --- | --- |
-| 1 | Seller name | The tenant's licensed name, from the resolver, never from a screen |
-| 2 | VAT registration number | The tenant's, from settings |
-| 3 | Timestamp | ISO 8601 in UTC, e.g. `2026-12-12T08:30:00Z` |
-| 4 | Invoice total with VAT | Two decimals, a dot, Latin digits |
-| 5 | VAT total | Two decimals, a dot, Latin digits |
+The payload is built where the invoice is signed, by the one encoder in the
+repository: `packages/domain/e-invoicing/src/qr.ts`, `encodeQrPayload`. The fiscal
+use case hands printing the finished string, the same way it hands over the totals
+and the tax number. The encoder's own rules live with it in `docs/Zatca.md`; the
+two that bite are that the length byte is the **UTF-8 byte** length rather than
+the string length, and that amounts are Latin digits with a dot whatever numeral
+system the document prints.
 
-Each field is `tag, length, value`. **The length byte is the UTF-8 byte length,
-not the string length.** An Arabic seller name of 18 characters is 34 bytes;
-using the character count shifts every later field and produces a code that
-decodes to garbage while still looking like a valid QR.
-
-Amounts are always Latin digits with a dot, whatever numeral system the document
-prints, because the payload is read by a tax system rather than by a person.
-`buildZatcaPhase1Qr` is a small exported function with no rendering in it, so the
-submission-and-signing lane reuses the same bytes rather than a second
-implementation: `buildZatcaPhase1Qr`, `decodeZatcaPhase1Qr`,
-`formatZatcaAmount`, `formatZatcaTimestamp`, `validateZatcaPhase1Fields`,
-`buildInvoiceQr`, `withInvoiceQr`, and the `TenantFiscalIdentity` type.
+Printing's side is one function: `withFiscalQr(document, payload, caption?)` in
+`packages/domain/printing/src/fiscal-qr.ts`. It attaches the string unchanged and
+prints nothing when it is handed nothing.
 
 ### 7.2 The encoder
 
@@ -309,12 +301,18 @@ is 0.63mm, the floor at which a shop scanner reads the code off a receipt. The
 quiet zone is four modules in every output; a QR without one is harder to find
 and the failure looks like a bad code rather than a missing margin.
 
-### 7.4 Gating
+### 7.4 Gating, and the caption
 
-The code is attached only when the tenant has e-invoicing enabled **and** a VAT
-number **and** a licensed name. `withInvoiceQr` returns the document unchanged
-otherwise, so a tenant without the feature prints an invoice with no code rather
-than an empty box. Both negatives are covered by tests.
+Whether a tenant qualifies is decided where the payload is built: e-invoicing
+enabled, a VAT number, a licensed name, and a signed invoice to take the hash and
+signature from. Printing never asks. No payload, no code — a document with no
+payload prints no box, no placeholder and no code of the printer's invention.
+
+The caption under the code is plain: `رمز الاستجابة السريعة` or `QR code`, from the
+dictionary. A caption is the one thing a person reads before scanning, so the
+printer does not write one that claims verification, names a tax authority, or
+says anything else the fiscal lane did not say. A caller that has its own caption
+can pass it; the default is the plain one, and a test holds the default to it.
 
 ### 7.5 How it is proven
 
@@ -324,6 +322,11 @@ images are then decoded by an independent decoder (`zxing-cpp`) reading the
 pixels. Every output must decode to the expected string character for character.
 This runs over the final samples after any design change, because a layout change
 can move or shrink the code even when the encoder is untouched.
+
+The tools build their sample payload with the fiscal lane's encoder, standing in
+for the use case that does it in production. Both papers were last decoded
+together from one payload: the 80mm receipt raster and the A4 sheet each read back
+the same 272 characters.
 
 ## 8. The page compositions
 

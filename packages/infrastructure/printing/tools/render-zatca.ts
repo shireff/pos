@@ -4,7 +4,8 @@
  * Run with: npx vite-node packages/infrastructure/printing/tools/render-zatca.ts
  */
 import { writeFileSync } from 'node:fs';
-import { buildInvoiceDocument, buildReceiptDocument, resolvePrintSettings, withInvoiceQr } from '@packages/domain-printing';
+import { buildInvoiceDocument, buildReceiptDocument, resolvePrintSettings, withFiscalQr } from '@packages/domain-printing';
+import { sampleFiscalQr } from './sample-qr';
 import { loadPrintFontNode, loadFontBytesNode } from '../src/fonts/load-node';
 import { renderReceiptRaster } from '../src/render/escpos-raster';
 import { renderPdf } from '../src/render/pdf';
@@ -50,9 +51,12 @@ const source = {
   createdAt: '2026-12-12T10:30:00+02:00',
 };
 
-const receipt = withInvoiceQr(buildReceiptDocument(source, context), tenant);
-const invoiceA4 = withInvoiceQr(buildInvoiceDocument(source, context, 'A4'), tenant);
-const invoiceA5 = withInvoiceQr(buildInvoiceDocument(source, context, 'A5'), tenant);
+const receiptPlain = buildReceiptDocument(source, context);
+const receipt = withFiscalQr(receiptPlain, sampleFiscalQr(receiptPlain, tenant.licensedName, tenant.vatNumber));
+const a4Plain = buildInvoiceDocument(source, context, 'A4');
+const invoiceA4 = withFiscalQr(a4Plain, sampleFiscalQr(a4Plain, tenant.licensedName, tenant.vatNumber));
+const a5Plain = buildInvoiceDocument(source, context, 'A5');
+const invoiceA5 = withFiscalQr(a5Plain, sampleFiscalQr(a5Plain, tenant.licensedName, tenant.vatNumber));
 
 console.log('EXPECTED_PAYLOAD', receipt.fiscalQr?.payload);
 console.log('EXPECTED_PAYLOAD_LENGTH', receipt.fiscalQr?.payload.length);
@@ -102,8 +106,10 @@ for (const [name, document] of [
   console.log(`html ${name}`, html.length, 'chars');
 }
 
-// The tenant that must NOT get a QR.
-const noVat = withInvoiceQr(buildInvoiceDocument(source, context, 'A4'), { ...tenant, vatNumber: null });
-const disabled = withInvoiceQr(buildInvoiceDocument(source, context, 'A4'), { ...tenant, eInvoicingEnabled: false });
+// The tenant that must NOT get a QR. Whether a tenant qualifies is the fiscal use
+// case's decision now, and it arrives here as a document with no payload: printing
+// prints a code when it is handed one and prints nothing otherwise.
+const noVat = withFiscalQr(buildInvoiceDocument(source, context, 'A4'));
+const disabled = withFiscalQr(buildInvoiceDocument(source, context, 'A4'));
 console.log('NO_VAT_QR', noVat.fiscalQr === undefined ? 'absent' : 'PRESENT (wrong)');
 console.log('DISABLED_QR', disabled.fiscalQr === undefined ? 'absent' : 'PRESENT (wrong)');

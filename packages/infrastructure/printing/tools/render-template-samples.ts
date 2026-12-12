@@ -17,13 +17,14 @@ import {
   defaultTenantPrintTemplate,
   resolvePrintSettings,
   serialiseTenantPrintTemplate,
-  withInvoiceQr,
+  withFiscalQr,
   type DocumentContext,
   type TenantPrintTemplate,
 } from '@packages/domain-printing';
 import { loadPrintFontNode } from '../src/fonts/load-node';
 import { renderPdf } from '../src/render/pdf';
 import { renderHtml } from '../src/render/html';
+import { sampleFiscalQr } from './sample-qr';
 
 const outDir = process.env.SAMPLE_OUT_DIR ?? '/tmp/print-samples';
 mkdirSync(outDir, { recursive: true });
@@ -88,7 +89,8 @@ for (const [name, template] of [
   ['before', standard],
   ['after', edited],
 ] as const) {
-  const document = withInvoiceQr(buildInvoiceDocument(source, { ...context, template }, 'A4'), tenant);
+  const plain = buildInvoiceDocument(source, { ...context, template }, 'A4');
+  const document = withFiscalQr(plain, sampleFiscalQr(plain, tenant.licensedName, tenant.vatNumber));
   const pdf = renderPdf(document, { font, boldFont, settings });
   writeFileSync(join(outDir, `invoice-${name}.pdf`), pdf.bytes);
   writeFileSync(

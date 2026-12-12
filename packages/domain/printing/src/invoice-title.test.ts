@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { buildInvoiceDocument, buildReceiptDocument } from './builders';
 import type { DocumentContext, ReceiptSource } from './builders';
 import { formatQuantity } from './document';
-import { withInvoiceQr } from './zatca';
+import { withFiscalQr } from './fiscal-qr';
 
 const source: ReceiptSource = {
   orderId: 'ORD-1',
@@ -43,10 +43,11 @@ describe('invoice title', () => {
     expect(buildInvoiceDocument(source, context('en', false), 'A4').title).toBe('Invoice');
   });
 
-  it('carries no fiscal code when the tenant is not linked', () => {
-    const tenant = { licensedName: 'Al Sharq Trading', vatNumber: '310123456700003', eInvoicingEnabled: false };
+  it('carries no fiscal code when the fiscal lane withholds the payload', () => {
+    // Whether a tenant qualifies is decided where the payload is built; the printer
+    // prints what it is handed, and nothing when it is handed nothing.
     const invoice = buildInvoiceDocument(source, context('ar', false), 'A4');
-    expect(withInvoiceQr(invoice, tenant).fiscalQr).toBeUndefined();
+    expect(withFiscalQr(invoice).fiscalQr).toBeUndefined();
   });
 
   it('leaves the receipt title alone: a receipt is a receipt in both states', () => {

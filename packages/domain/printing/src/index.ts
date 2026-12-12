@@ -4,5 +4,5 @@ export * from './template';
 export * from './template-file';
 export * from './builders';
 export * from './settings';
-export * from './zatca';
+export * from './fiscal-qr';
 export * from './voucher';

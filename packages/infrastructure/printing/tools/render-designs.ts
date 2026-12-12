@@ -6,7 +6,8 @@
  * Run with: npx vite-node packages/infrastructure/printing/tools/render-designs.ts
  */
 import { writeFileSync } from 'node:fs';
-import { buildInvoiceDocument, buildReceiptDocument, resolvePrintSettings, withInvoiceQr } from '@packages/domain-printing';
+import { buildInvoiceDocument, buildReceiptDocument, resolvePrintSettings, withFiscalQr } from '@packages/domain-printing';
+import { sampleFiscalQr } from './sample-qr';
 import type { PrintDesign } from '../src/render/flow';
 import { loadFontBytesNode, loadPrintFontNode } from '../src/fonts/load-node';
 import { renderReceiptRaster } from '../src/render/escpos-raster';
@@ -54,9 +55,14 @@ const boldFont = await loadPrintFontNode('bold');
 
 const designs: PrintDesign[] = ['centred', 'split'];
 for (const design of designs) {
-  const receipt = withInvoiceQr(buildReceiptDocument(source, context), tenant);
-  const a4 = withInvoiceQr(buildInvoiceDocument(source, context, 'A4'), tenant);
-  const a5 = withInvoiceQr(buildInvoiceDocument(source, context, 'A5'), tenant);
+  // The payload is the fiscal lane's; these tools stand in for the use case that
+  // hands it over in production.
+  const receiptPlain = buildReceiptDocument(source, context);
+  const receipt = withFiscalQr(receiptPlain, sampleFiscalQr(receiptPlain, tenant.licensedName, tenant.vatNumber));
+  const a4Plain = buildInvoiceDocument(source, context, 'A4');
+  const a4 = withFiscalQr(a4Plain, sampleFiscalQr(a4Plain, tenant.licensedName, tenant.vatNumber));
+  const a5Plain = buildInvoiceDocument(source, context, 'A5');
+  const a5 = withFiscalQr(a5Plain, sampleFiscalQr(a5Plain, tenant.licensedName, tenant.vatNumber));
   console.log(`PAYLOAD ${design}`, receipt.fiscalQr?.payload);
 
   const raster = renderReceiptRaster(receipt, {
