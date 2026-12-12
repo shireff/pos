@@ -13,7 +13,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertSalesPermission(request, 'sales.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? getCompanyId(request);
+    const companyId = getCompanyId(request);
     const filter = {
       branchId: url.searchParams.get('branchId') ?? undefined,
       cashierId: url.searchParams.get('cashierId') ?? undefined,
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     const data = parsed.data;
 
-    const companyId = data.companyId ?? getCompanyId(request);
+    const companyId = getCompanyId(request);
     const branchId = data.branchId;
     const cashierId = data.cashierId ?? getActorId(request);
     const repos = getSalesRepos();

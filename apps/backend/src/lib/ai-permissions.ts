@@ -30,13 +30,8 @@ export function getActorId(request: NextRequest): string {
   return 'system';
 }
 
-export function getCompanyId(request: NextRequest, fallback = 'company-1'): string {
-  try {
-    const ctx = getAuthContext(request);
-    if (ctx.companyId) return ctx.companyId;
-  } catch {
-    // ignore
-  }
-  const header = request.headers.get('x-company-id');
-  return header ?? fallback;
+export function getCompanyId(request: NextRequest): string {
+  // The company comes from the verified tenant token and nowhere else: not a
+  // query parameter, not a request body, not a header the client controls.
+  return getAuthContext(request).companyId;
 }

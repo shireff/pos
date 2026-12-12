@@ -8,8 +8,11 @@
  *   200 { success: true, data: { status, timestamp, version, dbConnected,
  *         encryptionActive, encryptionMode, encryptionReason } }
  *
- * `status` is 'degraded' whenever the database is unreachable or field-level
- * encryption is not up, so a degraded deployment is never reported as healthy.
+ * `status` is 'unhealthy' (HTTP 503) only when the database is unreachable: a
+ * shop that cannot sell must page someone. A database that is up while
+ * field-level encryption is not is 'degraded' (HTTP 200): the shop still sells,
+ * and `encryptionReason` says why. A degraded deployment is never reported as
+ * ok, and an unhealthy one never looks merely degraded.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -36,11 +39,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const encryption = getEncryptionStatus();
   const encryptionActive = encryption.mode === 'csfle';
 
+  // Three states, because two are not enough to monitor:
+  //   unhealthy — no database, a shop cannot sell, page someone;
+  //   degraded  — database up but encryption is not, the shop can still sell;
+  //   ok        — database up and every collection encrypted.
+  const status = !dbConnected ? 'unhealthy' : encryptionActive ? 'ok' : 'degraded';
+
   return NextResponse.json(
     {
       success: true,
       data: {
-        status: dbConnected && encryptionActive ? 'ok' : 'degraded',
+        status,
+        healthy: dbConnected,
         timestamp: new Date().toISOString(),
         version: APP_VERSION,
         dbConnected,
@@ -52,7 +62,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       },
     },
     {
-      status: 200,
+      status: dbConnected ? 200 : 503,
       headers: {
         'Cache-Control': 'no-store',
         'X-Request-Id': requestId,

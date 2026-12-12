@@ -19,7 +19,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     const data = parsed.data;
 
-    const companyId = data.companyId ?? getCompanyId(request);
+    const companyId = getCompanyId(request);
     const cashierId = data.cashierId ?? getActorId(request);
     const { shiftRepo } = getSalesRepos();
 

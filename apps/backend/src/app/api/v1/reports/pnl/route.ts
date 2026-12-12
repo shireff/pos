@@ -9,7 +9,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertReportsPermission(request, 'reports.view.financial');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? getCompanyId(request);
+    const companyId = getCompanyId(request);
     const branchId = url.searchParams.get('branchId') ?? undefined;
     const year = parseInt(url.searchParams.get('year') ?? new Date().getFullYear().toString(), 10);
     const month = parseInt(url.searchParams.get('month') ?? (new Date().getMonth() + 1).toString(), 10);
