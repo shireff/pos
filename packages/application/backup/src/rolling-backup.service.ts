@@ -1,6 +1,7 @@
 import {
   BackupCollectionStat,
   BackupDataSource,
+  BackupGeneration,
   BackupKeyProvider,
   BackupKey,
   RollingBackupFileError,
@@ -55,6 +56,8 @@ export interface RollingBackupRunOutcome {
 export interface RollingBackupStatus {
   readonly running: boolean;
   readonly file: RollingBackupInspection;
+  /** The generation before the current one, when one is kept. */
+  readonly previous: RollingBackupInspection;
   readonly lastRun: RollingBackupRun | null;
   readonly lastSuccessfulRun: RollingBackupRun | null;
   readonly recentRuns: readonly RollingBackupRun[];
@@ -73,8 +76,12 @@ export interface RollingBackupStoreWrite {
 /** The single file on disk. Implemented by RollingBackupFile. */
 export interface RollingBackupStore {
   write(input: RollingBackupStoreWrite): Promise<RollingBackupHeader>;
-  read(companyId: string, key: Buffer): Promise<{ header: RollingBackupHeader; raw: Buffer }>;
-  inspect(companyId: string): RollingBackupInspection;
+  read(
+    companyId: string,
+    key: Buffer,
+    generation?: BackupGeneration,
+  ): Promise<{ header: RollingBackupHeader; raw: Buffer }>;
+  inspect(companyId: string, generation?: BackupGeneration): RollingBackupInspection;
   clearLeftovers(companyId: string): void;
 }
 
@@ -97,6 +104,7 @@ export interface RollingBackupPorts {
 
 export interface RollingBackupRestoreResult {
   readonly createdAt: string;
+  readonly generation: BackupGeneration;
   readonly restoredCollections: number;
   readonly restoredRows: number;
 }
@@ -231,6 +239,7 @@ export class RollingBackupService {
     return {
       running: this.isRunning(),
       file: this.ports.store.inspect(companyId),
+      previous: this.ports.store.inspect(companyId, 'previous'),
       lastRun,
       lastSuccessfulRun,
       recentRuns,
@@ -241,12 +250,16 @@ export class RollingBackupService {
    * Puts the file back. The confirmation word is not ceremony: this replaces
    * every product, sale and customer in the shop with what the file holds.
    */
-  public async restore(companyId: string, confirmText: string): Promise<RollingBackupRestoreResult> {
+  public async restore(
+    companyId: string,
+    confirmText: string,
+    generation: BackupGeneration = 'current',
+  ): Promise<RollingBackupRestoreResult> {
     if (confirmText !== 'RESTORE') throw new RestoreRequiresConfirmationError();
 
     await this.drain();
 
-    const inspection = this.ports.store.inspect(companyId);
+    const inspection = this.ports.store.inspect(companyId, generation);
     if (!inspection.exists || !inspection.header) {
       if (inspection.damaged) {
         throw new RollingBackupDamagedError(
@@ -257,7 +270,7 @@ export class RollingBackupService {
     }
 
     const key: BackupKey = await this.ports.keyProvider.resolveKey();
-    const { header, raw } = await this.readOrExplain(companyId, key.key);
+    const { header, raw } = await this.readOrExplain(companyId, key.key, generation);
 
     const collections = deserializeSnapshot(raw);
     const restored = await this.ports.restoreTarget.restoreCollections(companyId, collections);
@@ -276,6 +289,7 @@ export class RollingBackupService {
 
     return {
       createdAt: header.createdAt,
+      generation,
       restoredCollections: restored.restoredCollections,
       restoredRows: restored.restoredRows,
     };
@@ -305,9 +319,10 @@ export class RollingBackupService {
   private async readOrExplain(
     companyId: string,
     key: Buffer,
+    generation: BackupGeneration,
   ): Promise<{ header: RollingBackupHeader; raw: Buffer }> {
     try {
-      return await this.ports.store.read(companyId, key);
+      return await this.ports.store.read(companyId, key, generation);
     } catch (error) {
       if (error instanceof RollingBackupFileError) {
         if (error.code === 'DECRYPT_FAILED') throw new BackupDecryptError();

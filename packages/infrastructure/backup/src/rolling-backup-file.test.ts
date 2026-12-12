@@ -51,28 +51,48 @@ describe('RollingBackupFile', () => {
     expect(read.header.checksum).toBe(header.checksum);
   });
 
-  it('replaces the previous file instead of adding a second one', async () => {
-    await file.write(input({ raw: Buffer.from('{"collections":[]}'), trigger: 'daily' }));
-    const first = file.inspect();
-
+  it('keeps exactly one previous generation and no more', async () => {
+    await file.write(input({ raw: Buffer.from('{"collections":[{"name":"first","documents":[]}]}'), trigger: 'daily' }));
     await file.write(
       input({
-        raw: Buffer.from('{"collections":[{"name":"orders","documents":[1,2,3]}]}'),
+        raw: Buffer.from('{"collections":[{"name":"second","documents":[]}]}'),
         trigger: 'app-close',
         collections: [{ name: 'orders', rowCount: 3 }],
         now: new Date('2026-12-12T18:00:00.000Z'),
       }),
     );
 
-    const second = file.inspect();
-    expect(fs.readdirSync(dir)).toEqual([DEFAULT_ROLLING_BACKUP_FILE]);
-    expect(second.header?.trigger).toBe('app-close');
-    expect(second.header?.createdAt).toBe('2026-12-12T18:00:00.000Z');
-    expect(second.header?.rowCount).toBe(3);
-    // The first backup's contents are gone, not sitting next to the new one.
-    const read = await file.read(KEY);
-    expect(read.raw.toString('utf8')).toContain('orders');
-    expect(first.header?.trigger).toBe('daily');
+    // Two files: the current one and the one it replaced. Not a pile.
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      DEFAULT_ROLLING_BACKUP_FILE,
+      `${DEFAULT_ROLLING_BACKUP_FILE}.prev`,
+    ]);
+    expect(file.inspect().header?.trigger).toBe('app-close');
+    expect(file.inspect('previous').header?.trigger).toBe('daily');
+    expect((await file.read(KEY, 'previous')).raw.toString('utf8')).toContain('first');
+    expect((await file.read(KEY)).raw.toString('utf8')).toContain('second');
+
+    // A third write moves the second into the previous slot; the first is gone.
+    await file.write(
+      input({
+        raw: Buffer.from('{"collections":[{"name":"third","documents":[]}]}'),
+        trigger: 'manual',
+        collections: [{ name: 'orders', rowCount: 9 }],
+        now: new Date('2026-12-12T19:00:00.000Z'),
+      }),
+    );
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      DEFAULT_ROLLING_BACKUP_FILE,
+      `${DEFAULT_ROLLING_BACKUP_FILE}.prev`,
+    ]);
+    expect((await file.read(KEY, 'previous')).raw.toString('utf8')).toContain('second');
+    expect(file.inspect('previous').header?.rowCount).toBe(3);
+  });
+
+  it('has no previous generation on the very first run', async () => {
+    await file.write(input());
+    expect(file.inspect('previous')).toMatchObject({ exists: false, damaged: false, header: null });
+    await expect(file.read(KEY, 'previous')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('describes the file without the key, so the screen can show it', async () => {

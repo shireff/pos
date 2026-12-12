@@ -7,6 +7,9 @@ import { client } from './client';
  * page through, because there is one.
  */
 
+/** Which of the two files on disk a read or a restore means. */
+export type BackupGeneration = 'current' | 'previous';
+
 export type RollingBackupTrigger =
   | 'daily'
   | 'settings-change'
@@ -54,6 +57,8 @@ export interface RollingBackupStatusView {
   status: {
     running: boolean;
     file: RollingBackupFileView;
+    /** The generation before the current one, when one is kept. */
+    previous: RollingBackupFileView;
     lastRun: RollingBackupRunView | null;
     lastSuccessfulRun: RollingBackupRunView | null;
     recentRuns: RollingBackupRunView[];
@@ -71,6 +76,7 @@ export interface RollingBackupRunResult {
 
 export interface RollingBackupRestoreResult {
   createdAt: string;
+  generation: BackupGeneration;
   restoredCollections: number;
   restoredRows: number;
   requiresRestart: boolean;
@@ -95,9 +101,10 @@ export const rollingBackupApi = {
     return response.data.data;
   },
 
-  async restore(): Promise<RollingBackupRestoreResult> {
+  async restore(generation: BackupGeneration = 'current'): Promise<RollingBackupRestoreResult> {
     const response = await client.post<{ data: RollingBackupRestoreResult }>(`${BASE}/restore`, {
       confirmText: 'RESTORE',
+      generation,
     });
     return response.data.data;
   },

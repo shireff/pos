@@ -1,8 +1,8 @@
 # Backup
 
-One file. It is replaced, not added to. This document describes that file, the
-three moments it is written, how a shop gets its data back from it, and the copy
-the master panel holds for each client.
+One file, replaced, plus the one it replaced. This document describes that file,
+the second generation beside it, the three moments it is written, how a shop gets
+its data back from it, and the copy the master panel holds for each client.
 
 The multi-file backup lane (`packages/application/backup`, `_backup_manifests`,
 retention, cloud upload queue) still exists and is unchanged. This is the other
@@ -11,8 +11,13 @@ thing: the backup a shop actually relies on day to day.
 ## The file
 
 ```
-<data root>/backups/clients/<companyId>/shop-backup.posbak
+<data root>/backups/clients/<companyId>/shop-backup.posbak          the current backup
+<data root>/backups/clients/<companyId>/shop-backup.posbak.prev     the one it replaced
 ```
+
+Two files, not a pile. The previous generation exists so that a mistake shipped
+in tonight's data still has yesterday, and so a restore can be pointed at the
+older one.
 
 On a desktop install the data root is the product folder (`C:\SmartRetailOS`), so
 the file sits next to the database it protects: one folder is the whole shop. On
@@ -40,10 +45,15 @@ length check and the checksum before anything is decrypted.
 ### Replaced, never appended
 
 Every write goes to `shop-backup.posbak.writing`, is fsynced, and is then renamed
-over the target. A power cut mid-write leaves the previous good file in place, and
-leaves at most one abandoned temporary file, which the next run deletes. That is
-also why there is no second copy to keep in step: the safety comes from the
-replace being atomic, not from keeping history.
+over the target. Before the rename, the file being replaced is moved into
+`.prev`: a hard link where the filesystem has them (same bytes, no copy), a copy
+through a temporary name where it does not, so a FAT stick still gets its previous
+generation. A power cut mid-write leaves the current file in place and at most one
+abandoned temporary, which the next run deletes.
+
+Each successful run therefore ends with the new file current and the file it
+replaced as the previous generation. A third run pushes the second into that slot
+and lets the first go: exactly one step back, by design.
 
 ### Every run is a full snapshot
 
@@ -96,7 +106,10 @@ show "the last attempt failed" next to "last good backup".
 
 ## Restoring
 
-`POST /api/v1/backups/rolling/restore` with `{"confirmText":"RESTORE"}`.
+`POST /api/v1/backups/rolling/restore` with `{"confirmText":"RESTORE","generation":"current"}`,
+where `generation` is `current` or `previous`. The screen offers a button per
+generation, each with the timestamp it would put back, and the confirmation dialog
+names which one.
 
 - The word is checked in the application layer, not only in the route.
 - A missing file and a damaged file are refused before the shop's data is touched.
@@ -142,9 +155,9 @@ the way out.
   `keepalive` request from the window; the API runs in its own process and finishes
   the write. If the machine loses power, that run does not happen and the previous
   good file is what remains.
-- **One generation.** There is exactly one file, so a restore recovers the most
-  recent snapshot only. If a shop needs an undo point further back, the answer is a
-  second generation of the same file, not a return to the pile of files.
+- **One step back.** Two files: the current backup and the one before it. A restore
+  recovers either, and nothing older. If a shop needs a deeper history, that is a
+  decision to take deliberately, not something to grow by accident.
 - **The master copy depends on sync.** See above.
 - **No push from the shop to the server.** The server's copy is the server's own
   run over synced data; the shop does not upload its file.

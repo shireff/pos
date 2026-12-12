@@ -10,6 +10,7 @@ import {
 } from '@packages/ui-components';
 import {
   rollingBackupApi,
+  type BackupGeneration,
   type RollingBackupRestoreResult,
   type RollingBackupSettingsView,
   type RollingBackupStatusView,
@@ -46,7 +47,7 @@ export interface RollingBackupViewProps {
   restored: RollingBackupRestoreResult | null;
   onRunNow: () => void;
   onSaveSettings: (patch: Partial<RollingBackupSettingsView>) => void;
-  onOpenRestore: () => void;
+  onOpenRestore: (generation: BackupGeneration) => void;
 }
 
 /**
@@ -70,6 +71,8 @@ export function RollingBackupView({
 
   const file = view?.status.file;
   const header = file?.header ?? null;
+  const previous = view?.status.previous;
+  const previousHeader = previous?.header ?? null;
   const lastRun = view?.status.lastRun ?? null;
   const lastGood = view?.status.lastSuccessfulRun ?? null;
   const settings = view?.settings;
@@ -79,7 +82,8 @@ export function RollingBackupView({
     return new Date(view.nextDailyAt);
   }, [view?.nextDailyAt]);
 
-  const canRestore = Boolean(file?.exists) && !file?.damaged;
+  const canRestoreCurrent = Boolean(file?.exists) && !file?.damaged;
+  const canRestorePrevious = Boolean(previous?.exists) && !previous?.damaged;
 
   return (
     <>
@@ -160,7 +164,16 @@ export function RollingBackupView({
                     : ''}
                 </p>
               )}
+
             </>
+          )}
+
+          {!loading && (
+            <p className="muted small">
+              {previous?.exists && previousHeader
+                ? `${t('backup.previousGeneration')}: ${new Date(previousHeader.createdAt).toLocaleString()} · ${previousHeader.rowCount.toLocaleString()} ${t('backup.rowsCount')}${previous.damaged ? ` · ${t('backup.damagedShort')}` : ''}`
+                : t('backup.noPreviousGeneration')}
+            </p>
           )}
         </div>
       </div>
@@ -212,11 +225,24 @@ export function RollingBackupView({
         </div>
         <div className="card-body">
           <p className="muted">{t('backup.restoreExplain')}</p>
-          <button type="button" className="btn btn-ghost" disabled={!canRestore} onClick={onOpenRestore}>
-            <Icon name="refresh" size={16} />
-            {t('backup.restoreThis')}
-          </button>
-          {!canRestore && !loading && (
+
+          {canRestoreCurrent && header && (
+            <button type="button" className="btn btn-ghost" onClick={() => onOpenRestore('current')}>
+              <Icon name="refresh" size={16} />
+              {t('backup.restoreCurrent', { time: new Date(header.createdAt).toLocaleString() })}
+            </button>
+          )}
+
+          {canRestorePrevious && previousHeader && (
+            <button type="button" className="btn btn-ghost" onClick={() => onOpenRestore('previous')}>
+              <Icon name="refresh" size={16} />
+              {t('backup.restorePrevious', {
+                time: new Date(previousHeader.createdAt).toLocaleString(),
+              })}
+            </button>
+          )}
+
+          {!canRestoreCurrent && !canRestorePrevious && !loading && (
             <p className="muted small">{t('backup.restoreUnavailable')}</p>
           )}
         </div>
@@ -242,6 +268,7 @@ export function BackupRestorePage(): React.ReactElement {
   const [progressMessage, setProgressMessage] = useState<string | undefined>();
 
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreGeneration, setRestoreGeneration] = useState<BackupGeneration>('current');
   const [confirmText, setConfirmText] = useState('');
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -299,7 +326,7 @@ export function BackupRestorePage(): React.ReactElement {
     setRestoreBusy(true);
     setRestoreError(null);
     try {
-      const result = await rollingBackupApi.restore();
+      const result = await rollingBackupApi.restore(restoreGeneration);
       setRestored(result);
       setRestoreOpen(false);
       setConfirmText('');
@@ -313,7 +340,9 @@ export function BackupRestorePage(): React.ReactElement {
     }
   };
 
-  const header = view?.status.file.header ?? null;
+  const restoreSource =
+    restoreGeneration === 'previous' ? view?.status.previous : view?.status.file;
+  const restoreHeader = restoreSource?.header ?? null;
 
   return (
     <div className="page">
@@ -325,9 +354,10 @@ export function BackupRestorePage(): React.ReactElement {
         restored={restored}
         onRunNow={() => void handleRunNow()}
         onSaveSettings={(patch) => void saveSettings(patch)}
-        onOpenRestore={() => {
+        onOpenRestore={(generation) => {
           setRestoreError(null);
           setConfirmText('');
+          setRestoreGeneration(generation);
           setRestoreOpen(true);
         }}
       />
@@ -353,10 +383,13 @@ export function BackupRestorePage(): React.ReactElement {
         }
       >
         <p>{t('backup.confirmRestoreDesc')}</p>
-        {header && (
+        {restoreHeader && (
           <p className="muted small">
-            {new Date(header.createdAt).toLocaleString()} · {header.rowCount.toLocaleString()}{' '}
-            {t('backup.rowsCount')}
+            {restoreGeneration === 'previous'
+              ? t('backup.previousGeneration')
+              : t('backup.currentGeneration')}
+            : {new Date(restoreHeader.createdAt).toLocaleString()} ·{' '}
+            {restoreHeader.rowCount.toLocaleString()} {t('backup.rowsCount')}
           </p>
         )}
         <Field label={t('backup.confirmText')} htmlFor="backup-confirm-text">

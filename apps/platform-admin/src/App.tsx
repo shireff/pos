@@ -400,6 +400,7 @@ function ClientBackupCard({
   const [busy, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState('');
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [generation, setGeneration] = useState<'current' | 'previous'>('current');
 
   const load = useCallback(async () => {
     try {
@@ -451,10 +452,11 @@ function ClientBackupCard({
       const result = await restoreClientBackup(companyId, {
         reason: reason.trim(),
         confirmCompanyId: confirmId.trim(),
+        generation,
       });
       setRestoreOpen(false);
       setConfirmId('');
-      return `Restored ${result.restoredRows.toLocaleString()} rows from the backup written ${new Date(result.createdAt).toLocaleString()}.`;
+      return `Restored ${result.restoredRows.toLocaleString()} rows from the ${result.generation} backup written ${new Date(result.createdAt).toLocaleString()}.`;
     });
 
   const header = backup?.file.header ?? null;
@@ -488,6 +490,12 @@ function ClientBackupCard({
             This is the copy of the client&apos;s data held on the server: what has synced. It is not the shop&apos;s
             own disk, which holds everything including rows that have not synced yet.
           </p>
+          <p className="muted small">
+            Previous generation:{' '}
+            {backup.previous.exists && backup.previous.header
+              ? `${new Date(backup.previous.header.createdAt).toLocaleString()} · ${backup.previous.header.rowCount.toLocaleString()} rows`
+              : 'none yet'}
+          </p>
           <p className="muted small">Daily at {backup.settings.dailyAt}</p>
 
           <label htmlFor="backup-reason">Reason (recorded)</label>
@@ -520,6 +528,15 @@ function ClientBackupCard({
                 This replaces {clientName}&apos;s live data on the server with the backup. Type the client id to
                 confirm.
               </p>
+              <label htmlFor="backup-generation">Which generation</label>
+              <select
+                id="backup-generation"
+                value={generation}
+                onChange={(event) => setGeneration(event.target.value as 'current' | 'previous')}
+              >
+                <option value="current">Current</option>
+                <option value="previous">Previous</option>
+              </select>
               <label htmlFor="backup-confirm-id">Client id</label>
               <input
                 id="backup-confirm-id"

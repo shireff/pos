@@ -44,7 +44,9 @@ export async function GET(
       new MongoRollingBackupSettings(db).load(companyId),
     ]);
 
-    const file = new CompanyRollingBackupStore().inspect(companyId);
+    const store = new CompanyRollingBackupStore();
+    const file = store.inspect(companyId);
+    const previous = store.inspect(companyId, 'previous');
 
     return NextResponse.json(
       {
@@ -52,6 +54,7 @@ export async function GET(
         data: {
           backup: {
             file,
+            previous,
             filePath: rollingBackupFilePath(companyId),
             lastRun: runs[0] ?? null,
             lastSuccessfulRun: runs.find((run) => run.ok) ?? null,

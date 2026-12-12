@@ -33,6 +33,9 @@ const SNAPSHOT: BackupCollectionSnapshot[] = [
 class FakeStore implements RollingBackupStore {
   public writes: RollingBackupStoreWrite[] = [];
   public header: RollingBackupHeader | null = null;
+  public previousHeader: RollingBackupHeader | null = null;
+  public currentRaw: Buffer | null = null;
+  public previousRaw: Buffer | null = null;
   public damaged = false;
   public readError: Error | null = null;
 
@@ -50,25 +53,39 @@ class FakeStore implements RollingBackupStore {
       checksum: `sum-${input.raw.length}`,
       encryption: 'aes-256-gcm',
     };
+    // What was current becomes the previous generation, as the real file does.
+    this.previousHeader = this.header;
+    this.previousRaw = this.currentRaw;
     this.header = header;
+    this.currentRaw = input.raw;
     return header;
   }
 
-  public async read(): Promise<{ header: RollingBackupHeader; raw: Buffer }> {
+  public async read(
+    _companyId: string,
+    _key?: Buffer,
+    generation: 'current' | 'previous' = 'current',
+  ): Promise<{ header: RollingBackupHeader; raw: Buffer }> {
     if (this.readError) throw this.readError;
-    if (!this.header) throw new Error('no file');
-    return { header: this.header, raw: Buffer.from(JSON.stringify({ collections: SNAPSHOT })) };
+    const header = generation === 'previous' ? this.previousHeader : this.header;
+    const raw = generation === 'previous' ? this.previousRaw : this.currentRaw;
+    if (!header || !raw) throw new Error('no file');
+    return { header, raw };
   }
 
-  public inspect(_companyId: string): RollingBackupInspection {
-    if (!this.header && !this.damaged) {
+  public inspect(
+    _companyId: string,
+    generation: 'current' | 'previous' = 'current',
+  ): RollingBackupInspection {
+    const header = generation === 'previous' ? this.previousHeader : this.header;
+    if (!header && !this.damaged) {
       return { exists: false, sizeBytes: 0, modifiedAt: null, header: null, damaged: false };
     }
     return {
       exists: true,
       sizeBytes: 120,
       modifiedAt: new Date().toISOString(),
-      header: this.damaged ? null : this.header,
+      header: this.damaged ? null : header,
       damaged: this.damaged,
       problem: this.damaged ? 'truncated' : undefined,
       problemMessage: this.damaged ? 'The backup file is damaged.' : undefined,
@@ -208,6 +225,7 @@ describe('RollingBackupService', () => {
 
     expect(status.running).toBe(false);
     expect(status.file.header?.trigger).toBe('daily');
+    expect(status.previous.exists).toBe(false);
     expect(status.lastRun?.trigger).toBe('daily');
     expect(status.lastSuccessfulRun?.trigger).toBe('daily');
     expect(status.recentRuns).toHaveLength(1);
@@ -231,6 +249,27 @@ describe('RollingBackupService', () => {
     expect(result.restoredRows).toBe(3);
     expect(h.restored[0]).toEqual(SNAPSHOT);
     expect(h.log.runs.at(-1)?.trigger).toBe('restore');
+  });
+
+  it('restores the previous generation when that is the one chosen', async () => {
+    const h = harness();
+    await h.service.run('company-1', 'daily');
+    await h.service.run('company-1', 'app-close');
+
+    const result = await h.service.restore('company-1', 'RESTORE', 'previous');
+
+    expect(result.generation).toBe('previous');
+    expect(h.restored).toHaveLength(1);
+    expect(h.log.runs.at(-1)?.trigger).toBe('restore');
+  });
+
+  it('says so when there is no previous generation to restore', async () => {
+    const h = harness();
+    await h.service.run('company-1', 'daily');
+    await expect(h.service.restore('company-1', 'RESTORE', 'previous')).rejects.toBeInstanceOf(
+      RollingBackupMissingError,
+    );
+    expect(h.restored).toHaveLength(0);
   });
 
   it('refuses a missing file and a damaged file without touching the shop data', async () => {

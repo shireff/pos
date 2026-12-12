@@ -1,6 +1,7 @@
 import * as path from 'path';
 import { Db } from 'mongodb';
 import {
+  BackupGeneration,
   BackupKeyProvider,
   EnvFileSecretStore,
   RollingBackupFile,
@@ -82,12 +83,16 @@ export class CompanyRollingBackupStore implements RollingBackupStore {
   public async read(
     companyId: string,
     key: Buffer,
+    generation: BackupGeneration = 'current',
   ): Promise<{ header: RollingBackupHeader; raw: Buffer }> {
-    return this.file(companyId).read(key);
+    return this.file(companyId).read(key, generation);
   }
 
-  public inspect(companyId: string): RollingBackupInspection {
-    return this.file(companyId).inspect();
+  public inspect(
+    companyId: string,
+    generation: BackupGeneration = 'current',
+  ): RollingBackupInspection {
+    return this.file(companyId).inspect(generation);
   }
 
   public clearLeftovers(companyId: string): void {

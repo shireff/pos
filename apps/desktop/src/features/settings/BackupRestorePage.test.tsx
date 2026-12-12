@@ -48,6 +48,20 @@ function view(overrides: Partial<RollingBackupStatusView> = {}): RollingBackupSt
         ok: true,
         rowCount: 12_345,
       },
+      previous: {
+        exists: true,
+        sizeBytes: 2048,
+        modifiedAt: '2026-12-11T18:00:00.000Z',
+        damaged: false,
+        header: {
+          createdAt: '2026-12-11T18:00:00.000Z',
+          trigger: 'daily',
+          rowCount: 12_000,
+          checksum: 'ffff0123456789abcdef',
+          keyId: 'key-a',
+          collections: [{ name: 'products', rowCount: 12_000 }],
+        },
+      },
       recentRuns: [],
     },
     settings: { dailyAt: '02:00', onSettingsChange: true, onAppClose: true },
@@ -85,6 +99,9 @@ describe('the backup screen', () => {
     expect(html).toContain('4 KB');
     // The reason, in words rather than as a code.
     expect(html).toContain('The app closing');
+    expect(html).toContain('Previous backup');
+    expect(html).toContain('Restore the previous backup');
+    expect(html).toContain('Restore the current backup');
     expect(html).toContain('abcdef0123456789');
   });
 
@@ -94,13 +111,16 @@ describe('the backup screen', () => {
         status: {
           ...view().status,
           file: { exists: false, sizeBytes: 0, modifiedAt: null, damaged: false, header: null },
+          previous: { exists: false, sizeBytes: 0, modifiedAt: null, damaged: false, header: null },
         },
       }),
     );
 
     expect(html).toContain('No backup file yet');
-    // Restoring nothing is not offered.
-    expect(html).toContain('disabled');
+    expect(html).toContain('No previous backup yet');
+    // Restoring nothing is not offered at all, rather than offered and greyed.
+    expect(html).toContain('There is no usable backup file to restore right now');
+    expect(html).not.toContain('Restore the current backup');
   });
 
   it('marks a damaged file and refuses to offer a restore', () => {
@@ -116,13 +136,14 @@ describe('the backup screen', () => {
             problemMessage: 'This backup file is damaged: it stops in the middle of its description.',
             header: null,
           },
+          previous: { exists: false, sizeBytes: 0, modifiedAt: null, damaged: false, header: null },
         },
       }),
     );
 
     expect(html).toContain('The backup file is damaged');
     expect(html).toContain('stops in the middle of its description');
-    expect(html).toContain('disabled');
+    expect(html).toContain('There is no usable backup file to restore right now');
   });
 
   it('keeps the last good backup visible when the latest attempt failed', () => {
@@ -166,6 +187,7 @@ describe('the backup screen', () => {
         progress: 'idle',
         restored: {
           createdAt: '2026-12-12T18:00:00.000Z',
+          generation: 'current',
           restoredCollections: 7,
           restoredRows: 900,
           requiresRestart: true,

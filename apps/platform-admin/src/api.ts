@@ -251,7 +251,17 @@ export interface ClientBackupRun {
   error?: string;
 }
 
+export interface ClientBackupFile {
+  exists: boolean;
+  sizeBytes: number;
+  modifiedAt: string | null;
+  damaged: boolean;
+  problemMessage?: string;
+  header: { createdAt: string; trigger: string; rowCount: number; checksum: string } | null;
+}
+
 export interface ClientBackup {
+  previous: ClientBackupFile;
   file: {
     exists: boolean;
     sizeBytes: number;
@@ -281,10 +291,15 @@ export async function triggerClientBackup(companyId: string, reason: string) {
 
 export async function restoreClientBackup(
   companyId: string,
-  body: { reason: string; confirmCompanyId: string },
+  body: { reason: string; confirmCompanyId: string; generation?: 'current' | 'previous' },
 ) {
   const { data } = await http.post(`${PREFIX}/clients/${companyId}/backup/restore`, body);
-  return data.data as { createdAt: string; restoredCollections: number; restoredRows: number };
+  return data.data as {
+    createdAt: string;
+    generation: 'current' | 'previous';
+    restoredCollections: number;
+    restoredRows: number;
+  };
 }
 
 export async function downloadClientBackup(companyId: string, filename: string): Promise<void> {

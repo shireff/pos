@@ -18,6 +18,7 @@ import { getRollingBackupService } from '../../../../../../../lib/backup/rolling
 const BodySchema = z.object({
   reason: z.string().trim().min(1, 'Reason is mandatory'),
   confirmCompanyId: z.string().trim().min(1),
+  generation: z.enum(['current', 'previous']).default('current'),
 });
 
 export async function POST(
@@ -42,7 +43,11 @@ export async function POST(
     const company = await db.collection<{ _id: string; name?: string }>('companies').findOne({ _id: companyId });
     if (!company) throw new NotFoundError('client', companyId);
 
-    const result = await getRollingBackupService(db).restore(companyId, 'RESTORE');
+    const result = await getRollingBackupService(db).restore(
+      companyId,
+      'RESTORE',
+      parsed.data.generation,
+    );
 
     await platformAdminActionRecorder.record({
       platformAdminId: adminId,
@@ -52,6 +57,7 @@ export async function POST(
       before: { source: 'server rolling backup' },
       after: {
         backupCreatedAt: result.createdAt,
+        generation: result.generation,
         restoredCollections: result.restoredCollections,
         restoredRows: result.restoredRows,
       },

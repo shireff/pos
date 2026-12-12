@@ -1063,6 +1063,12 @@ export const ar: Dict = {
   'backup.noFileYet': 'لا يوجد ملف نسخة بعد. تُؤخذ أول نسخة عند فتح البرنامج، أو بضغط "إنشاء نسخة الآن".',
   'backup.saved': 'تم حفظ إعدادات النسخ',
   'backup.restoring': 'جارٍ الاسترجاع…',
+  'backup.currentGeneration': 'النسخة الحالية',
+  'backup.previousGeneration': 'النسخة السابقة',
+  'backup.noPreviousGeneration': 'لا توجد نسخة سابقة بعد (دي أول نسخة).',
+  'backup.damagedShort': 'تالفة',
+  'backup.restoreCurrent': 'استرجاع النسخة الحالية ({time})',
+  'backup.restorePrevious': 'استرجاع النسخة السابقة ({time})',
 
   // Added in the i18n pass: keys the UI referenced that existed in no dictionary.
   'ai.insights.title': 'التوصيات الذكية',
@@ -1916,6 +1922,12 @@ export const en: Dict = {
   'backup.noFileYet': 'No backup file yet. One is taken when the app opens, or with "Back Up Now".',
   'backup.saved': 'Backup settings saved',
   'backup.restoring': 'Restoring…',
+  'backup.currentGeneration': 'Current backup',
+  'backup.previousGeneration': 'Previous backup',
+  'backup.noPreviousGeneration': 'No previous backup yet: this is the first one.',
+  'backup.damagedShort': 'damaged',
+  'backup.restoreCurrent': 'Restore the current backup ({time})',
+  'backup.restorePrevious': 'Restore the previous backup ({time})',
 
   // Added in the i18n pass: keys the UI referenced that existed in no dictionary.
   'ai.insights.title': 'AI insights',

@@ -29,6 +29,7 @@ export {
   DEFAULT_ROLLING_BACKUP_FILE,
 } from './rolling-backup-file';
 export type {
+  BackupGeneration,
   RollingBackupHeader,
   RollingBackupTrigger,
   RollingBackupInspection,

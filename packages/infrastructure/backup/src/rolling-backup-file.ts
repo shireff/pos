@@ -9,11 +9,16 @@ const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
 
 /**
- * The rolling backup: one file that is replaced, never a growing pile of files.
+ * The rolling backup: one file that is replaced, plus the one it replaced.
  *
- * A shop that backs up three times in one day should end up with one backup, not
+ * A shop that backs up three times in one day should end up with a backup, not
  * three. So the file is overwritten in place, and the only thing that grows is
  * the run log, which is a few rows of text.
+ *
+ * Exactly one previous generation is kept (`shop-backup.posbak.prev`). Two files,
+ * not a pile: enough that a mistake shipped in tonight's data still has
+ * yesterday, and enough that a restore can be pointed at the older one. Keeping
+ * it costs a hard link, not a copy, where the filesystem allows one.
  *
  * The container is self-describing so the restore screen can show what is in the
  * file without the key:
@@ -28,6 +33,8 @@ const gunzip = promisify(zlib.gunzip);
 export const ROLLING_BACKUP_MAGIC = 'SROSBK01';
 export const ROLLING_BACKUP_FORMAT_VERSION = 1;
 export const DEFAULT_ROLLING_BACKUP_FILE = 'shop-backup.posbak';
+/** Which of the two files on disk a read or a restore means. */
+export type BackupGeneration = 'current' | 'previous';
 
 const HEADER_MAX_BYTES = 64 * 1024;
 const IV_BYTES = 12;
@@ -35,6 +42,7 @@ const TAG_BYTES = 16;
 const KEY_BYTES = 32;
 const ALGORITHM = 'aes-256-gcm';
 const WRITING_SUFFIX = '.writing';
+const PREVIOUS_SUFFIX = '.prev';
 
 /**
  * Why a backup was written. Stored in the file and in the run log, so "when did
@@ -219,6 +227,15 @@ export class RollingBackupFile {
     return `${this.filePath}${WRITING_SUFFIX}`;
   }
 
+  /** The generation before the current one: the other file, not a third. */
+  public get previousPath(): string {
+    return `${this.filePath}${PREVIOUS_SUFFIX}`;
+  }
+
+  private pathFor(generation: BackupGeneration): string {
+    return generation === 'previous' ? this.previousPath : this.filePath;
+  }
+
   public async write(input: RollingBackupWriteInput): Promise<RollingBackupHeader> {
     if (input.key.length !== KEY_BYTES) {
       throw new RollingBackupFileError(
@@ -258,10 +275,11 @@ export class RollingBackupFile {
    * screen: a shop should be able to see when its last backup was even if the
    * key file is missing.
    */
-  public inspect(): RollingBackupInspection {
+  public inspect(generation: BackupGeneration = 'current'): RollingBackupInspection {
+    const target = this.pathFor(generation);
     let stat: fs.Stats;
     try {
-      stat = fs.statSync(this.filePath);
+      stat = fs.statSync(target);
     } catch {
       return { exists: false, sizeBytes: 0, modifiedAt: null, header: null, damaged: false };
     }
@@ -269,7 +287,7 @@ export class RollingBackupFile {
     const modifiedAt = stat.mtime.toISOString();
     let buffer: Buffer;
     try {
-      buffer = fs.readFileSync(this.filePath);
+      buffer = fs.readFileSync(target);
     } catch {
       return {
         exists: true,
@@ -308,18 +326,27 @@ export class RollingBackupFile {
    * The snapshot inside the file, after the checksum and the authentication tag
    * both agree that the bytes are the bytes that were written.
    */
-  public async read(key: Buffer): Promise<{ header: RollingBackupHeader; raw: Buffer }> {
+  public async read(
+    key: Buffer,
+    generation: BackupGeneration = 'current',
+  ): Promise<{ header: RollingBackupHeader; raw: Buffer }> {
     if (key.length !== KEY_BYTES) {
       throw new RollingBackupFileError(
         'BAD_KEY',
         'The backup key must be exactly 32 bytes (AES-256).',
       );
     }
-    if (!fs.existsSync(this.filePath)) {
-      throw new RollingBackupFileError('NOT_FOUND', 'There is no backup file to restore from yet.');
+    const target = this.pathFor(generation);
+    if (!fs.existsSync(target)) {
+      throw new RollingBackupFileError(
+        'NOT_FOUND',
+        generation === 'previous'
+          ? 'There is no previous backup file: this is the first one this shop has.'
+          : 'There is no backup file to restore from yet.',
+      );
     }
 
-    const { header, body } = decodeContainer(fs.readFileSync(this.filePath));
+    const { header, body } = decodeContainer(fs.readFileSync(target));
 
     const actualChecksum = crypto.createHash('sha256').update(body).digest('hex');
     if (actualChecksum !== header.checksum) {
@@ -363,10 +390,12 @@ export class RollingBackupFile {
    * is never a backup, so it is deleted rather than offered as one.
    */
   public clearLeftovers(): void {
-    try {
-      if (fs.existsSync(this.writingPath)) fs.unlinkSync(this.writingPath);
-    } catch {
-      /* a leftover we cannot remove will be overwritten by the next write anyway */
+    for (const leftover of [this.writingPath, `${this.previousPath}${WRITING_SUFFIX}`]) {
+      try {
+        if (fs.existsSync(leftover)) fs.unlinkSync(leftover);
+      } catch {
+        /* a leftover we cannot remove will be overwritten by the next write anyway */
+      }
     }
   }
 
@@ -383,6 +412,45 @@ export class RollingBackupFile {
       fs.closeSync(handle);
     }
 
+    // The file being replaced becomes the previous generation, so a bad night
+    // still leaves yesterday. Done before the rename, so the new file lands on a
+    // path whose predecessor is already safe.
+    this.keepPreviousGeneration();
+
     fs.renameSync(this.writingPath, this.filePath);
+  }
+
+  /**
+   * Moves the current file to the previous slot.
+   *
+   * A hard link where the filesystem has them (same inode, no copy of the bytes),
+   * a copy through a temporary name where it does not, so a FAT stick or a
+   * different filesystem still gets its previous generation rather than an error.
+   * The current file is never moved away: if this fails, it stays where it is and
+   * the write still replaces it.
+   */
+  private keepPreviousGeneration(): void {
+    if (!fs.existsSync(this.filePath)) return;
+
+    try {
+      if (fs.existsSync(this.previousPath)) fs.unlinkSync(this.previousPath);
+      fs.linkSync(this.filePath, this.previousPath);
+      return;
+    } catch {
+      // No hard links here: fall through to a copy.
+    }
+
+    const staging = `${this.previousPath}${WRITING_SUFFIX}`;
+    try {
+      fs.copyFileSync(this.filePath, staging);
+      fs.renameSync(staging, this.previousPath);
+    } catch {
+      // A previous generation we cannot keep is not a reason to lose the new one.
+      try {
+        if (fs.existsSync(staging)) fs.unlinkSync(staging);
+      } catch {
+        /* nothing useful to do */
+      }
+    }
   }
 }

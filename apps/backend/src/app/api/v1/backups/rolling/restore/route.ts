@@ -18,6 +18,8 @@ import { getRollingBackupService } from '../../../../../../lib/backup/rolling-ba
  */
 const BodySchema = z.object({
   confirmText: z.string(),
+  /** Which of the two files to put back. The current one unless asked otherwise. */
+  generation: z.enum(['current', 'previous']).default('current'),
 });
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -34,13 +36,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     await assertBackupCommandAllowed(db, request, 'RestoreBackupCommand');
 
     const service = getRollingBackupService(db);
-    const result = await service.restore(companyId, parsed.data.confirmText);
+    const result = await service.restore(
+      companyId,
+      parsed.data.confirmText,
+      parsed.data.generation,
+    );
 
     await recordAuditEntry(request, {
       actionCode: 'backup.restored',
       entityType: 'backup',
-      entityId: `rolling:${result.createdAt}`,
-      before: { source: 'rolling-file' },
+      entityId: `rolling:${result.generation}:${result.createdAt}`,
+      before: { source: 'rolling-file', generation: result.generation },
       after: {
         backupCreatedAt: result.createdAt,
         restoredCollections: result.restoredCollections,
