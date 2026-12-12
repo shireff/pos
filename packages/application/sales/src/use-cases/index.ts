@@ -11,6 +11,7 @@ import {
 } from '@packages/domain-sales';
 import {
   TenderValidator,
+  ReturnIntegrityPolicy,
   IdempotencyService,
   ExpiredBatchGuard,
   ReturnApprovalPolicy,
@@ -37,6 +38,7 @@ import {
   DiscountRepository,
   CouponRepository,
   TaxRuleRepository,
+  SalesSettingsPort,
 } from '../ports';
 import { DiscountEngine, CartContext } from '@packages/domain-promotions';
 import { TaxRuleSet, TaxCalculationService } from '@packages/domain-tax';
@@ -405,12 +407,11 @@ export class CreateSaleCommand {
 // ─── ProcessReturnCommand ────────────────────────────────────────────────────
 
 export interface ProcessReturnLineInput {
+  /** The order line coming back. Everything else is derived from the sale. */
   orderLineId: string;
-  productVariantId: string;
-  productId: string;
-  batchId?: string | null;
   returnQuantity: number;
-  refundAmountPiasters: number;
+  /** Batch the goods came from, when the sale recorded one. */
+  batchId?: string | null;
 }
 
 export interface ProcessReturnInput {
@@ -421,13 +422,22 @@ export interface ProcessReturnInput {
   warehouseId: string;
   lines: ProcessReturnLineInput[];
   refundMethod?: RefundMethod;
-  refundApprovalThresholdPiasters: number;
 }
 
 export interface ProcessReturnResult {
   returnEntity: Return;
   autoApproved: boolean;
 }
+
+/**
+ * Company settings the return flow needs. The refund approval threshold is a
+ * control on the person asking for the refund, so it is read from the company's
+ * configuration on the server and never from the request.
+ */
+export const DEFAULT_SALES_SETTINGS: SalesSettingsPort = {
+  // Fail closed: with no configuration, every refund needs approval.
+  getRefundApprovalThresholdPiasters: () => Promise.resolve(0),
+};
 
 export class ProcessReturnCommand {
   constructor(
@@ -437,33 +447,79 @@ export class ProcessReturnCommand {
     private readonly stockItemRepo: StockItemRepository,
     private readonly loyaltyPort: LoyaltyPort | null,
     private readonly eventPublisher: DomainEventPublisher | null = null,
+    private readonly settings: SalesSettingsPort = DEFAULT_SALES_SETTINGS,
   ) {}
 
   async execute(input: ProcessReturnInput): Promise<ProcessReturnResult> {
     const order = await this.orderRepo.findById(input.orderId, input.companyId);
     if (!order) throw new Error(`Order ${input.orderId} not found`);
+    if (order.status !== 'completed' && order.status !== 'partially_returned') {
+      throw new Error(
+        `Order ${order.id} is "${order.status}"; only a completed sale can be returned`,
+      );
+    }
 
-    const refundTotal = input.lines.reduce((s, l) => s + l.refundAmountPiasters, 0);
-    const decision = ReturnApprovalPolicy.decide(refundTotal, input.refundApprovalThresholdPiasters);
+    const priorReturns = await this.returnRepo.findByOrder(order.id);
+    const priorLines = priorReturns.flatMap((r) =>
+      r.lines.map((l) => ({
+        originalOrderLineId: l.originalOrderLineId,
+        quantity: l.quantity,
+        status: r.status,
+      })),
+    );
+
+    // Derive every line from the sale. The request says which line and how many
+    // units; the money comes from what the customer actually paid.
+    const resolved = input.lines.map((requested) => {
+      const line = order.lines.find((l) => l.id === requested.orderLineId);
+      if (!line) {
+        throw new Error(
+          `Order ${order.id} has no line "${requested.orderLineId}"; a return can only reference what was sold`,
+        );
+      }
+      const remaining = ReturnIntegrityPolicy.refundableQuantity(line, priorLines);
+      if (requested.returnQuantity > remaining) {
+        throw new Error(
+          `Cannot return ${requested.returnQuantity} of line ${line.id}: ${line.quantity} were sold and ${line.quantity - remaining} already returned, so ${remaining} remain`,
+        );
+      }
+      return {
+        line,
+        quantity: requested.returnQuantity,
+        batchId: requested.batchId ?? line.batchId,
+        refundAmountPiasters: ReturnIntegrityPolicy.refundForQuantity(line, requested.returnQuantity),
+      };
+    });
+
+    const refundTotal = resolved.reduce((sum, r) => sum + r.refundAmountPiasters, 0);
+
+    const originalTenders = order.payments.map((p) => p.tenderType);
+    const refundMethod: RefundMethod =
+      input.refundMethod ??
+      (originalTenders.length === 1 ? originalTenders[0] : 'store_credit');
+    ReturnIntegrityPolicy.assertRefundMethod(refundMethod, originalTenders);
+
+    const thresholdPiasters = await this.settings.getRefundApprovalThresholdPiasters(input.companyId);
+    const decision = ReturnApprovalPolicy.decide(refundTotal, thresholdPiasters);
     const autoApproved = decision === 'auto_approve';
 
     const returnEntity = Return.create({
       originalOrderId: order.id,
       returnedByUserId: input.returnedByUserId,
       reason: input.reason,
-      refundMethod: input.refundMethod ?? 'store_credit',
+      refundMethod,
       status: autoApproved ? 'approved' : 'pending_approval',
       refundAmountPiasters: refundTotal,
     });
-    for (const line of input.lines) {
+    for (const r of resolved) {
       returnEntity.addLine(
         ReturnLine.create({
           returnId: returnEntity.id,
-          originalOrderLineId: line.orderLineId,
-          productVariantId: line.productVariantId,
-          batchId: line.batchId ?? null,
-          quantity: line.returnQuantity,
-          refundAmountPiasters: line.refundAmountPiasters,
+          originalOrderLineId: r.line.id,
+          productVariantId: r.line.productVariantId,
+          batchId: r.batchId,
+          quantity: r.quantity,
+          refundAmountPiasters: r.refundAmountPiasters,
         }),
       );
     }

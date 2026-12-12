@@ -1,6 +1,6 @@
 import { Result } from '@packages/shared-kernel';
 import { Order } from '../aggregates';
-import { TenderType } from '../value-objects';
+import { TenderType, RefundMethod, ReturnStatus } from '../value-objects';
 import { ReverseLoyaltyPointsCommand } from '../domain-events';
 
 export interface TenderLike {
@@ -110,6 +110,88 @@ export class ExpiredBatchGuard {
     if (ExpiredBatchGuard.isExpired(expiryDate, now)) {
       throw new Error(`Cannot sell from an expired batch (BR-INV-008). expiry=${expiryDate}`);
     }
+  }
+}
+
+export interface ReturnableLine {
+  id: string;
+  quantity: number;
+  unitPricePiasters: number;
+  discountAmountPiasters: number;
+  taxAmountPiasters: number;
+}
+
+export interface PriorReturnLine {
+  originalOrderLineId: string;
+  quantity: number;
+  status: ReturnStatus;
+}
+
+/**
+ * ReturnIntegrityPolicy derives what may still be refunded from the sale itself.
+ *
+ * A refund amount is never taken from the request: it is the money the customer
+ * actually paid for the units coming back, and the units still available to come
+ * back are what was sold minus what is already on a return that has not been
+ * rejected. Without this a cashier can refund a 500 item for 10,000, or return
+ * the same shirt every day of the week.
+ */
+export class ReturnIntegrityPolicy {
+  /** What the customer paid for one order line, tax and discount included. */
+  public static lineTotalPiasters(line: ReturnableLine): number {
+    return (
+      line.unitPricePiasters * line.quantity -
+      line.discountAmountPiasters +
+      line.taxAmountPiasters
+    );
+  }
+
+  /**
+   * Quantity already committed to a return that is approved or still awaiting
+   * approval. A rejected return frees its quantity again.
+   */
+  public static alreadyReturnedQuantity(
+    orderLineId: string,
+    priorReturns: ReadonlyArray<PriorReturnLine>,
+  ): number {
+    return priorReturns
+      .filter((r) => r.status !== 'rejected' && r.originalOrderLineId === orderLineId)
+      .reduce((sum, r) => sum + r.quantity, 0);
+  }
+
+  /** How many units of this line may still come back. */
+  public static refundableQuantity(
+    line: ReturnableLine,
+    priorReturns: ReadonlyArray<PriorReturnLine>,
+  ): number {
+    return Math.max(
+      0,
+      line.quantity - ReturnIntegrityPolicy.alreadyReturnedQuantity(line.id, priorReturns),
+    );
+  }
+
+  /**
+   * The refund for `quantity` units of a line. A full line refunds its exact
+   * total; a partial refund rounds to the piaster, so the parts of a line can
+   * never add up to more than the whole.
+   */
+  public static refundForQuantity(line: ReturnableLine, quantity: number): number {
+    if (quantity <= 0) return 0;
+    if (quantity >= line.quantity) return ReturnIntegrityPolicy.lineTotalPiasters(line);
+    return Math.round((ReturnIntegrityPolicy.lineTotalPiasters(line) * quantity) / line.quantity);
+  }
+
+  /**
+   * A refund goes back the way the money came in, or as store credit. Paying a
+   * card sale out of the cash drawer is how a cashier's drawer ends up short for
+   * money that never left it.
+   */
+  public static assertRefundMethod(method: RefundMethod, originalTenders: ReadonlyArray<TenderType>): void {
+    if (method === 'store_credit') return;
+    if (originalTenders.includes(method)) return;
+    throw new Error(
+      `Refund method "${method}" was not used to pay for this sale (paid by ${originalTenders.join(', ') || 'nothing recorded'}); refund the original tender or issue store credit`,
+    );
   }
 }
 

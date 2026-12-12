@@ -47,19 +47,20 @@ export const CreateSaleSchema = z.object({
 
 export const ProcessReturnLineSchema = z.object({
   orderLineId: z.string().min(1),
-  productVariantId: z.string().min(1),
-  productId: z.string().min(1),
   batchId: z.string().min(1).optional().nullable(),
   returnQuantity: z.number().int().positive(),
-  refundAmountPiasters: z.number().int().nonnegative(),
 });
 
+/**
+ * A return names the lines coming back and how many units of each. The refund
+ * amount is derived from the sale, and the approval threshold comes from the
+ * company's settings, so neither is accepted here.
+ */
 export const ProcessReturnSchema = z.object({
   returnedByUserId: z.string().min(1).optional(),
   reason: z.string().min(5),
   warehouseId: z.string().min(1).optional(),
   refundMethod: TenderTypeEnum.or(z.literal('store_credit')).optional(),
-  refundApprovalThresholdPiasters: z.number().int().nonnegative().optional(),
   lines: z.array(ProcessReturnLineSchema).min(1),
 });
 

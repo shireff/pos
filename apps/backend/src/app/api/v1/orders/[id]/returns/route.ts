@@ -5,6 +5,7 @@ import { handleApiError, ValidationError } from '../../../../../../lib/errors';
 import { getSalesRepos, resolveWarehouseId } from '../../../sales/sales.deps';
 import { ProcessReturnSchema } from '../../../sales/sales.schemas';
 import { serializeReturn } from '../../../sales/serialize';
+import { refundApprovalThresholdPiasters } from '../../../sales/sales.settings';
 
 export async function POST(
   request: NextRequest,
@@ -34,6 +35,14 @@ export async function POST(
       repos.stockMovementRepo,
       repos.stockItemRepo,
       null,
+      null,
+      // The refund approval threshold is company configuration, read here on the
+      // server. It used to arrive in the request body, which let the cashier
+      // asking for the refund set the limit on their own refund.
+      {
+        getRefundApprovalThresholdPiasters: () =>
+          Promise.resolve(refundApprovalThresholdPiasters()),
+      },
     );
     const { returnEntity, autoApproved } = await command.execute({
       companyId,
@@ -43,14 +52,10 @@ export async function POST(
       warehouseId,
       lines: data.lines.map((l) => ({
         orderLineId: l.orderLineId,
-        productVariantId: l.productVariantId,
-        productId: l.productId,
         batchId: l.batchId ?? null,
         returnQuantity: l.returnQuantity,
-        refundAmountPiasters: l.refundAmountPiasters,
       })),
       refundMethod: data.refundMethod,
-      refundApprovalThresholdPiasters: data.refundApprovalThresholdPiasters ?? 0,
     });
 
     return NextResponse.json(

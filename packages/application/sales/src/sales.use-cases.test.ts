@@ -168,13 +168,16 @@ describe('ProcessReturnCommand (BR-SAL-005)', () => {
   }
 
   it('auto-approves and reverses inventory below threshold', async () => {
-    const repos = mockRepos({ findById: vi.fn().mockResolvedValue(completedOrder()) });
+    const order = completedOrder();
+    const repos = mockRepos({ findById: vi.fn().mockResolvedValue(order) });
     const cmd = new ProcessReturnCommand(
       repos.orderRepo,
       repos.returnRepo,
       repos.stockMovementRepo,
       repos.stockItemRepo,
       null,
+      null,
+      { getRefundApprovalThresholdPiasters: () => Promise.resolve(10000) },
     );
     const { returnEntity, autoApproved } = await cmd.execute({
       companyId: 'c1',
@@ -182,16 +185,7 @@ describe('ProcessReturnCommand (BR-SAL-005)', () => {
       returnedByUserId: 'k1',
       reason: 'customer changed mind',
       warehouseId: 'w1',
-      refundApprovalThresholdPiasters: 10000,
-      lines: [
-        {
-          orderLineId: completedOrder().lines[0].id,
-          productVariantId: 'v1',
-          productId: 'p1',
-          returnQuantity: 1,
-          refundAmountPiasters: 10000,
-        },
-      ],
+      lines: [{ orderLineId: order.lines[0].id, returnQuantity: 1 }],
     });
     expect(autoApproved).toBe(true);
     expect(returnEntity.status).toBe('approved');
@@ -199,13 +193,16 @@ describe('ProcessReturnCommand (BR-SAL-005)', () => {
   });
 
   it('requires approval above threshold', async () => {
-    const repos = mockRepos({ findById: vi.fn().mockResolvedValue(completedOrder()) });
+    const order = completedOrder();
+    const repos = mockRepos({ findById: vi.fn().mockResolvedValue(order) });
     const cmd = new ProcessReturnCommand(
       repos.orderRepo,
       repos.returnRepo,
       repos.stockMovementRepo,
       repos.stockItemRepo,
       null,
+      null,
+      { getRefundApprovalThresholdPiasters: () => Promise.resolve(5000) },
     );
     const { returnEntity, autoApproved } = await cmd.execute({
       companyId: 'c1',
@@ -213,16 +210,7 @@ describe('ProcessReturnCommand (BR-SAL-005)', () => {
       returnedByUserId: 'k1',
       reason: 'customer changed mind',
       warehouseId: 'w1',
-      refundApprovalThresholdPiasters: 5000,
-      lines: [
-        {
-          orderLineId: completedOrder().lines[0].id,
-          productVariantId: 'v1',
-          productId: 'p1',
-          returnQuantity: 1,
-          refundAmountPiasters: 10000,
-        },
-      ],
+      lines: [{ orderLineId: order.lines[0].id, returnQuantity: 1 }],
     });
     expect(autoApproved).toBe(false);
     expect(returnEntity.status).toBe('pending_approval');

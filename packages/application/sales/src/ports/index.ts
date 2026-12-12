@@ -50,6 +50,15 @@ export interface ShiftSessionRepository {
   save(session: ShiftSession): Promise<void>;
 }
 
+/**
+ * Company settings the sale and return flows read on the server. Anything that
+ * controls the person making the request (a refund approval threshold) belongs
+ * here, never in the request body.
+ */
+export interface SalesSettingsPort {
+  getRefundApprovalThresholdPiasters(companyId: string): Promise<number>;
+}
+
 export interface PaymentTransactionRepository {
   findById(id: string): Promise<PaymentTransaction | null>;
   findByOrder(orderId: string): Promise<PaymentTransaction[]>;
