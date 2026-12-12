@@ -31,6 +31,7 @@ import { serializeOrder } from '../sales/serialize';
 import { getLicenseDeps } from '../../../../lib/license-deps';
 import { recordInvoiceForOrder } from '../../../../lib/e-invoicing-sale';
 import { resolveCompanyMarket, resolveShopVatRegistered } from '../../../../lib/company-market';
+import { resolveCashierName } from '../../../../lib/cashier-name';
 import type { BuyerIdentity, TaxMarket } from '@packages/domain-tax';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -89,6 +90,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const branchId = data.branchId;
     const cashierId = data.cashierId ?? getActorId(request);
+    // The name the invoice prints beside "الكاشير": a document names a person,
+    // and the sale keeps the name it was rung up under.
+    const cashierName = await resolveCashierName(cashierId);
     const repos = getSalesRepos();
     const warehouseId = data.warehouseId ?? (await resolveWarehouseId(repos, companyId, branchId));
 
@@ -144,6 +148,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       companyId,
       branchId,
       cashierId,
+      cashierName,
       warehouseId,
       clientTxnId: data.clientTxnId,
       customerId: data.customerId ?? null,

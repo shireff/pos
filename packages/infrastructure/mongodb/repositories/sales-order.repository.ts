@@ -112,10 +112,15 @@ export class MongoOrderRepository implements OrderRepository {
         createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
         updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),
         invoiceNumber: doc.invoice_number ?? null,
+        cashierName: doc.cashier_name ?? null,
         customerName: doc.customer_name ?? null,
         invoiceKind: doc.invoice_kind ?? 'simplified',
         buyer: doc.buyer ?? null,
       },
+      // The line is handed on whole. Listing its fields by hand is how the
+      // invoice lost the item's name: productName, sku and the tax treatment
+      // were left out here, so every read fell back to the variant id and a
+      // customer was handed a document with a ULID where the goods should be.
       lines.map((l) => ({
         id: l.id,
         orderId: l.orderId,
@@ -126,6 +131,10 @@ export class MongoOrderRepository implements OrderRepository {
         discountAmountPiasters: l.discountAmountPiasters,
         taxAmountPiasters: l.taxAmountPiasters,
         costSnapshotPiasters: l.costSnapshotPiasters,
+        productName: l.productName,
+        sku: l.sku,
+        taxTreatment: l.taxTreatment,
+        taxExemptionCode: l.taxExemptionCode,
       })),
       payments.map((p) => ({
         id: p.id,
@@ -205,6 +214,7 @@ export class MongoOrderRepository implements OrderRepository {
     orderSet.invoice_kind = snap.invoiceKind;
     if (snap.buyer) orderSet.buyer = snap.buyer;
     if (snap.customerId) orderSet.customer_id = snap.customerId;
+    if (snap.cashierName) orderSet.cashier_name = snap.cashierName;
     if (snap.customerName) orderSet.customer_name = snap.customerName;
     if (snap.shiftSessionId) orderSet.shift_session_id = snap.shiftSessionId;
     await db.collection<any>('orders').updateOne(

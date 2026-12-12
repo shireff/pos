@@ -60,7 +60,8 @@
     "062_customer_nullable_contact_fields",
     "063_decimal_purchasing_quantities",
     "064_journal_source_types",
-    "065_delivery_notes"
+    "065_delivery_notes",
+    "066_order_cashier_name"
   ],
   "collections": [
     {
@@ -1419,6 +1420,7 @@
         "branch_id",
         "buyer",
         "cashier_id",
+        "cashier_name",
         "change_piasters",
         "client_txn_id",
         "company_id",

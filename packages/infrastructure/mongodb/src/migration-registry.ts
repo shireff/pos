@@ -260,6 +260,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '065_delivery_notes',
     note: 'The delivery note: goods that leave the shop before the invoice, with the cost they left at, so the invoice can clear exactly that from 118.',
   },
+  {
+    name: '066_order_cashier_name',
+    note: 'Declares orders.cashier_name, who rang a sale up, snapshotted at the sale so a reprint after a rename still shows the name it was issued under.',
+  },
 ];
 
 /**

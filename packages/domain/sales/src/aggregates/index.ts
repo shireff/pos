@@ -8,6 +8,14 @@ export interface OrderProps {
   companyId: string;
   branchId: string;
   cashierId: string;
+  /**
+   * The cashier's name as the sale recorded it.
+   *
+   * An invoice prints a person, not an account id: the customer reads "أحمد",
+   * not a ULID. Snapshotted for the same reason as the buyer — a reprint after
+   * the user is renamed still has to show who rang the sale up.
+   */
+  cashierName?: string | null;
   customerId: string | null;
   /**
    * The customer's name as the sale recorded it.
@@ -59,6 +67,7 @@ export class Order {
   public readonly companyId: string;
   public readonly branchId: string;
   public readonly cashierId: string;
+  public readonly cashierName: string | null;
   public readonly customerId: string | null;
   public readonly customerName: string | null;
   public readonly clientTxnId: string;
@@ -86,6 +95,7 @@ export class Order {
     this.companyId = props.companyId;
     this.branchId = props.branchId;
     this.cashierId = props.cashierId;
+    this.cashierName = props.cashierName ?? null;
     this.customerId = props.customerId;
     this.customerName = props.customerName ?? null;
     this.clientTxnId = props.clientTxnId;
@@ -162,6 +172,7 @@ export class Order {
       companyId: props.companyId,
       branchId: props.branchId,
       cashierId: props.cashierId,
+      cashierName: props.cashierName ?? null,
       customerId: props.customerId ?? null,
       customerName: props.customerName ?? null,
       clientTxnId: props.clientTxnId,

@@ -6,6 +6,7 @@ export function serializeOrder(order: Order): Record<string, unknown> {
     companyId: order.companyId,
     branchId: order.branchId,
     cashierId: order.cashierId,
+    cashierName: order.cashierName,
     customerId: order.customerId,
     customerName: order.customerName,
     clientTxnId: order.clientTxnId,

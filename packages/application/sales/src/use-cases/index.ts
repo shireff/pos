@@ -261,6 +261,8 @@ export interface CreateSaleInput {
   companyId: string;
   branchId: string;
   cashierId: string;
+  /** The cashier's name as the till shows it, kept on the sale for the print. */
+  cashierName?: string | null;
   warehouseId: string;
   clientTxnId: string;
   customerId?: string | null;
@@ -655,6 +657,7 @@ export class CreateSaleCommand {
       companyId: input.companyId,
       branchId: input.branchId,
       cashierId: input.cashierId,
+      cashierName: input.cashierName ?? null,
       customerId: input.customerId ?? null,
       customerName: input.customerName ?? null,
       clientTxnId: input.clientTxnId,

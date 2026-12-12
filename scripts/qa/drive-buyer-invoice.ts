@@ -213,7 +213,7 @@ function sourceFrom(order: any): ReceiptSource {
     subtotalPiasters: order.subtotalPiasters,
     taxPiasters: order.taxTotalPiasters,
     grandTotalPiasters: order.grandTotalPiasters,
-    cashierId: order.cashierId,
+    cashierId: order.cashierName ?? undefined,
     customerName: order.buyer?.name ?? order.customerName ?? undefined,
     invoiceKind: order.invoiceKind,
     buyer: order.buyer,
