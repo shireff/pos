@@ -482,6 +482,7 @@ fails `audit-action-codes.test.ts`.
 | `tenant.created` | Permissions and roles | TenantCreated | A client was added: its slug, its three roles and its first Owner user were created. |
 | `role.permission_changed` | Permissions and roles | PermissionRoleChanged | A role gained or lost a permission, or a user was assigned a role. |
 | `settings.receipt_changed` | Catalog and pricing | SettingsChanged | The receipt font or size of this tenant was changed by its Owner. |
+| `data.reset` | Data | CompanyDataReset | A shop was zeroed: the scopes erased, the rows removed, the period closed and the backup that holds the data. |
 | `settings.changed` | Catalog and pricing | SettingsChanged | A tenant setting changed: which setting, at which branch, the value before and after, and who changed it. Numbering, till input mode and the public menu switch all record here. |
 | `product.price_changed` | Catalog and pricing | ProductUpdated | A price change was requested, approved or rejected. |
 | `product.archived` | Catalog and pricing | ProductArchived | A product was archived. |

@@ -154,6 +154,14 @@ export const ALL_PERMISSION_CODES = [
   'security.roles.manage',
   'security.permissions.view',
   'company.settings.manage',
+  // Zeroing a shop. One code per thing that can be erased, because the owner may
+  // let an accountant reset the books without letting them delete the sales the
+  // tax return names. Owner-only by default: nothing in the product grants these
+  // to another role.
+  'data.reset.sales',
+  'data.reset.inventory',
+  'data.reset.customers',
+  'data.reset.accounts',
   // Cashier actions at the till. One code per tender type rather than one
   // for "take payment", because the risk is not the same: cash leaves the
   // drawer, customer credit gives goods away on account. A test asserts every

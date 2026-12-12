@@ -80,6 +80,13 @@ export const AUDIT_ACTION_CODES = [
     description: 'The receipt font or size of this tenant was changed by its Owner.',
   },
   {
+    code: 'data.reset',
+    category: 'Data',
+    event: 'CompanyDataReset',
+    description:
+      'A shop was zeroed: the scopes erased, the rows removed, the period closed and the backup that holds the data.',
+  },
+  {
     code: 'settings.changed',
     category: 'Catalog and pricing',
     event: 'SettingsChanged',

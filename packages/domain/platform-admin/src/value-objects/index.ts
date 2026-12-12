@@ -10,6 +10,7 @@ export const ACCOUNT_CREATED_ACTION: PlatformAdminActionCode = 'account_created'
  */
 export const CLIENT_BACKUP_TRIGGERED_ACTION: PlatformAdminActionCode = 'client_backup_triggered';
 export const CLIENT_BACKUP_RESTORED_ACTION: PlatformAdminActionCode = 'client_backup_restored';
+export const CLIENT_TENDER_TYPES_CHANGED_ACTION: PlatformAdminActionCode = 'tender_types_changed';
 
 export type PlatformAdminActionCode =
   | 'plan_changed'

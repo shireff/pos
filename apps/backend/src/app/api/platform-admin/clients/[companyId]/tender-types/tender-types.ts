@@ -1,4 +1,7 @@
-import { PlatformAdminAction } from '@packages/domain-platform-admin';
+import {
+  CLIENT_TENDER_TYPES_CHANGED_ACTION,
+  PlatformAdminAction,
+} from '@packages/domain-platform-admin';
 import {
   enabledTendersFrom,
   normalizeTenderTypes,
@@ -101,7 +104,7 @@ export async function setEnabledTenderTypes(
     PlatformAdminAction.record({
       platformAdminId: input.adminId,
       targetCompanyId: input.companyId,
-      actionCode: 'tender_types_changed',
+      actionCode: CLIENT_TENDER_TYPES_CHANGED_ACTION,
       reason: input.reason,
       beforeJson: JSON.stringify(before),
       afterJson: JSON.stringify(next),
