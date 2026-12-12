@@ -33,6 +33,8 @@ export interface ReportOrderRow {
   grandTotalPiasters: number;
   taxTotalPiasters: number;
   discountTotalPiasters: number;
+  /** Change handed back to the customer; it leaves the drawer with the tender it came from. */
+  changePiasters?: number;
   payments?: readonly ReportTenderRow[];
 }
 
@@ -83,6 +85,13 @@ export function applyOrder(totals: SalesTotals, order: ReportOrderRow): SalesTot
   } else {
     for (const payment of payments) {
       tenderLines = addTender(tenderLines, payment.tenderType, payment.amountPiasters, 1);
+    }
+    // Change is cash out of the drawer: the customer tendered it, the cashier
+    // handed it back, so the drawer only ever holds the total. Subtracting it
+    // here keeps the shift's expected cash equal to what is actually in the tin.
+    const changePiasters = order.changePiasters ?? 0;
+    if (changePiasters > 0) {
+      tenderLines = addTender(tenderLines, 'cash', -changePiasters, 0);
     }
   }
 

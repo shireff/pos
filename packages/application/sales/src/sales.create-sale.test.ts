@@ -63,6 +63,16 @@ describe('CreateSaleCommand — sales/create-sale.test.ts', () => {
     ).rejects.toThrow(/Tender sum/);
   });
 
+  it('completes a cash sale tendered above the total and records the change', async () => {
+    const repos = makeRepos();
+    const { order } = await build(repos).execute(
+      baseInput({ payments: [{ tenderType: 'cash', amountPiasters: 12000 }] }),
+    );
+    expect(order.grandTotalPiasters).toBe(10000);
+    expect(order.tenderedPiasters).toBe(12000);
+    expect(order.changePiasters).toBe(2000);
+  });
+
   it('clientTxnId replay returns the existing order instead of duplicating', async () => {
     const existing = completedOrder({ clientTxnId: 'txn-1' });
     const repos = makeRepos({ findByClientTxnId: existing });

@@ -14,6 +14,8 @@ export function serializeOrder(order: Order): Record<string, unknown> {
     discountTotalPiasters: order.discountTotalPiasters,
     taxTotalPiasters: order.taxTotalPiasters,
     grandTotalPiasters: order.grandTotalPiasters,
+    tenderedPiasters: order.tenderedPiasters,
+    changePiasters: order.changePiasters,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
     lines: order.lines.map((l) => ({

@@ -103,6 +103,8 @@ export class MongoOrderRepository implements OrderRepository {
         discountTotalPiasters: doc.discount_total ?? 0,
         taxTotalPiasters: doc.tax_total ?? 0,
         grandTotalPiasters: doc.grand_total ?? 0,
+        tenderedPiasters: doc.tendered_piasters ?? doc.grand_total ?? 0,
+        changePiasters: doc.change_piasters ?? 0,
         createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
         updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),
       },
@@ -182,6 +184,8 @@ export class MongoOrderRepository implements OrderRepository {
       discount_total: snap.discountTotalPiasters,
       tax_total: snap.taxTotalPiasters,
       grand_total: snap.grandTotalPiasters,
+      tendered_piasters: snap.tenderedPiasters,
+      change_piasters: snap.changePiasters,
       updated_at: now,
     };
     if (snap.customerId) orderSet.customer_id = snap.customerId;

@@ -1,5 +1,5 @@
 import { Identifier } from '@packages/shared-kernel';
-import { OrderStatus, TenderType, ShiftStatus } from '../value-objects';
+import { OrderStatus, TenderType, ShiftStatus, SplitTender } from '../value-objects';
 import { OrderLine, OrderLineProps, Payment, PaymentProps, Return, ReturnProps } from '../entities';
 
 export interface OrderProps {
@@ -15,6 +15,10 @@ export interface OrderProps {
   discountTotalPiasters: number;
   taxTotalPiasters: number;
   grandTotalPiasters: number;
+  /** Everything the customer handed over, change included. */
+  tenderedPiasters?: number;
+  /** What the cashier handed back. Zero for an exact tender. */
+  changePiasters?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,6 +36,8 @@ export class Order {
   public readonly discountTotalPiasters: number;
   public readonly taxTotalPiasters: number;
   public readonly grandTotalPiasters: number;
+  public readonly tenderedPiasters: number;
+  public readonly changePiasters: number;
   public readonly createdAt: string;
   private _updatedAt: string;
 
@@ -53,6 +59,10 @@ export class Order {
     this.discountTotalPiasters = props.discountTotalPiasters;
     this.taxTotalPiasters = props.taxTotalPiasters;
     this.grandTotalPiasters = props.grandTotalPiasters;
+    // Older orders predate change tracking: what they tendered was exactly the
+    // total and nothing was handed back.
+    this.tenderedPiasters = props.tenderedPiasters ?? props.grandTotalPiasters;
+    this.changePiasters = props.changePiasters ?? 0;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
   }
@@ -66,12 +76,17 @@ export class Order {
     const now = new Date().toISOString();
     const orderId = Identifier.generate();
 
-    // Validate tender sum equals grand total (BR-SAL-003, integer piasters).
-    const tenderSum = props.payments.reduce((s, p) => s + p.amountPiasters, 0);
-    if (tenderSum !== props.grandTotalPiasters)
-      throw new Error(
-        `Tender sum (${tenderSum}) must equal grand total (${props.grandTotalPiasters})`,
-      );
+    // The customer must cover the total, and only cash may be over-tendered;
+    // the excess is change the cashier hands back (BR-SAL-003, integer piasters).
+    // SplitTender owns the rule, so the register, the API and this aggregate
+    // cannot disagree about what a valid tender set is.
+    const split = SplitTender.create({
+      tenders: props.payments.map((p) => ({
+        tenderType: p.tenderType as TenderType,
+        amountPiasters: p.amountPiasters,
+      })),
+      totalAmountPiasters: props.grandTotalPiasters,
+    });
 
     const order = new Order({
       id: orderId,
@@ -88,6 +103,8 @@ export class Order {
       discountTotalPiasters: props.discountTotalPiasters,
       taxTotalPiasters: props.taxTotalPiasters,
       grandTotalPiasters: props.grandTotalPiasters,
+      tenderedPiasters: split.tenderedPiasters,
+      changePiasters: split.changePiasters,
     });
 
     order._lines = props.lines.map((l) => OrderLine.create({ ...l, orderId }));

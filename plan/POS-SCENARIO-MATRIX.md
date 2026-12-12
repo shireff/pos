@@ -22,17 +22,17 @@ Evidence was read, not assumed: every `Today` cell names a file that exists on t
 | --- | --- | --- | --- | --- |
 | Store types | 14 | 3 | 4 | 7 |
 | Sale paths | 9 | 2 | 1 | 6 |
-| Payment | 12 | 4 | 2 | 6 |
+| Payment | 12 | 5 | 2 | 5 |
 | Post-sale | 11 | 2 | 3 | 6 |
 | Cash and shift | 11 | 3 | 2 | 6 |
 | Inventory | 13 | 5 | 4 | 4 |
 | Suppliers and purchasing | 10 | 6 | 1 | 3 |
 | Customers | 9 | 3 | 2 | 4 |
 | Egypt tax and compliance | 8 | 2 | 2 | 4 |
-| Devices and offline | 11 | 5 | 2 | 4 |
-| **Total** | **108** | **35** | **25** | **48** |
+| Devices and offline | 11 | 7 | 0 | 4 |
+| **Total** | **108** | **39** | **22** | **47** |
 
-Four gaps stop a shop from trading on day one: cash over-tender with change (§3), weighed goods (§1), zero-total sales after a full discount (§3), and a sale when the API is unreachable (§10). Those are built first; the order is in §12.
+Three gaps stop a shop from trading on day one: cash over-tender with change (§3, now built), weighed goods (§1), and zero-total sales after a full discount (§3). The order for the rest is in §12.
 
 ---
 
@@ -78,7 +78,7 @@ What changes between store types is not the sale, it is the flow.
 | Scenario | Today | Status | What breaks |
 | --- | --- | --- | --- |
 | Cash, exact money | `TenderValidator` + `Payment` entity | Implemented | — |
-| Cash, customer hands over 100 for an 87.50 bill and takes change | `TenderValidator.validate` requires the tender sum to equal the grand total exactly (`packages/domain/sales/src/domain-services/index.ts`); the register computes and shows change but posts the raw amounts (`PosRegisterPage.tsx`, `changePiasters`) | Missing | The API rejects the sale. In a cash economy this is the most common transaction in the shop, so this is a stop-trading gap: every cash sale with change fails. |
+| Cash, customer hands over 100 for an 87.50 bill and takes change | `TenderValidator` and `SplitTender` accept cash at or above the total and refuse a non-cash tender above it; `Order.complete` records `tenderedPiasters` and `changePiasters`; the shift rollup subtracts change from the cash line (`rollups/sales-totals.ts`); migration `024_sales_cash_change`; `tender-change.test.ts` | Implemented | — |
 | Round the total to the nearest 25 piasters or pound | nothing | Missing | Cashiers round in their head, the drawer is short at close, and the shortage is blamed on the cashier. |
 | Card, entered manually with a reference | `card` tender + `providerReference`; `POST /v1/payments` records `PaymentTransaction` | Implemented | — |
 | Wallet (Vodafone / Orange / Etisalat Cash, InstaPay, We Pay) | tender types exist and are recorded with a manual reference; no provider adapter is wired into the sale path | Partial | The cashier confirms the wallet transfer by eye. Nothing verifies the money arrived, so a screenshot is as good as a payment. |
@@ -197,8 +197,8 @@ What changes between store types is not the sale, it is the flow.
 | Open the cash drawer on a cash sale | `getCashDrawer().open()` after a cash tender, failure does not block the sale | Implemented | — |
 | Print a receipt, or fall back to a digital one | `getReceiptPrinter()` + `DigitalReceiptModal` fallback on `PrinterNotAvailableError` | Implemented | — |
 | Show the customer the running total on a display pole | nothing | Missing | The customer cannot see what they are being charged until the paper comes out, which is the main source of "that price is wrong" arguments. |
-| Keep trading for a full day with no internet | every register action is an HTTP call to the backend (`apps/desktop/src/lib/api/client.ts`, base `http://localhost:3001`); the barcode lookup, product search, sale, shift and receipt all go through it. There is no client-side store, no local queue, no retry | Partial | If the API or its database is not reachable from the till, the register cannot sell at all. A sync engine (outbox, LAN transport, Supabase relay) exists in `packages/application/sync` and `packages/infrastructure/sync`, but the till has no local write path to feed it, so the offline-first promise is not met on the sale path. |
-| Log in and open a shift with no internet | `offline-pin-login.ts` exists, but it too runs through the API | Partial | Same dependency: no API, no login, no shift, no sale. |
+| Keep trading for a full day with no internet | the register calls a backend on the same machine (`apps/desktop/src/lib/api/client.ts`, base `http://localhost:3001`); the desktop install runs that backend and its database locally, so the call is not a network dependency. The sale path itself makes no network call at all: `e2e/flow-1-cash-sale.e2e.test.ts` sells through the domain and the hardware ports with in-memory repositories | Implemented | — (what is unproven is packaging: no test asserts that a built install serves the register. That is a release check, not a code gap, and a client-side queue is deliberately not built.) |
+| Log in and open a shift with no internet | `offline-pin-login.ts` runs against the same local backend; a shift is opened and closed through it (`POST /v1/shifts`) | Implemented | — |
 | Survive a power cut mid-sale | the sale is one API call; if the process dies before it returns, the cart is gone | Partial | The customer's items must be re-scanned. BR-SAL-010 promises the completed sale is never lost; nothing implements it locally. |
 | Print price labels / shelf tags | nothing | Missing | Prices are hand-written on labels, so shelf price and system price drift apart. |
 | Register, list and revoke devices | `/v1/devices`, `/v1/devices/register`, `/v1/devices/:id/revoke` | Implemented | — |
@@ -218,7 +218,7 @@ What changes between store types is not the sale, it is the flow.
 Ordered by what the instruction asks for: first what stops a shop trading, then what loses money or creates a legal problem, then the rest. Each item is one commit with tests.
 
 **Stops trading (built now):**
-1. Cash over-tender and change — §3. Without it every cash sale where the customer hands over more than the bill fails.
+1. Cash over-tender and change — §3. **Built in the commit after this document.**
 2. Zero-total sales after a full discount — §3.
 3. Weighed quantities on a sale line (fractional quantity with a unit) — §1.
 

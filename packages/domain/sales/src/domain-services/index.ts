@@ -3,22 +3,61 @@ import { Order } from '../aggregates';
 import { TenderType } from '../value-objects';
 import { ReverseLoyaltyPointsCommand } from '../domain-events';
 
+export interface TenderLike {
+  tenderType: TenderType;
+  amountPiasters: number;
+}
+
 /**
- * TenderValidator ensures split-payment amounts sum to the order's grand total.
- * This is enforced at domain layer (BR-SAL-003) — not just UI validation.
+ * TenderValidator decides whether a set of tenders may settle an order.
+ *
+ * The customer must hand over at least the amount due (BR-SAL-003), and only
+ * cash may be over-tendered: a card or wallet charge above the amount due is
+ * money taken from the customer that the shop has no way to hand back, while
+ * cash above the amount due is change, which is the normal way a counter works.
+ * Enforced at the domain layer, not just in the register UI.
  */
 export class TenderValidator {
   public static validate(
-    tenders: Array<{ tenderType: TenderType; amountPiasters: number }>,
+    tenders: ReadonlyArray<TenderLike>,
     grandTotalPiasters: number,
   ): Result<void, string> {
-    const sum = tenders.reduce((acc, t) => acc + t.amountPiasters, 0);
-    if (sum !== grandTotalPiasters) {
+    if (tenders.length === 0) {
+      return Result.fail('At least one tender is required');
+    }
+    const nonPositive = tenders.find((t) => t.amountPiasters <= 0);
+    if (nonPositive) {
+      return Result.fail(`Tender amount must be positive for ${nonPositive.tenderType}`);
+    }
+
+    const nonCashSum = tenders
+      .filter((t) => t.tenderType !== 'cash')
+      .reduce((acc, t) => acc + t.amountPiasters, 0);
+    if (nonCashSum > grandTotalPiasters) {
       return Result.fail(
-        `Tender sum (${sum} piasters) must equal grand total (${grandTotalPiasters} piasters)`,
+        `Non-cash tender (${nonCashSum} piasters) cannot exceed the grand total (${grandTotalPiasters} piasters); only cash may be over-tendered`,
+      );
+    }
+
+    const sum = tenders.reduce((acc, t) => acc + t.amountPiasters, 0);
+    if (sum < grandTotalPiasters) {
+      return Result.fail(
+        `Tender sum (${sum} piasters) is short of the grand total (${grandTotalPiasters} piasters)`,
       );
     }
     return Result.ok(undefined);
+  }
+
+  /**
+   * The change the cashier must hand back: what the customer tendered beyond the
+   * amount due. Never negative, so an exact tender returns 0.
+   */
+  public static change(
+    tenders: ReadonlyArray<TenderLike>,
+    grandTotalPiasters: number,
+  ): number {
+    const sum = tenders.reduce((acc, t) => acc + t.amountPiasters, 0);
+    return Math.max(0, sum - grandTotalPiasters);
   }
 }
 

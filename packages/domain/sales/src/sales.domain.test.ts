@@ -255,7 +255,9 @@ describe('Sales domain — business rules', () => {
         10000,
       );
       expect(result.isFail()).toBe(true);
-      expect(result.getError()).toMatch(/must equal/);
+      // The customer handed over less than the bill: the tender is short, not
+      // mismatched. Cash over the bill is change, which SplitTender accepts.
+      expect(result.getError()).toMatch(/short/);
     });
     it('rejects zero amount', () => {
       const result = SplitTender.validate(

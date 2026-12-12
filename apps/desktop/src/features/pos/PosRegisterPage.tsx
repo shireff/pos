@@ -426,6 +426,12 @@ export function PosRegisterPage() {
                         <span>{t('pos.paid')}</span>
                         <span className="num">{formatEgp(paidPiasters)} EGP</span>
                     </div>
+                    {payments.length > 0 && paidPiasters < grandTotalPiasters && (
+                        <div className="row" style={{ justifyContent: 'space-between', color: 'var(--color-danger)' }}>
+                            <span>{t('pos.due')}</span>
+                            <span className="num">{formatEgp(grandTotalPiasters - paidPiasters)} EGP</span>
+                        </div>
+                    )}
                     {changePiasters > 0 && (
                         <div className="row" style={{ justifyContent: 'space-between', color: 'var(--color-success)' }}>
                             <span>{t('pos.change')}</span>
@@ -436,7 +442,11 @@ export function PosRegisterPage() {
                     <button
                         type="button"
                         className="btn btn-primary"
-                        disabled={cart.length === 0 || salesStatus === 'loading'}
+                        disabled={
+                            cart.length === 0 ||
+                            salesStatus === 'loading' ||
+                            (payments.length > 0 && paidPiasters < grandTotalPiasters)
+                        }
                         onClick={handleCompleteSale}
                     >
                         {salesStatus === 'loading' ? t('pos.processing') : t('pos.completeSale')}
