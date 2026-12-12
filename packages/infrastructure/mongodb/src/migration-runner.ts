@@ -110,28 +110,55 @@ export class MigrationRunner {
   private async loadAvailableMigrations(): Promise<Migration[]> {
     if (!fs.existsSync(this.migrationsDir)) return [];
 
-    const files = orderMigrations(
+    const names = orderMigrations(
       fs
         .readdirSync(this.migrationsDir)
-        .filter((f) => f.endsWith('.js') || f.endsWith('.ts'))
-        .map((f) => f.replace(/\.[jt]s$/, '')),
-    ).map((name) => `${name}.ts`);
+        // A migration directory also holds its own tests. Importing one as a
+        // migration used to hand the runner a module with no `up`, which threw
+        // on every run that reached it; skip them the same way the registry
+        // test does.
+        .filter((f) => !f.includes('.test.') && !f.includes('.spec.') && !f.endsWith('.d.ts'))
+        .map((f) => f.replace(/\.[cm]?[jt]s$/, ''))
+        .filter((name, index, all) => all.indexOf(name) === index),
+    );
 
     const migrations: Migration[] = [];
 
-    for (const file of files) {
-      const filePath = path.join(this.migrationsDir, file);
+    for (const name of names) {
+      // A packaged desktop build ships compiled migrations, so the extension on
+      // disk is not always `.ts`. Resolve what is actually there instead of
+      // assuming the source layout.
+      const filePath = this.resolveMigrationFile(name);
+      if (!filePath) {
+        throw new Error(
+          `Migration "${name}" is registered but no file was found for it in ${this.migrationsDir}`,
+        );
+      }
       // pathToFileURL ensures the path is a valid file:// URL on Windows
       // (backslashes in require() paths cause issues in ESM loaders).
       const fileUrl = pathToFileURL(filePath).href;
-      const mod = (await import(fileUrl)) as MigrationModule;
-      migrations.push({
-        name: file.replace(/\.[jt]s$/, ''),
-        up: mod.up,
-        down: mod.down,
-      });
+      const imported = (await import(fileUrl)) as MigrationModule & {
+        default?: Partial<MigrationModule>;
+      };
+      const up = imported.up ?? imported.default?.up;
+      const down = imported.down ?? imported.default?.down;
+      if (typeof up !== 'function' || typeof down !== 'function') {
+        throw new Error(
+          `Migration "${name}" does not export up(db) and down(db) functions (${filePath})`,
+        );
+      }
+      migrations.push({ name, up, down });
     }
 
     return migrations;
+  }
+
+  /** The file on disk for a migration name, in the order the loader prefers it. */
+  private resolveMigrationFile(name: string): string | null {
+    for (const extension of ['.ts', '.mjs', '.js', '.cjs']) {
+      const candidate = path.join(this.migrationsDir, `${name}${extension}`);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    return null;
   }
 }
