@@ -55,11 +55,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const repo = new MongoPurchaseOrderRepository();
     const command = new CreatePurchaseOrderCommand(repo);
     let po = await command.execute({
-      companyId: data.companyId,
+      // The company and the requester come from the verified token. The route
+      // used to take both from the body, so a caller could open a purchase order
+      // in another tenant and sign it with somebody else's user id.
+      companyId: getCompanyId(request),
       branchId: data.branchId,
       supplierId: data.supplierId,
       expectedDeliveryDate: data.expectedDeliveryDate,
-      requestedByUserId: data.requestedByUserId ?? getActorId(request),
+      requestedByUserId: getActorId(request),
       notes: data.notes ?? null,
       lines: data.lines.map((l) => ({
         productId: l.productId,

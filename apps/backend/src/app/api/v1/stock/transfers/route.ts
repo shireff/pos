@@ -1,4 +1,4 @@
-import { getCompanyId } from '../../../../../lib/auth';
+import { getActorId, getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../../lib/inventory-permissions';
@@ -30,7 +30,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       companyId: getCompanyId(request),
       fromWarehouseId: body.fromWarehouseId,
       toWarehouseId: body.toWarehouseId,
-      requestedByUserId: body.requestedByUserId ?? 'user-1',
+      // The requester is the verified caller. The body used to name it, and
+      // fell back to a hardcoded 'user-1' when it did not, so every transfer
+      // from a client that omitted the field was signed by a user that may not
+      // exist.
+      requestedByUserId: getActorId(request),
       lines: body.lines,
       notes: body.notes,
     });
@@ -48,8 +52,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const url = new URL(request.url);
     const warehouseId = url.searchParams.get('warehouseId') ?? undefined;
 
+    const companyId = getCompanyId(request);
     const items = await transferRepo.findByWarehouse(warehouseId ?? '');
-    return NextResponse.json({ success: true, data: items }, { status: 200 });
+
+    // The repository query is by warehouse only, so a warehouse id from another
+    // tenant returned that tenant's transfers. The list is filtered to the
+    // caller's company here; the query itself is left alone so the desktop's
+    // existing behaviour (an empty list when no warehouse is named) is kept.
+    return NextResponse.json(
+      { success: true, data: items.filter((item) => item.companyId === companyId) },
+      { status: 200 },
+    );
   } catch (error) {
     return handleApiError(error as unknown, request);
   }

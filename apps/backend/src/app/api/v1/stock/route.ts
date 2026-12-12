@@ -23,7 +23,12 @@ const batchRepo = new MongoBatchRepository();
 const warehouseRepo = new MongoWarehouseRepository();
 
 const AdjustStockSchema = z.object({
-  companyId: z.string().min(1),
+  /**
+   * Ignored. The company is the verified token's, never the body's: a body
+   * company id let a caller adjust another tenant's stock by naming it. Kept in
+   * the schema so an older client that still sends it is not rejected.
+   */
+  companyId: z.string().min(1).optional(),
   warehouseId: z.string().min(1),
   productId: z.string().min(1),
   variantId: z.string().uuid().optional().nullable(),
@@ -61,8 +66,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       throw new ValidationError(parsed.error.issues.map((e) => e.message).join('; '));
     }
 
+    // The company comes from the token. The route used to hand the body's
+    // companyId to the command, so a user of one tenant holding
+    // inventory.adjust could move another tenant's stock by sending its id.
+    const companyId = getCompanyId(request);
     const command = new AdjustStockCommand(movementRepo, stockItemRepo, batchRepo, warehouseRepo);
-    const result = await command.execute(parsed.data);
+    const result = await command.execute({ ...parsed.data, companyId });
 
     await recordAuditEntry(request, {
       actionCode: 'stock.adjusted',

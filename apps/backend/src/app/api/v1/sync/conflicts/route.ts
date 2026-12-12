@@ -2,17 +2,26 @@ import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMongoDb } from '@packages/infrastructure-mongodb';
 import { MongoConflictRepository } from '@packages/infrastructure-sync';
+import { assertSyncPermission } from '../../../../../lib/sync-permissions';
+import { handleApiError } from '../../../../../lib/errors';
 import { SyncConflictsQuerySchema } from '../schemas';
 
-function companyIdFrom(request: NextRequest): string {
-  return getCompanyId(request);
-}
-
-/** GET /v1/sync/conflicts — paginated unresolved conflicts. */
+/**
+ * GET /v1/sync/conflicts — paginated unresolved conflicts.
+ *
+ * The list is the company's, from the verified token, and the caller needs
+ * `sync.conflicts.view` for it: the payload carries both the local and the
+ * remote value of every field in conflict, which is the shop's data, not a
+ * status light. Failures go through the shared error handler so an unauthenticated
+ * call answers 401 in the documented envelope instead of a 500 with the driver's
+ * message in it.
+ */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    await assertSyncPermission(request, 'sync.conflicts.view');
+
     const db = await getMongoDb();
-    const companyId = companyIdFrom(request);
+    const companyId = getCompanyId(request);
     const parsed = SyncConflictsQuerySchema.safeParse(
       Object.fromEntries(new URL(request.url).searchParams.entries()),
     );
@@ -46,9 +55,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       pagination: { limit: parsed.data.limit, offset: parsed.data.offset },
     });
   } catch (error) {
-    return NextResponse.json(
-      { success: false, error: (error as Error).message },
-      { status: 500 },
-    );
+    return handleApiError(error as unknown, request);
   }
 }

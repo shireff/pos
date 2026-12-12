@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../lib/inventory-permissions';
 import { MongoWarehouseRepository } from '@packages/infrastructure-mongodb';
+import { serializeWarehouse } from './serialize';
 
 const repo = new MongoWarehouseRepository();
 
@@ -16,7 +17,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const companyId = getCompanyId(request);
     const warehouses = await repo.findByCompany(companyId);
 
-    return NextResponse.json({ success: true, data: warehouses }, { status: 200 });
+    return NextResponse.json(
+      { success: true, data: warehouses.map(serializeWarehouse) },
+      { status: 200 },
+    );
   } catch (error) {
     return handleApiError(error as unknown, request);
   }
@@ -41,7 +45,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     await repo.save(warehouse);
 
-    return NextResponse.json({ success: true, data: warehouse }, { status: 201 });
+    return NextResponse.json({ success: true, data: serializeWarehouse(warehouse) }, { status: 201 });
   } catch (error) {
     return handleApiError(error as unknown, request);
   }

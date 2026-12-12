@@ -9,7 +9,12 @@ export const CreatePurchaseOrderLineSchema = z.object({
 });
 
 export const CreatePurchaseOrderSchema = z.object({
-  companyId: z.string().min(1),
+  /**
+   * Ignored. The company is the verified token's, never the body's: a body
+   * company id let a caller open a purchase order in another tenant. Kept in the
+   * schema so an older client that still sends it is not rejected.
+   */
+  companyId: z.string().min(1).optional(),
   branchId: z.string().min(1),
   supplierId: z.string().min(1),
   expectedDeliveryDate: z.string().min(1),

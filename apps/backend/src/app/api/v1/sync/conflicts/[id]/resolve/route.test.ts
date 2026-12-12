@@ -1,150 +1,174 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+/**
+ * POST /api/v1/sync/conflicts/:id/resolve — the gate the route did not have.
+ *
+ * Resolving a conflict writes the winning value back into the replica, so it
+ * changes a shop's stock and price values. The route used to run no gate at all
+ * and to take the acting user from an `x-actor-id` header the caller sets. This
+ * test drives the real handler and pins the three refusals plus the one success:
+ * no credential, wrong permission, another company's conflict, and the actor
+ * coming from the verified token rather than the header.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { HybridLogicalClock } from '@packages/shared-kernel';
 import { SyncConflict } from '@packages/domain-sync';
 
-const { store, FakeConflictRepo, FakeReplica } = vi.hoisted(() => {
-  const store: SyncConflict[] = [];
-  class FakeConflictRepo {
-    async save(c: SyncConflict) {
-      const i = store.findIndex((x) => x.id === c.id);
-      if (i >= 0) store[i] = c;
-      else store.push(c);
-    }
-    async findById(id: string) {
-      return store.find((c) => c.id === id) ?? null;
-    }
-    async findPending() {
-      return store.filter((c) => c.isUnresolved);
-    }
-  }
-  class FakeReplica {
-    docs: Record<string, unknown> = {};
-    async applyClassA() {}
-    async getFieldStates() {
-      return {};
-    }
-    async putFieldStates(t: string, id: string, states: Record<string, unknown>) {
-      this.docs[`${t}:${id}`] = states;
-    }
-  }
-  return { store, FakeConflictRepo, FakeReplica };
-});
-
-vi.mock('@packages/infrastructure-mongodb', () => ({
-  getMongoDb: async () => ({}) as never,
+const state = vi.hoisted(() => ({
+  conflicts: [] as unknown[],
+  saved: [] as unknown[],
+  replicaWrites: [] as unknown[],
+  audit: [] as Record<string, unknown>[],
 }));
 
-vi.mock('@packages/infrastructure-mongodb/src/mongo-connection', () => ({
-  getMongoDb: async () => ({
-    collection: () => ({
-      insertOne: async () => ({ acknowledged: true }),
-      findOne: async () => null,
-      find: () => ({ toArray: async () => [], sort: () => ({ toArray: async () => [] }) }),
-      updateOne: async () => ({ acknowledged: true }),
-    }),
-  }),
-  MongoConnection: class {},
+vi.mock('@packages/infrastructure-mongodb', () => ({
+  getMongoDb: async () => ({}),
 }));
 
 vi.mock('@packages/infrastructure-sync', () => ({
-  MongoConflictRepository: FakeConflictRepo,
-  MongoReplicaStore: FakeReplica,
-  MongoOutboxRepository: class {},
-  MongoInboxRepository: class {},
+  MongoConflictRepository: class {
+    public async findById(id: string) {
+      return (state.conflicts as { id: string }[]).find((c) => c.id === id) ?? null;
+    }
+    public async save(conflict: unknown) {
+      state.saved.push(conflict);
+    }
+    public async findPending() {
+      return state.conflicts;
+    }
+  },
+  MongoReplicaStore: class {
+    public async getFieldStates() {
+      return {};
+    }
+    public async putFieldStates(_entityType: string, _entityId: string, value: unknown) {
+      state.replicaWrites.push(value);
+    }
+  },
+}));
+
+vi.mock('../../../../../../../lib/audit-log', () => ({
+  recordAuditEntry: async (_request: unknown, entry: Record<string, unknown>) => {
+    state.audit.push(entry);
+    return undefined;
+  },
 }));
 
 import { POST } from './route';
-import { authHeaders } from '../../../../../../../test-support/auth-token';
+import { authHeaders, tenantToken } from '../../../../../../../test-support/auth-token';
 
-function makeConflict(): SyncConflict {
-  return SyncConflict.detect({
-    companyId: 'company-1',
-    entityType: 'products',
-    entityId: 'p1',
+function conflictFor(companyId: string): SyncConflict {
+  return SyncConflict.reconstitute({
+    id: 'conflict-1',
+    companyId,
+    entityType: 'product',
+    entityId: 'product-1',
     field: 'price',
     localValue: 100,
     remoteValue: 120,
     localHlc: new HybridLogicalClock(10, 0, 'A'),
     remoteHlc: new HybridLogicalClock(10, 0, 'B'),
+    status: 'unresolved',
+    auditTrail: [],
+    createdAt: new Date().toISOString(),
   });
 }
 
+function request(body: unknown, headers: Record<string, string>): NextRequest {
+  return new NextRequest('http://localhost/api/v1/sync/conflicts/conflict-1/resolve', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+const params = { params: Promise.resolve({ id: 'conflict-1' }) };
+
 describe('POST /api/v1/sync/conflicts/:id/resolve', () => {
   beforeEach(() => {
-    store.length = 0;
+    state.conflicts = [conflictFor('company-1')];
+    state.saved = [];
+    state.replicaWrites = [];
+    state.audit = [];
   });
 
-  it('resolves to remote (keeps_remote) and writes the value to the replica', async () => {
-    const conflict = makeConflict();
-    store.push(conflict);
+  it('refuses an anonymous caller with 401 instead of resolving', async () => {
+    const response = await POST(request({ winner: 'local' }, { 'content-type': 'application/json' }), params);
+    const body = await response.json();
 
-    const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
-      method: 'POST',
-      headers: { ...authHeaders([]), 'x-actor-id': 'u1' },
-      body: JSON.stringify({ winner: 'remote' }),
-    });
+    expect(response.status).toBe(401);
+    expect(body.error.code).toBe('UNAUTHORIZED');
+    expect(state.saved).toHaveLength(0);
+    expect(state.replicaWrites).toHaveLength(0);
+  });
 
-    const response = await POST(request, { params: Promise.resolve({ id: conflict.id }) });
+  it('refuses a caller without sync.conflicts.resolve with 403', async () => {
+    const response = await POST(
+      request({ winner: 'local' }, authHeaders(['sales.create'])),
+      params,
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.error.code).toBe('FORBIDDEN');
+    expect(body.error.permissionCode).toBe('sync.conflicts.resolve');
+    expect(state.saved).toHaveLength(0);
+  });
+
+  it("refuses another company's conflict with 404 and writes nothing", async () => {
+    const response = await POST(
+      request(
+        { winner: 'remote' },
+        {
+          'content-type': 'application/json',
+          authorization: `Bearer ${tenantToken(['sync.conflicts.resolve'], { companyId: 'company-2' })}`,
+        },
+      ),
+      params,
+    );
+
+    expect(response.status).toBe(404);
+    expect(state.saved).toHaveLength(0);
+    expect(state.replicaWrites).toHaveLength(0);
+  });
+
+  it('resolves the company’s own conflict and records the token user as the actor', async () => {
+    const response = await POST(
+      request(
+        { winner: 'remote' },
+        {
+          'content-type': 'application/json',
+          authorization: `Bearer ${tenantToken(['sync.conflicts.resolve'], { userId: 'user-7' })}`,
+          // The header the route used to trust. It must not reach the audit trail.
+          'x-actor-id': 'someone-else',
+        },
+      ),
+      params,
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body.success).toBe(true);
     expect(body.data.status).toBe('resolved_remote');
+    expect(state.saved).toHaveLength(1);
+    expect(state.replicaWrites).toHaveLength(1);
+
+    const saved = state.saved[0] as SyncConflict;
+    expect(saved.auditTrail[0].byUserId).toBe('user-7');
+    expect(state.audit[0]).toMatchObject({ actionCode: 'sync.conflict_resolved' });
   });
 
-  it('resolves to local (keeps_local)', async () => {
-    const conflict = makeConflict();
-    store.push(conflict);
+  it('refuses a second resolution of the same conflict', async () => {
+    const already = conflictFor('company-1');
+    already.resolveLocal('user-1');
+    state.conflicts = [already];
 
-    const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
-      method: 'POST',
-      headers: authHeaders([]),
-      body: JSON.stringify({ winner: 'local' }),
-    });
-
-    const response = await POST(request, { params: Promise.resolve({ id: conflict.id }) });
+    const response = await POST(
+      request({ winner: 'local' }, authHeaders(['sync.conflicts.resolve'])),
+      params,
+    );
     const body = await response.json();
-    expect(body.data.status).toBe('resolved_local');
-  });
 
-  it('resolves a merge with a custom value', async () => {
-    const conflict = makeConflict();
-    store.push(conflict);
-
-    const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
-      method: 'POST',
-      headers: authHeaders([]),
-      body: JSON.stringify({ winner: 'merge', resolvedValue: 110 }),
-    });
-
-    const response = await POST(request, { params: Promise.resolve({ id: conflict.id }) });
-    const body = await response.json();
-    expect(body.data.status).toBe('resolved_merge');
-  });
-
-  it('rejects an invalid winner with 400', async () => {
-    const conflict = makeConflict();
-    store.push(conflict);
-
-    const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ winner: 'banana' }),
-    });
-
-    const response = await POST(request, { params: Promise.resolve({ id: conflict.id }) });
     expect(response.status).toBe(400);
-  });
-
-  it('returns 404 for an unknown conflict', async () => {
-    const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
-      method: 'POST',
-      headers: authHeaders([]),
-      body: JSON.stringify({ winner: 'local' }),
-    });
-
-    const response = await POST(request, { params: Promise.resolve({ id: 'missing' }) });
-    expect(response.status).toBe(404);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(state.saved).toHaveLength(0);
   });
 });

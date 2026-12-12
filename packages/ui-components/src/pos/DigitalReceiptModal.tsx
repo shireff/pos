@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { Modal, useToast } from '../components/ui';
 import { useT } from '../i18n';
 import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
-import { buildFlow, encodeQrMatrix, totalCellText, type FlowBlock } from '@packages/infrastructure-printing';
+import {
+  buildFlow,
+  encodeQrMatrix,
+  totalCellText,
+  type FlowAlign,
+  type FlowBlock,
+} from '@packages/infrastructure-printing';
 import type { PrintOutcome } from '@packages/infrastructure-printing';
 import { useTenantDisplayName } from '../tenant/TenantBrandProvider';
 
@@ -194,7 +200,44 @@ function renderBlock(block: FlowBlock, document: PrintDocument): React.ReactNode
           </tbody>
         </table>
       );
+    case 'section':
+      // The shop's notes and the payment block. The paper prints them as a
+      // titled block under the totals, so the preview draws them the same way:
+      // a heading, then its lines, then its label/value rows.
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+          <div className="section-label" style={{ textAlign: alignToCss(block.align) }}>
+            {block.title}
+          </div>
+          {block.lines?.map((line, index) => (
+            <div key={`line-${index}`} style={{ textAlign: alignToCss(block.align) }}>
+              {line}
+            </div>
+          ))}
+          {block.rows?.map((row, index) => (
+            <div key={`row-${index}`} className="row" style={{ justifyContent: 'space-between' }}>
+              <span>{row.label}</span>
+              <span className="num">{row.value}</span>
+            </div>
+          ))}
+        </div>
+      );
+    case 'thanks':
+      // The closing line the sheet prints in its light-filled box.
+      return <div style={{ textAlign: alignToCss(block.align) }}>{block.text}</div>;
+    default: {
+      // A block kind this preview does not know would otherwise render nothing
+      // and the digital receipt would quietly lose part of the document. The
+      // assignment makes a new FlowBlock kind a type error here instead.
+      const unreachable: never = block;
+      return unreachable;
+    }
   }
+}
+
+/** FlowAlign as a CSS text-align value. */
+function alignToCss(align: FlowAlign): 'left' | 'center' | 'right' {
+  return align === 'center' ? 'center' : align === 'end' ? 'right' : 'left';
 }
 
 /**
@@ -233,8 +276,8 @@ function renderQr(payload: string, caption?: string): React.ReactNode {
   );
 }
 
-/** One line of text for the copy-to-clipboard action. */
-function blockText(block: FlowBlock): string {
+/** One line of text for the copy-to-clipboard action. Exported for its test. */
+export function blockText(block: FlowBlock): string {
   switch (block.kind) {
     case 'text':
       return block.text;
@@ -256,5 +299,18 @@ function blockText(block: FlowBlock): string {
       return block.text;
     case 'table':
       return block.rows.map((row) => block.columns.map((column) => row[column.key] ?? '').join('\t')).join('\n');
+    case 'section': {
+      // The shop's notes and the payment lines are part of the receipt, so the
+      // text the cashier copies carries them too.
+      const lines = block.lines ?? [];
+      const rows = (block.rows ?? []).map((row) => `${row.label} ${row.value}`);
+      return [block.title, ...lines, ...rows].join('\n');
+    }
+    case 'thanks':
+      return block.text;
+    default: {
+      const unreachable: never = block;
+      return unreachable;
+    }
   }
 }

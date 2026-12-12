@@ -6,6 +6,9 @@ import {
   MongoReplicaStore,
 } from '@packages/infrastructure-sync';
 import { ConflictResolutionService } from '@packages/application-sync';
+import { getActorId, getCompanyId } from '../../../../../../../lib/auth';
+import { assertSyncPermission } from '../../../../../../../lib/sync-permissions';
+import { handleApiError, NotFoundError, ValidationError } from '../../../../../../../lib/errors';
 import { ResolveConflictSchema } from '../../../schemas';
 
 /**
@@ -13,28 +16,54 @@ import { ResolveConflictSchema } from '../../../schemas';
  * Body: { winner: 'local' | 'remote' | 'merge', resolvedValue?: unknown }
  * Resolves a conflict, records the resolution in the audit trail, and writes
  * the winning value back to the owning entity document.
+ *
+ * Two things this route used to get wrong, both fixed here:
+ *
+ *   - It ran no gate at all. Anyone who could reach the port could resolve a
+ *     conflict, and resolving writes the winning value back into the replica, so
+ *     an anonymous caller could change a shop's stock and price values by id.
+ *     The catalogue has carried `sync.conflicts.resolve` for this action all
+ *     along; the route now enforces it.
+ *   - It took the acting user from an `x-actor-id` header, which the caller
+ *     controls, so the audit trail named whoever the caller wanted. The actor is
+ *     now the verified token's user.
+ *
+ * The conflict is also looked up before the service runs, so a conflict that
+ * belongs to another company is a 404 here instead of a cross-tenant write.
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
+    await assertSyncPermission(request, 'sync.conflicts.resolve');
+
     const { id } = await params;
-    const db = await getMongoDb();
-    const body: unknown = await request.json();
+    const companyId = getCompanyId(request);
+    const actorId = getActorId(request);
+
+    const body: unknown = await request.json().catch(() => null);
     const parsed = ResolveConflictSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid body: winner must be local|remote|merge' },
-        { status: 400 },
-      );
+      throw new ValidationError('Invalid body: winner must be local|remote|merge');
     }
 
+    const db = await getMongoDb();
     const conflicts = new MongoConflictRepository(db);
+
+    // A conflict belongs to a company. Without this check the id alone was the
+    // whole credential: any tenant's conflict could be resolved by anyone.
+    const conflict = await conflicts.findById(id);
+    if (!conflict || conflict.companyId !== companyId) {
+      throw new NotFoundError('sync conflict', id);
+    }
+    if (!conflict.isUnresolved) {
+      throw new ValidationError(`Conflict ${id} is already resolved`);
+    }
+
     const replica = new MongoReplicaStore(db);
     const service = new ConflictResolutionService({ conflicts, replica });
 
-    const actorId = request.headers.get('x-actor-id');
     const resolved = await service.resolve(
       id,
       parsed.data.winner,
@@ -60,8 +89,6 @@ export async function POST(
       },
     });
   } catch (error) {
-    const message = (error as Error).message;
-    const status = message.startsWith('Conflict not found') ? 404 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return handleApiError(error as unknown, request);
   }
 }

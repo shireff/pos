@@ -12,13 +12,23 @@ export interface SyncEvent {
     payload: Record<string, unknown>;
 }
 
+/**
+ * A conflict as the API reports it (`GET /api/v1/sync/conflicts`).
+ *
+ * The slice used to declare `aggregateType` / `localPayload` / `remotePayload`,
+ * which the route has never returned: it answers `entityType` / `entityId` /
+ * `localValue` / `remoteValue`. The screen therefore read undefined for every
+ * field it showed. The type now follows the route's payload.
+ */
 export interface SyncConflict {
     id: string;
-    aggregateType: string;
-    aggregateId: string;
-    localPayload: Record<string, unknown>;
-    remotePayload: Record<string, unknown>;
-    status: 'pending' | 'resolved';
+    companyId: string;
+    entityType: string;
+    entityId: string;
+    field: string;
+    localValue: unknown;
+    remoteValue: unknown;
+    status: 'unresolved' | 'resolved_local' | 'resolved_remote' | 'resolved_merge';
     createdAt: string;
 }
 
@@ -46,7 +56,7 @@ const initialState: SyncState = {
 
 export const fetchConflicts = createAsyncThunk<
     SyncConflict[],
-    { status?: 'pending' | 'resolved' } | void,
+    { status?: 'unresolved' | 'resolved_local' | 'resolved_remote' | 'resolved_merge' } | void,
     { rejectValue: string }
 >('sync/fetchConflicts', async (params, thunkAPI) => {
     try {
@@ -64,19 +74,27 @@ export const fetchConflicts = createAsyncThunk<
     }
 });
 
+/** The winner vocabulary the API's `ResolveConflictSchema` accepts. */
+export type ConflictWinner = 'local' | 'remote' | 'merge';
+
 export const resolveConflict = createAsyncThunk<
-    SyncConflict,
-    {
-        conflictId: string;
-        resolution: 'keep_local' | 'keep_remote' | 'merged';
-        mergedPayload?: Record<string, unknown>;
-    },
+    { id: string; status: SyncConflict['status']; field: string },
+    { conflictId: string; winner: ConflictWinner; resolvedValue?: unknown },
     { rejectValue: string }
->('sync/resolveConflict', async ({ conflictId, resolution, mergedPayload }, thunkAPI) => {
+>('sync/resolveConflict', async ({ conflictId, winner, resolvedValue }, thunkAPI) => {
     try {
+        // The body has to be `{ winner, resolvedValue }`: the route validates
+        // exactly those two keys. It used to send `{ resolution, mergedPayload }`
+        // with the values `keep_local` / `keep_remote` / `merged`, so every
+        // resolution was answered 400 and no conflict could be closed from here.
         const endpoint = buildEndpoint(ApiEndpoints.SyncConflictResolve, { id: conflictId });
-        const response = await client.post(endpoint, { resolution, mergedPayload });
-        return response.data.data as SyncConflict;
+        const response = await client.post(endpoint, { winner, resolvedValue });
+        const data = response.data.data as {
+            id: string;
+            status: SyncConflict['status'];
+            field: string;
+        };
+        return data;
     } catch (error) {
         if (axios.isAxiosError(error)) {
             return thunkAPI.rejectWithValue(
@@ -107,8 +125,15 @@ const syncSlice = createSlice({
                 state.conflicts = action.payload;
             })
             .addCase(resolveConflict.fulfilled, (state, action) => {
+                // The resolve route answers the resolution, not the whole
+                // conflict, so the list entry is updated in place.
                 const idx = state.conflicts.findIndex((c) => c.id === action.payload.id);
-                if (idx !== -1) state.conflicts[idx] = action.payload;
+                if (idx !== -1) {
+                    state.conflicts[idx] = {
+                        ...state.conflicts[idx],
+                        status: action.payload.status,
+                    };
+                }
             });
     },
 });

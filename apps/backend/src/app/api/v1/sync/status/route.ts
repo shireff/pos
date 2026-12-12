@@ -5,16 +5,24 @@ import {
   MongoOutboxRepository,
   MongoInboxRepository,
 } from '@packages/infrastructure-sync';
+import { assertSyncPermission } from '../../../../../lib/sync-permissions';
+import { handleApiError } from '../../../../../lib/errors';
 
-function companyIdFrom(request: NextRequest): string {
-  return getCompanyId(request);
-}
-
-/** GET /v1/sync/status — pending outbox count, last sync, transport type. */
+/**
+ * GET /v1/sync/status — pending outbox count, last sync, transport type.
+ *
+ * The caller needs `sync.status.view`; every system role holds it, so the
+ * terminal keeps its indicator. Failures answer through the shared error handler:
+ * the route used to turn a missing or expired session into a 500 carrying the
+ * raw error message, which told the till nothing and told an attacker where the
+ * connection broke.
+ */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    await assertSyncPermission(request, 'sync.status.view');
+
     const db = await getMongoDb();
-    const companyId = companyIdFrom(request);
+    const companyId = getCompanyId(request);
     const outbox = new MongoOutboxRepository(db);
     const inbox = new MongoInboxRepository(db);
 
@@ -37,9 +45,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       },
     });
   } catch (error) {
-    return NextResponse.json(
-      { success: false, error: (error as Error).message },
-      { status: 500 },
-    );
+    return handleApiError(error as unknown, request);
   }
 }
