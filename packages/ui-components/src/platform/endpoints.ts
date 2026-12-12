@@ -33,6 +33,8 @@ export enum ApiEndpoints {
   ProductById = '/api/v1/products/:id',
   ProductVariants = '/api/v1/products/:id/variants',
   ProductStock = '/api/v1/products/:id/stock',
+  ProductTaxExemption = '/api/v1/products/:id/tax-exemption',
+  SettingsTaxExemption = '/api/v1/settings/tax-exemption',
   ProductBarcode = '/api/v1/products/:id/barcode',
   ProductArchive = '/api/v1/products/:id/archive',
 

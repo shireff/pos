@@ -19,8 +19,16 @@ const repo = new MongoSettingsRepository();
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const resolved = await repo.read(SETTING_KEY, getCompanyId(request));
-    return NextResponse.json({ success: true, data: { taxExemption: resolved } });
+    const companyId = getCompanyId(request);
+    const resolved = await repo.read(SETTING_KEY, companyId);
+    // The market travels with the switch because the picker cannot offer a list
+    // without it, and a shop that has not chosen one must see nothing rather
+    // than another country's schedule.
+    const market = await repo.read('tenant.market', companyId);
+    return NextResponse.json({
+      success: true,
+      data: { taxExemption: resolved, market: typeof market.value === 'string' ? market.value : '' },
+    });
   } catch (error) {
     return handleApiError(error as unknown, request);
   }

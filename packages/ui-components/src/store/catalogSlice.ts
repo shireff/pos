@@ -592,3 +592,89 @@ const catalogSlice = createSlice({
 
 export const { selectProduct, setProducts, clearProductDetail } = catalogSlice.actions;
 export default catalogSlice.reducer;
+
+// ─── Tax exemption ───────────────────────────────────────────────────────────
+
+/** What the tenant is allowed to do, and what it has chosen. */
+export interface TaxExemptionState {
+  /** The tenant's tax market, or '' when it has not chosen one. */
+  market: string;
+  /** True when the platform has allowed the feature for this tenant. */
+  platformGranted: boolean;
+  /** True when the owner has turned it on. */
+  enabled: boolean;
+  /** True when the platform has allowed it but the owner has not turned it on. */
+  waitingForOwner: boolean;
+}
+
+/**
+ * Reads whether this business may exempt products.
+ *
+ * The answer is the resolved one: `enabled` already accounts for the platform
+ * gate, so a screen that shows a control only when `enabled` is true cannot offer
+ * a switch the tenant is not allowed to use.
+ */
+export const fetchTaxExemptionSetting = createAsyncThunk<
+  TaxExemptionState,
+  void,
+  { rejectValue: string }
+>('catalog/fetchTaxExemptionSetting', async (_: void, thunkAPI) => {
+  try {
+    const settingResponse = await client.get(ApiEndpoints.SettingsTaxExemption);
+    const setting = settingResponse.data.data.taxExemption;
+    return {
+      market: (settingResponse.data.data.market ?? '') as string,
+      platformGranted: Boolean(setting?.platformGranted),
+      enabled: setting?.value === true,
+      waitingForOwner: Boolean(setting?.platformGranted) && setting?.value !== true,
+    };
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      return thunkAPI.rejectWithValue(
+        (error.response as any)?.data?.error?.message || error.message,
+      );
+    }
+    return thunkAPI.rejectWithValue('Failed to read the tax-exemption setting');
+  }
+});
+
+/** Marks a product exempt under one schedule entry. */
+export const setProductTaxExemption = createAsyncThunk<
+  { productId: string; taxExemption: unknown },
+  { productId: string; market: string; entryCode: string },
+  { rejectValue: string }
+>('catalog/setProductTaxExemption', async ({ productId, market, entryCode }, thunkAPI) => {
+  try {
+    const response = await client.post(
+      buildEndpoint(ApiEndpoints.ProductTaxExemption, { id: productId }),
+      { market, entryCode },
+    );
+    return { productId, taxExemption: response.data.data.taxExemption };
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      return thunkAPI.rejectWithValue(
+        (error.response as any)?.data?.error?.message || error.message,
+      );
+    }
+    return thunkAPI.rejectWithValue('Failed to mark the product exempt');
+  }
+});
+
+/** Takes the exemption off a product. Issued invoices keep what they recorded. */
+export const clearProductTaxExemption = createAsyncThunk<
+  { productId: string },
+  { productId: string },
+  { rejectValue: string }
+>('catalog/clearProductTaxExemption', async ({ productId }, thunkAPI) => {
+  try {
+    await client.delete(buildEndpoint(ApiEndpoints.ProductTaxExemption, { id: productId }));
+    return { productId };
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      return thunkAPI.rejectWithValue(
+        (error.response as any)?.data?.error?.message || error.message,
+      );
+    }
+    return thunkAPI.rejectWithValue('Failed to remove the exemption');
+  }
+});

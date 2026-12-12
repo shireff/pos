@@ -21,6 +21,9 @@ import {
   fetchSubscription, upgradeSubscription, registerDevice, fetchHealth,
 } from '@packages/ui-components/store/systemSlice';
 import '../../styles/catalog.css';
+import { TaxExemptionPicker } from '../../catalog/TaxExemptionPicker';
+import { EGYPT_EXEMPTIONS, SAUDI_EXEMPTIONS, type TaxMarket } from '@packages/domain-tax';
+import { clearProductTaxExemption, fetchTaxExemptionSetting, setProductTaxExemption, type TaxExemptionState } from '../../store/catalogSlice';
 
 type SubTab = 'dashboard' | 'products' | 'categories' | 'units' | 'system';
 
@@ -88,6 +91,37 @@ export function CatalogScreen() {
       setEditDesc(selectedProductDetail.description ?? '');
     }
   }, [selectedProductDetail, editMode]);
+
+  // The exemption control is shown only when the resolved switch says this
+  // business may use it, and it is fed only its own market's entries.
+  const [taxState, setTaxState] = useState<TaxExemptionState | null>(null);
+  useEffect(() => {
+    void dispatch(fetchTaxExemptionSetting())
+      .unwrap()
+      .then(setTaxState)
+      .catch(() => setTaxState(null));
+  }, [dispatch]);
+
+  const handleExemptionChange = async (entryCode: string | null) => {
+    if (!selectedProductId || !taxState?.market) return;
+    clrErr();
+    try {
+      if (entryCode) {
+        await dispatch(
+          setProductTaxExemption({
+            productId: selectedProductId,
+            market: taxState.market,
+            entryCode,
+          }),
+        ).unwrap();
+      } else {
+        await dispatch(clearProductTaxExemption({ productId: selectedProductId })).unwrap();
+      }
+      void dispatch(fetchProductById(selectedProductId));
+    } catch (err) {
+      setErr(err);
+    }
+  };
 
   const setErr = (err: unknown) => setActionError(String(err));
   const clrErr = () => setActionError(null);
@@ -340,6 +374,27 @@ export function CatalogScreen() {
                     <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
                       {selectedProductDetail.description}
                     </p>
+                  </div>
+                )}
+
+                {taxState && taxState.market && (
+                  <div className="section">
+                    <TaxExemptionPicker
+                      market={taxState.market as TaxMarket}
+                      entries={
+                        taxState.market === 'SA' ? SAUDI_EXEMPTIONS : EGYPT_EXEMPTIONS
+                      }
+                      value={
+                        (selectedProductDetail as { taxExemption?: { entryCode?: string } | null })
+                          .taxExemption?.entryCode ?? null
+                      }
+                      enabled={taxState.enabled}
+                      effectiveFrom={
+                        (selectedProductDetail as { taxExemption?: { effectiveFrom?: string } | null })
+                          .taxExemption?.effectiveFrom ?? null
+                      }
+                      onChange={(entryCode) => void handleExemptionChange(entryCode)}
+                    />
                   </div>
                 )}
 
