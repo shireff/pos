@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@packages/application-ai-insights": "*",
+    "@packages/application-assistant-knowledge": "*",
     "@packages/application-backup": "*",
     "@packages/application-crm": "*",
     "@packages/application-inventory": "*",
