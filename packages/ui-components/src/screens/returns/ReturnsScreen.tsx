@@ -9,7 +9,7 @@ import {
   type OrderReturn,
   type RefundMethod,
 } from '../../store/salesSlice';
-import { useSessionPermissions } from '../../permissions/session-permissions';
+import { canPrint, useSessionPermissions } from '../../permissions/session-permissions';
 import { useT, useLocale } from '../../i18n';
 import { useTenantDisplayName } from '../../tenant';
 import { usePlatform } from '../../platform';
@@ -80,6 +80,9 @@ export function ReturnsScreen(): React.ReactElement {
 
   const mayTake = permissions.can('sales.return.create');
   const mayApprove = permissions.can('sales.refund.approve');
+  // The customer's copy is a document that leaves the shop, so it has its own
+  // authority: a cashier who may take a return may not necessarily print for it.
+  const mayPrintNotice = canPrint(permissions, 'return');
 
   const [tab, setTab] = useState<'take' | 'queue'>(mayTake ? 'take' : 'queue');
   const [orderRef, setOrderRef] = useState('');
@@ -177,6 +180,7 @@ export function ReturnsScreen(): React.ReactElement {
    */
   const printNotice = useCallback(
     async (ret: OrderReturn) => {
+      if (!mayPrintNotice) return;
       const built = tryBuildReturnReceiptDocument(
         {
           returnId: ret.id,
@@ -212,7 +216,7 @@ export function ReturnsScreen(): React.ReactElement {
         setNotice(t('returns.printFailed'));
       }
     },
-    [locale, order?.branchId, t, tenantDisplayName],
+    [locale, mayPrintNotice, order?.branchId, t, tenantDisplayName],
   );
 
   const printLast = lastReturn && lastReturn.status === 'approved' ? lastReturn : null;
@@ -349,7 +353,7 @@ export function ReturnsScreen(): React.ReactElement {
             </div>
           )}
 
-          {printLast && (
+          {printLast && mayPrintNotice && (
             <div className="card" style={{ marginBlockStart: 'var(--space-3)' }}>
               <div className="card-body row" style={{ justifyContent: 'space-between', gap: 'var(--space-2)' }}>
                 <span>

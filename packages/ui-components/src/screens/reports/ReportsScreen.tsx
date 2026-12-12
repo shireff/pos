@@ -14,7 +14,7 @@ import {
   fetchSupplierPerformance,
   fetchTaxReport,
 } from '../../store/reportsSlice';
-import { useSessionPermissions } from '../../permissions/session-permissions';
+import { canPrint, useSessionPermissions } from '../../permissions/session-permissions';
 import { usePlatform } from '../../platform';
 import { useTenantDisplayName } from '../../tenant';
 import { useLocale, useT } from '../../i18n';
@@ -167,7 +167,10 @@ export function ReportsScreen({ isOffline = false }: { isOffline?: boolean }): R
   };
 
   /** The same table, printed: one document, built from the figures on screen. */
+  const mayPrint = canPrint(permissions, 'report');
+
   const print = async () => {
+    if (!mayPrint) return;
     const document = buildReportDocument(
       {
         reportId: `${tab}-${companyId ?? 'company'}`,
@@ -202,9 +205,11 @@ export function ReportsScreen({ isOffline = false }: { isOffline?: boolean }): R
           <p className="page-subtitle">{t('reports.viewAndExportBusinessReports')}</p>
         </div>
         <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-secondary" onClick={() => void print()} disabled={table.empty}>
-            {t('reports.exportPdf')}
-          </button>
+          {mayPrint && (
+            <button type="button" className="btn btn-secondary" onClick={() => void print()} disabled={table.empty}>
+              {t('reports.exportPdf')}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-secondary"

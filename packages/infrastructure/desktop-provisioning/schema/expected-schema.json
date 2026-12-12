@@ -52,7 +52,9 @@
     "054_order_buyer_identity",
     "055_company_country_and_order_customer_name",
     "056_supplier_cash_and_archive",
-    "057_accounting_schema"
+    "057_accounting_schema",
+    "058_company_enabled_tender_types",
+    "059_catalog_product_unit_factor"
   ],
   "collections": [
     {
@@ -534,6 +536,7 @@
         "created_at",
         "default_currency",
         "default_language",
+        "enabled_tender_types",
         "eta_enabled",
         "is_deleted",
         "name",

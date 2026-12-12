@@ -232,6 +232,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '058_company_enabled_tender_types',
     note: "Declares companies.enabled_tender_types, the payment methods the platform lets a client offer, and gives every existing company cash and card so a shop that was taking money before the field existed keeps taking it.",
   },
+  {
+    name: '059_catalog_product_unit_factor',
+    note: 'Widens product_units.conversion_factor_to_base from int to int-or-double, so a product unit can be half a kilo or a gram; the floor stays above zero.',
+  },
 ];
 
 /**

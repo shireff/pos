@@ -1,7 +1,9 @@
 # Grocery: open
 
-Driven on 2026-12-12 from a zeroed database at tip `65dfc48`, with the harness in
-`scripts/qa/`. 26 steps, 6 failed. Not closed.
+Driven on 2026-12-12 from a zeroed database at tip `5129abf`, with the harness in
+`scripts/qa/`. 30 steps, 0 failed. Not closed: the steps below are the ones driven
+so far, and a type closes only when the whole day passes, including the ones
+listed under "still to drive".
 
 ## What was driven
 
@@ -16,19 +18,25 @@ valuation and tax.
 What passed: the trial balance came back balanced at 12,000 debit and 12,000
 credit after the sale and the return, and every report answered.
 
-## Defects open, with the steps
+## Defects fixed since the first run
 
-1. **A unit cannot be created.** POST /api/v1/units answers 500 "Document failed
+1. **A unit could not be created.** POST /api/v1/units answers 500 "Document failed
    validation". The route and its repository write a whole-number conversion factor
    as an int, while the units validator types it `double`, and the shop's own name
    for the unit is stored as its abbreviation. Without a unit there is no purchase
-   order, so this blocks buying for every type. Owned by the units/product lane.
-2. **A product cannot be created as batch-tracked or serialized.**
-   POST /api/v1/products answers 201 but stores `productType=simple`,
-   `isSerialized=false`, `requiresBatchTracking=false` whatever the body says, and
-   drops `baseUnitId`. Owned by the units/product lane.
-3. **A purchase order cannot name a unit.** Downstream of 1: the body has no unit
-   to name, and the API answers `lines.0.unitId: Invalid input`.
+   order, so this blocked buying for every type. Fixed by the units lane at
+   5129abf; the run above creates pcs, kg and box and stores the shop's own name
+   for each.
+2. **A product could not be created as batch-tracked or serialized.** The route
+   stored `productType=simple` and `isSerialized=false` whatever the body said.
+   Fixed at 5129abf; the run above stores `requiresBatchTracking=true,
+   productType=batch` and `isSerialized=true`.
+3. **A purchase order could not name a unit**, downstream of 1. Fixed with it.
+4. **Receiving goods and recording the supplier invoice answered 500 "Document
+   failed validation"**: the goods-receipt, its lines and the invoice wrote null
+   into fields their validators type as strings (`notes`, `variant_id`,
+   `discrepancy_type`, `attachment_url`). Fixed here; the run above receives 24
+   units and records the invoice.
 
 ## Fixed on the way, with proof
 
@@ -55,5 +63,7 @@ credit after the sale and the return, and every report answered.
 
 ## Still to drive for this type
 
-Discounts, a voided sale, a sale on credit, the shift cash report against the
-ledger, a receipt printed in both languages, and a settings change from the owner.
+Discounts and coupons, a voided sale, a sale on credit, a weighed line, the shift
+cash report read against the ledger, a receipt printed in both languages, and a
+settings change made by the owner and seen at the till. Until those pass, this
+file stays open.

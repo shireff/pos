@@ -192,3 +192,34 @@ export function useSessionPermissions(): SessionPermissions {
 
   return { status, codes, can };
 }
+
+/**
+ * The code that opens each printed document.
+ *
+ * One map, because the act and its code have to agree: the server refuses a print
+ * whose token lacks the code, and a screen that offered the button anyway would
+ * be offering an action that cannot complete. A print action with no code, or a
+ * code with no action, is the same defect seen from two sides.
+ */
+export const PRINT_CODES = {
+  receipt: 'printing.receipt.print',
+  invoice: 'printing.invoice.print',
+  /** A second copy of an already-issued tax invoice: its own authority. */
+  reprint: 'printing.invoice.reprint',
+  quotation: 'printing.quotation.issue',
+  return: 'printing.return.print',
+  report: 'printing.report.print',
+} as const;
+
+export type PrintedDocument = keyof typeof PRINT_CODES;
+
+/** Whether this session may print this kind of document. Fails closed. */
+export function canPrint(
+  permissions: Pick<SessionPermissions, 'status' | 'can'>,
+  document: PrintedDocument,
+): boolean {
+  // Checked here as well as inside `can`, so a caller that hands in its own
+  // permissions object still fails closed while the list is loading.
+  if (permissions.status !== 'ready') return false;
+  return permissions.can(PRINT_CODES[document]);
+}

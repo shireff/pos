@@ -1,5 +1,6 @@
 import {
   ChartOfAccounts,
+  SaleReturnPosting,
   ShiftCashTransfer,
   ShiftCashVariance,
   type JournalLine,
@@ -153,4 +154,74 @@ export async function postShiftClosed(input: {
     entryNumber: transfer.entryNumber ?? variance.entryNumber,
     problem: transfer.problem ?? variance.problem,
   };
+}
+
+/**
+ * A return, in the books.
+ *
+ * The lines are the accounting lane's (`SaleReturnPosting`): revenue comes off
+ * against مردودات المبيعات, the output tax comes back off, the customer is paid
+ * through the rail the sale came in on, and with stock the goods come back into
+ * inventory at the cost the sale recorded. The cost is passed in rather than looked
+ * up here, so the figure that was posted on the sale is the figure that is reversed.
+ */
+export async function postReturn(input: {
+  companyId: string;
+  branchId: string;
+  returnEntity: {
+    id: string;
+    originalOrderId: string;
+    refundAmountPiasters: number;
+    refundMethod: string;
+    createdAt: string;
+    approvedByUserId: string | null;
+  };
+  order: {
+    id: string;
+    invoiceNumber: string | null;
+    taxTotalPiasters: number;
+    grandTotalPiasters: number;
+  };
+  costPiasters: number;
+  approvedByUserId: string;
+}): Promise<ShiftPostingOutcome> {
+  // What came back is what the customer was given, tax included, so the tax on it
+  // is that amount in the proportion the sale charged tax. A sale with no tax
+  // returns all of it as net.
+  const refund = input.returnEntity.refundAmountPiasters;
+  const safeTax =
+    input.order.grandTotalPiasters > 0
+      ? Math.min(
+          Math.round((refund * input.order.taxTotalPiasters) / input.order.grandTotalPiasters),
+          refund,
+        )
+      : 0;
+  const netPiasters = refund - safeTax;
+
+  return post(
+    {
+      companyId: input.companyId,
+      branchId: input.branchId,
+      sourceType: 'sale_return',
+      sourceId: `sale-return:${input.returnEntity.id}`,
+      occurredAt: input.returnEntity.createdAt,
+      memo: `مرتجع ${input.order.invoiceNumber ?? input.order.id}`,
+      createdByUserId: input.approvedByUserId,
+    },
+    (chart) =>
+      SaleReturnPosting.lines(
+        {
+          branchId: input.branchId,
+          returnId: input.returnEntity.id,
+          originalOrderId: input.returnEntity.originalOrderId,
+          netPiasters,
+          taxPiasters: safeTax,
+          refundPiasters: input.returnEntity.refundAmountPiasters,
+          costPiasters: input.costPiasters,
+          refundMethod: input.returnEntity.refundMethod as never,
+          reference: input.order.invoiceNumber,
+        },
+        chart,
+      ),
+  );
 }

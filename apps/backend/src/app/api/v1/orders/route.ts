@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { costFor, readCosts } from '../../../../lib/sale-cost-snapshot';
 import {
   CreateSaleCommand,
   SaleTotalsError,
@@ -132,6 +133,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // The number the customer reads comes from the shop's own series.
       new MongoInvoiceNumberAllocator(),
     );
+    // The cost the line carries from here on: the batch it took, or its variant.
+    // Read once, at the sale, because a return has to reverse what was posted.
+    const costs = await readCosts(companyId, data.lines);
+
     const { order } = await command.execute({
       companyId,
       branchId,
@@ -150,7 +155,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         unitPricePiasters: l.unitPricePiasters,
         discountAmountPiasters: l.discountAmountPiasters,
         taxAmountPiasters: l.taxAmountPiasters,
-        costSnapshotPiasters: l.costSnapshotPiasters,
+        costSnapshotPiasters: l.costSnapshotPiasters ?? costFor(l, costs),
         originalUnitPricePiasters: l.originalUnitPricePiasters,
         originalQuantity: l.originalQuantity,
         overrideReason: l.overrideReason ?? null,

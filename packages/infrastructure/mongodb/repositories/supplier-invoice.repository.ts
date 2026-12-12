@@ -1,5 +1,6 @@
 import { SupplierInvoice, SupplierInvoiceProps } from '@packages/domain-purchasing';
 import { getMongoDb } from '../src/mongo-connection';
+import { definedFields } from '../src/defined-fields';
 
 export class MongoSupplierInvoiceRepository {
   async findById(id: string): Promise<SupplierInvoice | null> {
@@ -27,7 +28,9 @@ export class MongoSupplierInvoiceRepository {
     await db.collection<any>('supplier_invoices').updateOne(
       { _id: snap.id },
       {
-        $set: {
+        // attachment_url is typed as a string by the validator; an invoice with no
+        // scan attached is written without the field, not with null.
+        $set: definedFields({
           company_id: snap.companyId,
           purchase_order_id: snap.purchaseOrderId,
           supplier_id: snap.supplierId,
@@ -39,7 +42,7 @@ export class MongoSupplierInvoiceRepository {
           status: snap.status,
           hlc_timestamp: new Date().toISOString(),
           updated_at: now,
-        },
+        }),
         $setOnInsert: {
           created_at: now,
         },

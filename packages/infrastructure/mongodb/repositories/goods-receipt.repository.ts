@@ -1,6 +1,7 @@
 import { Db } from 'mongodb';
 import { GoodsReceipt, GoodsReceiptLineProps, GoodsReceiptDiscrepancyProps } from '@packages/domain-purchasing';
 import { getMongoDb } from '../src/mongo-connection';
+import { definedFields } from '../src/defined-fields';
 
 export class MongoGoodsReceiptRepository {
   async findById(id: string): Promise<GoodsReceipt | null> {
@@ -43,7 +44,10 @@ export class MongoGoodsReceiptRepository {
     await db.collection<any>('goods_receipts').updateOne(
       { _id: snap.id },
       {
-        $set: {
+        // notes is typed as a string by the validator, so a receipt without one
+        // is written without the field rather than with null: writing null made
+        // receiving goods answer 500 "Document failed validation".
+        $set: definedFields({
           company_id: snap.companyId,
           purchase_order_id: snap.purchaseOrderId,
           received_by_user_id: snap.receivedByUserId,
@@ -51,7 +55,7 @@ export class MongoGoodsReceiptRepository {
           notes: snap.notes,
           hlc_timestamp: new Date().toISOString(),
           updated_at: now,
-        },
+        }),
         $setOnInsert: {
           created_at: now,
         },
@@ -63,19 +67,24 @@ export class MongoGoodsReceiptRepository {
     await db.collection<any>('goods_receipt_lines').deleteMany({ goods_receipt_id: snap.id });
     if (snap.lines.length > 0) {
       await db.collection<any>('goods_receipt_lines').insertMany(
-        snap.lines.map((l: GoodsReceiptLineProps) => ({
-          _id: l.id,
-          goods_receipt_id: l.goodsReceiptId,
-          purchase_order_line_id: l.purchaseOrderLineId,
-          product_id: l.productId,
-          variant_id: l.variantId,
-          warehouse_id: l.warehouseId,
-          received_quantity: l.receivedQuantity,
-          discrepancy_type: l.discrepancyType,
-          discrepancy_notes: l.discrepancyNotes,
-          created_at: now,
-          updated_at: now,
-        })),
+        // variant_id, discrepancy_type and discrepancy_notes are typed as strings
+        // by the validator: a line that has none of them is written without them,
+        // because a null there refuses the whole receipt.
+        snap.lines.map((l: GoodsReceiptLineProps) =>
+          definedFields({
+            _id: l.id,
+            goods_receipt_id: l.goodsReceiptId,
+            purchase_order_line_id: l.purchaseOrderLineId,
+            product_id: l.productId,
+            variant_id: l.variantId,
+            warehouse_id: l.warehouseId,
+            received_quantity: l.receivedQuantity,
+            discrepancy_type: l.discrepancyType,
+            discrepancy_notes: l.discrepancyNotes,
+            created_at: now,
+            updated_at: now,
+          }),
+        ),
       );
     }
 
