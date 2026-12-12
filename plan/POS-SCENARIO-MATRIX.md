@@ -23,14 +23,14 @@ Evidence was read, not assumed: every `Today` cell names a file that exists on t
 | Store types | 14 | 3 | 4 | 7 |
 | Sale paths | 9 | 2 | 1 | 6 |
 | Payment | 12 | 5 | 2 | 5 |
-| Post-sale | 11 | 2 | 3 | 6 |
+| Post-sale | 11 | 5 | 1 | 5 |
 | Cash and shift | 11 | 3 | 2 | 6 |
 | Inventory | 13 | 5 | 4 | 4 |
 | Suppliers and purchasing | 10 | 6 | 1 | 3 |
 | Customers | 9 | 3 | 2 | 4 |
 | Egypt tax and compliance | 8 | 2 | 2 | 4 |
 | Devices and offline | 11 | 7 | 0 | 4 |
-| **Total** | **108** | **39** | **22** | **47** |
+| **Total** | **108** | **42** | **20** | **46** |
 
 Three gaps stop a shop from trading on day one: cash over-tender with change (§3, now built), weighed goods (§1), and zero-total sales after a full discount (§3). The order for the rest is in §12.
 
@@ -98,13 +98,13 @@ What changes between store types is not the sale, it is the flow.
 | Return with the receipt | `POST /v1/orders/:id/returns` → `ProcessReturnCommand`; `sales.return.test.ts`; E2E `flow-2-return.e2e.test.ts` | Implemented | — |
 | Return without the receipt (customer lost it) | `ProcessReturnCommand` requires an `orderId`; BR-RET-001 forbids it | Missing | The shop either refuses a legitimate return and loses the customer, or does it off-system and the stock and cash never come back. |
 | Partial return of a multi-item sale | return lines reference `originalOrderLineId` with a quantity | Implemented | — |
-| Return more than was sold, or return the same line twice | nothing checks the cumulative returned quantity against the sold quantity, and `refundAmountPiasters` is supplied by the caller (`ProcessReturnSchema`, `sales.schemas.ts`) | Partial | A cashier can refund 10,000 for a 500 item, or return the same shirt five times. This is the single largest money leak in the current code. |
-| Refund to the original tender | `refundMethod` is free choice; nothing ties it to how the customer paid; no `PaymentTransaction` is written on return approval | Partial | A card sale can be refunded in cash out of the drawer, and the drawer reconciliation never sees the outflow, so the shortage looks like theft by the cashier. |
+| Return more than was sold, or return the same line twice | `ReturnIntegrityPolicy` derives the refundable quantity per line (sold minus what is on an approved or pending return; a rejected return frees it) and the refund from the line's own price, discount and tax; the request carries only the line and the quantity (`sales.return-integrity.test.ts`) | Implemented | — |
+| Refund to the original tender | `ReturnIntegrityPolicy.assertRefundMethod` accepts only a tender the sale was paid with, or store credit; the default is the sale's own tender. A card sale refunded in cash is refused | Partial | The refusal is right, but no `PaymentTransaction` is written on approval, so drawer reconciliation still does not see a cash refund leave the till. |
 | Exchange an item for a different size | nothing | Missing | See §1 apparel. |
 | Void vs return after close | see §2 | Partial | — |
 | Price adjustment: the item went on sale two days later | nothing | Missing | The customer is told no, or the shop refunds the difference as a full return plus a new sale, which inflates both revenue and returns in the reports. |
 | Warranty claim on a serialised item | nothing | Missing | No record of which unit was sold when, so the shop honours warranties it cannot verify. |
-| Return approval above a threshold | `ReturnApprovalPolicy` + `sales.refund.approve` on the approve route | Partial | The threshold arrives in the request body (`refundApprovalThresholdPiasters`), defaults to 0, and any caller can send a huge number to auto-approve their own refund. The control is decorative. |
+| Return approval above a threshold | `ReturnApprovalPolicy` plus `sales.refund.approve` on the approve route; the threshold is read from server configuration (`apps/backend/src/app/api/v1/sales/sales.settings.ts`), defaults to 0 so every refund needs approval, and the request body no longer carries it | Implemented | — |
 | Loyalty points reversed on an approved return | `ApproveReturnCommand` reverses when a `loyaltyPort` is passed | Partial | The route passes `null` (`orders/[id]/returns/[returnId]/approve/route.ts`), so in production no points are ever reversed. |
 | Rejected return leaves stock and points untouched | `RejectReturnCommand` + `POST .../reject`; `state_machines.md §3` | Implemented | — |
 
@@ -223,7 +223,7 @@ Ordered by what the instruction asks for: first what stops a shop trading, then 
 3. Weighed quantities on a sale line (fractional quantity with a unit) — §1.
 
 **Loses money or creates a legal problem (built now):**
-4. Return integrity: never refund more than was sold or more than the line is worth, cumulative per line, refund method tied to the original tender — §4.
+4. Return integrity: never refund more than was sold or more than the line is worth, cumulative per line, refund method tied to the original tender, approval threshold moved to server settings — §4. **Built.**
 5. Credit sale posts to the customer ledger and respects the credit limit — §2, §8.
 6. VAT-inclusive pricing mode for Egypt — §9.
 7. Tax report computes tax, not takings — §9.
