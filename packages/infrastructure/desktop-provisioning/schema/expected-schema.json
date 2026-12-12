@@ -42,7 +42,8 @@
     "044_settings_and_sale_overrides_schema",
     "045_credit_ledger_due_date",
     "046_quotes_schema",
-    "047_refresh_token_tenant_slug"
+    "047_refresh_token_tenant_slug",
+    "049_product_localized_name"
   ],
   "collections": [
     {
@@ -1614,6 +1615,7 @@
         "is_deleted",
         "is_serialized",
         "name",
+        "product_type",
         "requires_batch_tracking",
         "selling_price_piasters",
         "sku",

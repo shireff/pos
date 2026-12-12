@@ -188,6 +188,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '047_refresh_token_tenant_slug',
     note: 'Declares refresh_tokens.tenant_slug, which the repository has always written; 024 forbade undeclared properties, so the first tenant sign-in failed validation.',
   },
+  {
+    name: '049_product_localized_name',
+    note: 'products.name accepts the localized { ar, en } object the catalog writes, and product_type is declared; 003 declared name as a string and refused undeclared fields, so creating a product failed.',
+  },
 ];
 
 /**
