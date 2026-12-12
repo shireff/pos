@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ExtendTrial } from '@packages/application-identity';
 import { ValidationError, handleApiError } from '../../../../../../../lib/errors';
+import { requirePlatformAdmin } from '../../../../../../../lib/rbac';
 import { ExtendTrialSchema } from '@packages/shared-kernel';
 import { PlatformAdminUser } from '@packages/domain-platform-admin';
 import { Subscription } from '@packages/domain-billing';
@@ -106,6 +107,7 @@ export async function POST(
 ): Promise<NextResponse> {
   const { companyId } = await context.params;
   try {
+    await requirePlatformAdmin(request);
     const body = await request.json();
     const parsed = ExtendTrialSchema.safeParse(body);
 

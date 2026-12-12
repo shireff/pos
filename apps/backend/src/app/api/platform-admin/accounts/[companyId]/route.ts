@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, ValidationError } from '../../../../../lib/errors';
+import { requirePlatformAdmin } from '../../../../../lib/rbac';
 import { getMongoDb } from '../../../../../lib/cloud-db';
 
 export async function GET(
@@ -7,6 +8,7 @@ export async function GET(
   context: { params: Promise<{ companyId: string }> },
 ): Promise<NextResponse> {
   try {
+    await requirePlatformAdmin(request);
     const { companyId } = await context.params;
 
     if (!companyId?.trim()) {

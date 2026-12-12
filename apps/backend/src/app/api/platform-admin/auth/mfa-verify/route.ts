@@ -4,11 +4,8 @@ import { ValidationError, handleApiError } from '../../../../../lib/errors';
 import { MfaVerifySchema } from '@packages/shared-kernel';
 import { PlatformAdminUser } from '@packages/domain-platform-admin';
 import { getMongoDb } from '../../../../../lib/cloud-db';
-import jwt from 'jsonwebtoken';
 import { verifyTotp } from '../../../../../lib/totp';
-
-const JWT_SECRET =
-  process.env.PLATFORM_ADMIN_JWT_SECRET ?? 'dev-platform-admin-secret-change-in-prod';
+import { PlatformAdminTokenIssuer } from '../../../../../lib/token';
 
 const adminById = async (adminId: string): Promise<PlatformAdminUser | null> => {
   const db = await getMongoDb();
@@ -34,16 +31,12 @@ const adminById = async (adminId: string): Promise<PlatformAdminUser | null> => 
   });
 };
 
+// Signs with the platform-admin key and carries aud: 'platform-admin' and the
+// adminId claim the admin gate checks (Security.md §11.1).
+const adminTokenIssuer = new PlatformAdminTokenIssuer();
+
 const issueAdminAccessToken = (payload: { adminId: string }): string => {
-  return jwt.sign(
-    {
-      sub: payload.adminId,
-      role: 'platform_admin',
-      iat: Math.floor(Date.now() / 1000),
-    },
-    JWT_SECRET,
-    { expiresIn: '8h' },
-  );
+  return adminTokenIssuer.issueAdminAccessToken(payload);
 };
 
 const useCase = new PlatformAdminMfaVerify(

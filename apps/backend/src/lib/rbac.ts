@@ -3,22 +3,13 @@ import { Db } from 'mongodb';
 import { ForbiddenError, UnauthorizedError } from './errors';
 import { getMongoDb } from './cloud-db';
 import { t } from './i18n';
-import { verifyTenantAccessToken } from './token';
+import { verifyPlatformAdminToken, verifyTenantAccessToken } from './token';
 
 export interface AuthenticatedRequest extends NextRequest {
   userId?: string;
   companyId?: string;
   branchId?: string;
   role?: string;
-}
-
-interface JwtPayload {
-  userId?: string;
-  companyId?: string;
-  branchId?: string;
-  role?: string;
-  aud?: string;
-  adminId?: string;
 }
 
 async function getDatabase(): Promise<Db> {
@@ -106,15 +97,6 @@ async function resolvePermissions(
   return findPermissionCodesForRoleIds(roleIds, companyId);
 }
 
-function decodeJwtPayload(token: string): JwtPayload {
-  const parts = token.split('.');
-  if (parts.length !== 3) {
-    throw new Error('Invalid token format');
-  }
-
-  const payloadJson = Buffer.from(parts[1], 'base64url').toString('utf8');
-  return JSON.parse(payloadJson) as JwtPayload;
-}
 
 export async function requirePermission(
   requiredCode: string,
@@ -143,20 +125,10 @@ export async function requirePlatformAdmin(request: AuthenticatedRequest): Promi
   }
 
   const token = authHeader.slice(7);
-  let payload: JwtPayload;
+  const payload = verifyPlatformAdminToken(token);
 
-  try {
-    payload = decodeJwtPayload(token);
-  } catch {
-    throw new UnauthorizedError(t('auth.expiredToken', undefined, request));
-  }
-
-  if (payload.aud !== 'platform-admin') {
+  if (!payload) {
     throw new UnauthorizedError(t('auth.platformTokenRejected', undefined, request));
-  }
-
-  if (!payload.adminId) {
-    throw new UnauthorizedError(t('auth.platformTokenPayloadInvalid', undefined, request));
   }
 }
 

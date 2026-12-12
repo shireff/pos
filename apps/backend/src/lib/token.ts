@@ -3,6 +3,14 @@ import crypto from 'crypto';
 import type { TokenIssuer } from '@packages/application-identity';
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-production-min-32-chars!!';
+
+/**
+ * Platform Admin is a separate authentication realm and must not share a
+ * signing key with the tenant realm (Security.md §11.1): a key that can mint a
+ * tenant token must never be able to mint an admin token, and vice versa.
+ */
+const PLATFORM_ADMIN_JWT_SECRET =
+  process.env.PLATFORM_ADMIN_JWT_SECRET ?? 'dev-platform-admin-secret-change-in-prod';
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60; // 15 min
 const REFRESH_TOKEN_BYTES = 32;
 
@@ -85,12 +93,34 @@ export class JwtTokenIssuer implements TokenIssuer {
 }
 
 /**
+ * Verifies a platform-admin access token and returns the acting admin, or null.
+ *
+ * Verifies the signature against the platform-admin signing key, the expiry,
+ * and the audience claim. `aud` alone is not enough: it is a value any caller
+ * can put in a token they signed with a key they hold (Security.md §11.1).
+ */
+export function verifyPlatformAdminToken(token: string): { adminId: string } | null {
+  try {
+    const payload = jwt.verify(token, PLATFORM_ADMIN_JWT_SECRET, {
+      algorithms: ['HS256'],
+    }) as Record<string, unknown>;
+
+    if (payload.aud !== PLATFORM_ADMIN_AUDIENCE) return null;
+    if (typeof payload.adminId !== 'string' || payload.adminId.length === 0) return null;
+
+    return { adminId: payload.adminId };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * PlatformAdminTokenIssuer — issues realm-separated platform-admin tokens.
- * Uses aud: 'platform-admin' claim for strict realm separation.
+ * Signs with the platform-admin key and carries aud: 'platform-admin'.
  */
 export class PlatformAdminTokenIssuer {
   public issueAdminAccessToken(payload: { adminId: string }): string {
-    return jwt.sign({ ...payload, aud: PLATFORM_ADMIN_AUDIENCE }, JWT_SECRET, {
+    return jwt.sign({ ...payload, aud: PLATFORM_ADMIN_AUDIENCE }, PLATFORM_ADMIN_JWT_SECRET, {
       algorithm: 'HS256',
       expiresIn: 60 * 60,
     });

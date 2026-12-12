@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../lib/errors';
+import { requirePlatformAdmin } from '../../../../lib/rbac';
 import { getMongoDb } from '../../../../lib/cloud-db';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    await requirePlatformAdmin(request);
     const db = await getMongoDb();
     const companies = await db
       .collection<any>('companies')

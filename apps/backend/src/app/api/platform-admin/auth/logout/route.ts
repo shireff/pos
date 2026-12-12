@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { handleApiError, ValidationError, UnauthorizedError } from '../../../../../lib/errors';
+import { handleApiError } from '../../../../../lib/errors';
+import { requirePlatformAdmin } from '../../../../../lib/rbac';
+import { verifyPlatformAdminToken } from '../../../../../lib/token';
 
 /**
  * POST /api/platform-admin/auth/logout
@@ -10,39 +12,14 @@ import { handleApiError, ValidationError, UnauthorizedError } from '../../../../
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    const match = authHeader?.match(/^Bearer\s+(.+)$/i);
-    const token = match?.[1];
+    // Signature, expiry and audience are verified here (Security.md §11.1).
+    await requirePlatformAdmin(request);
 
-    if (!token) {
-      throw new ValidationError('Authorization header with Bearer token is required');
-    }
-
-    const parts = token.split('.');
-    if (parts.length !== 3) {
-      throw new UnauthorizedError('Invalid token format');
-    }
-
-    let payload: { aud?: string; adminId?: string };
-    try {
-      payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
-        aud?: string;
-        adminId?: string;
-      };
-    } catch {
-      throw new UnauthorizedError('Invalid token payload');
-    }
-
-    if (payload.aud !== 'platform-admin') {
-      throw new UnauthorizedError('PLATFORM_ADMIN_TOKEN_REJECTED');
-    }
-
-    if (!payload.adminId) {
-      throw new UnauthorizedError('Invalid platform admin token payload');
-    }
+    const token = request.headers.get('authorization')?.slice(7) ?? '';
+    const payload = verifyPlatformAdminToken(token);
 
     return NextResponse.json(
-      { success: true, data: { revoked: true, adminId: payload.adminId } },
+      { success: true, data: { revoked: true, adminId: payload?.adminId ?? null } },
       { status: 200 },
     );
   } catch (error) {
