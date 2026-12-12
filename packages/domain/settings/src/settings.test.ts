@@ -73,3 +73,50 @@ describe('settings resolution', () => {
     expect(EXEMPTION.platformGate).toBe(true);
   });
 });
+
+describe('the catalog numbering and till input settings', () => {
+  const numbering = findSettingDefinition('catalog.numbering.mode')!;
+  const inputMode = findSettingDefinition('pos.input.mode')!;
+
+  it('numbers automatically until the shop chooses otherwise', () => {
+    expect(numbering).toBeTruthy();
+    expect(resolveSetting(numbering, []).value).toBe('automatic');
+    expect(resolveSetting(numbering, [{ scope: 'company', value: 'manual' }])).toEqual({
+      key: 'catalog.numbering.mode',
+      value: 'manual',
+      source: 'company',
+      blockedByPlatform: false,
+    });
+  });
+
+  it('keeps numbering a company decision, not a branch one', () => {
+    // A branch override for a company-level setting is not read at all: two
+    // branches numbering the same catalog differently would print two meanings
+    // for one code.
+    expect(numbering.overridableTo).toBe('company');
+    const resolved = resolveSetting(numbering, [
+      { scope: 'company', value: 'manual' },
+      { scope: 'branch', value: 'automatic' },
+    ]);
+    expect(resolved.value).toBe('manual');
+    expect(resolved.source).toBe('company');
+  });
+
+  it('expects a scanner at the till until the branch says otherwise', () => {
+    expect(inputMode.overridableTo).toBe('branch');
+    expect(resolveSetting(inputMode, []).value).toBe('scanner');
+    expect(
+      resolveSetting(inputMode, [
+        { scope: 'company', value: 'manual' },
+        { scope: 'branch', value: 'manual' },
+      ]),
+    ).toMatchObject({ value: 'manual', source: 'branch' });
+  });
+
+  it('declares the values each choice accepts, so a screen cannot invent one', () => {
+    expect(numbering.values).toEqual(['automatic', 'manual']);
+    expect(inputMode.values).toEqual(['scanner', 'manual']);
+    expect(numbering.platformGate).toBe(false);
+    expect(inputMode.platformGate).toBe(false);
+  });
+});

@@ -28,6 +28,12 @@ export interface SettingDefinition {
   /** Deepest layer that may hold a value. The platform layer always may. */
   readonly overridableTo: Exclude<SettingScope, 'platform'>;
   readonly type: 'boolean' | 'string' | 'number';
+  /**
+   * The permitted values of a string setting. A definition without this list is a
+   * free string; one with it is a choice, and a value outside the list is a bug in
+   * whatever wrote it rather than a new option.
+   */
+  readonly values?: readonly string[];
   /** The value when nothing is stored, and when a gate is closed. */
   readonly defaultValue: SettingValue;
   /**
@@ -89,6 +95,41 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
       'يربط الفرع بمنصة فاتورة التابعة لهيئة الزكاة والضريبة والجمارك: الرقم الضريبي والعنوان الوطني، والشهادة، وإرسال الفواتير. تُفعَّل من المنصة لأنها تُحتسب تكلفة، ولا يستطيع العميل تفعيلها بنفسه.',
     descriptionEn:
       'Connects the branch to ZATCA Fatoora: VAT number and national address, the certificate, and invoice submission. Enabled by the platform because it carries a cost, and a tenant cannot enable it itself.',
+  },
+  {
+    // Numbering is a catalog decision, not a branch one: a code printed on a
+    // shelf label has to mean the same thing at every branch, so the deepest layer
+    // is the company. Automatic is the default because a shop that has never
+    // thought about it wants the system to number for it.
+    key: 'catalog.numbering.mode',
+    overridableTo: 'company',
+    type: 'string',
+    values: ['automatic', 'manual'],
+    defaultValue: 'automatic',
+    platformGate: false,
+    labelAr: 'ترقيم الأصناف',
+    labelEn: 'Item numbering',
+    descriptionAr:
+      'تلقائي: يعطي النظام كل صنف كوداً بالتسلسل. يدوي: يكتب المستخدم كود كل صنف، ويرفض النظام أي كود مكرر ويقول أي صنف يحمله.',
+    descriptionEn:
+      'Automatic: the system gives every item the next code. Manual: the user types each code, and a duplicate is refused with the item that already holds it.',
+  },
+  {
+    // The till's input device is attached to a branch, so the branch is the
+    // deepest layer: one shop can have a scanner at the counter and a branch that
+    // types codes by hand.
+    key: 'pos.input.mode',
+    overridableTo: 'branch',
+    type: 'string',
+    values: ['scanner', 'manual'],
+    defaultValue: 'scanner',
+    platformGate: false,
+    labelAr: 'إدخال الباركود في الكاشير',
+    labelEn: 'Barcode input at the till',
+    descriptionAr:
+      'ماسح: الكاشير يقرأ الباركود بالجهاز. يدوي: الكاشير يكتب الكود أو يبحث بالاسم. الاختيار يخص هذا الفرع.',
+    descriptionEn:
+      'Scanner: the cashier reads the code with the device. Manual: the cashier types the code or searches by name. This applies to this branch.',
   },
 ];
 

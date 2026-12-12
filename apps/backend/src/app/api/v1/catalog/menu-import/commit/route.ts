@@ -9,6 +9,7 @@ import {
   MongoMenuImportWriter,
   WorkbookMenuImportSourceReader,
 } from '../../../../../../lib/menu-import';
+import { MongoSettingReader } from '../../../../../../lib/settings-reader';
 
 /**
  * Applies a previewed menu sheet.
@@ -34,7 +35,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const locale = form.get('locale') === 'en' ? 'en' : 'ar';
-    const numbering = form.get('numbering') === 'manual' ? 'manual' : 'automatic';
+    // Numbering is a setting, not a field on the upload: the shop chose automatic
+    // or manual once, and an import cannot quietly disagree with that choice.
+    const numberingSetting = await new MongoSettingReader().readSetting('catalog.numbering.mode', companyId);
+    const numbering = numberingSetting.value === 'manual' ? 'manual' : 'automatic';
     const bytes = new Uint8Array(await file.arrayBuffer());
 
     const useCase = new CommitMenuImportUseCase(
