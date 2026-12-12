@@ -3,10 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertReportsPermission } from '../../../../../../lib/reports-permissions';
 import { handleApiError } from '../../../../../../lib/errors';
 import {
+  buildReportHtml,
   createCsvReadableStream,
-  renderPdf,
   exportJson,
+  renderPdf,
+  reportFileName,
 } from '@packages/infrastructure-reports';
+import { getTenantDisplayName } from '../../../../../../lib/tenant-display-name';
 
 function getBaseUrl(request: NextRequest): string {
   const host = request.headers.get('host');
@@ -29,6 +32,11 @@ export async function GET(
     const reportResponse = await fetch(reportUrl);
     const reportData = await reportResponse.json();
 
+    // The report is the tenant's: once its license is active, the licensed name
+    // heads the document and names the file. Both come from the one resolver.
+    const tenantName = await getTenantDisplayName(companyId);
+    const fileName = reportFileName(tenantName, type, format);
+
     if (format === 'csv') {
       const rows: Record<string, unknown>[] = Array.isArray(reportData.data)
         ? (reportData.data as Record<string, unknown>[])
@@ -40,18 +48,20 @@ export async function GET(
       return new NextResponse(body, {
         headers: {
           'Content-Type': 'text/csv',
-          'Content-Disposition': `attachment; filename="${type}.csv"`,
+          'Content-Disposition': `attachment; filename="${fileName}"`,
+          'X-Tenant-Name': encodeURIComponent(tenantName),
         },
       });
     }
 
     if (format === 'pdf') {
-      const html = `<html><body><h1>${type} Report</h1><pre>${JSON.stringify(reportData.data, null, 2)}</pre></body></html>`;
+      const html = buildReportHtml({ reportType: type, tenantName, data: reportData.data });
       const pdfBuffer = await renderPdf(html);
       return new NextResponse(Buffer.from(pdfBuffer), {
         headers: {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="${type}.pdf"`,
+          'Content-Disposition': `attachment; filename="${fileName}"`,
+          'X-Tenant-Name': encodeURIComponent(tenantName),
         },
       });
     }
@@ -60,7 +70,8 @@ export async function GET(
     return new NextResponse(json, {
       headers: {
         'Content-Type': 'application/json',
-        'Content-Disposition': `attachment; filename="${type}.json"`,
+        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'X-Tenant-Name': encodeURIComponent(tenantName),
       },
     });
   } catch (error) {
