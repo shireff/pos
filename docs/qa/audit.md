@@ -3,6 +3,41 @@
 Branch `fix/diagnostic-and-build`, tip `3e77a56`. Audit run: 12 December 2026.
 Everything below was measured on that tip in a clean clone, not recalled.
 
+## 0. What a shop could have hit
+
+Plain language, one line each, for the defects that are fixed. Nothing here is
+theoretical: every line is the reproduction that was run before the fix.
+
+- **A stranger on the network could change a shop's prices and stock.** Sending
+  a conflict id to `POST /api/v1/sync/conflicts/<id>/resolve` with no login at all
+  wrote the chosen value back into that shop's data. (QA-001)
+- **One shop could rename another shop's warehouse.** A user of shop A with the
+  inventory permission sent shop B's warehouse id to `PATCH /api/v1/warehouses/<id>`
+  and the name changed. (QA-002)
+- **The warehouse dropdowns in a stock transfer were blank lines.** The list
+  endpoint sent `_name` instead of `name`, so the transfer wizard showed empty
+  options: a choice the cashier could not read. (QA-003)
+- **The digital receipt was missing the shop's notes and the closing line.**
+  When the printer was unavailable the cashier read a receipt on screen that
+  lacked the notes, the payment lines and the "thank you" box that the paper
+  carries. (QA-004)
+- **Resolving a sync conflict from the desktop always failed.** The screen sent
+  a body the server rejects, so the action was answered 400 every time. (QA-005)
+- **The desktop build gate was red.** `npm run typecheck --workspace @apps/desktop`
+  failed on the same missing block handling as the receipt. (QA-006)
+- **An expired session looked like a server crash.** The sync status indicator
+  got a 500 with the driver's message instead of a 401, and the till had nothing
+  to tell the cashier. (QA-007)
+- **One shop could move another shop's stock.** A user of shop A with the stock
+  adjustment permission put shop B's company id in the body of
+  `POST /api/v1/stock` and the adjustment landed on B's stock. (QA-011)
+- **One shop could open a purchase order inside another shop, signed as someone
+  else.** `POST /api/v1/purchase-orders` took both the company and the requester
+  from the body. (QA-012)
+- **One shop could list another shop's stock transfers**, and a new transfer
+  could be signed with a hardcoded user when the client left the field out.
+  (QA-013)
+
 ## 1. What was driven, and what was not
 
 | Area | How it was exercised | Result |
@@ -64,6 +99,7 @@ missing coverage; **Low** = drift.
 | QA-011 | Critical | `POST /api/v1/stock` (also served at `/stock/adjustments`) validated a `companyId` in the body and handed it to `AdjustStockCommand`. A user of one tenant holding `inventory.adjust` could move **another tenant's stock** by sending that tenant's id. The `GET` on the same route already took the company from the token, so only the write was exposed. | Fixed |
 | QA-012 | Critical | `POST /api/v1/purchase-orders` did the same with `companyId` **and** `requestedByUserId`: a caller could open a purchase order in another tenant and sign it with somebody else's user id. | Fixed |
 | QA-013 | Critical | `GET /api/v1/stock/transfers` filtered by warehouse only, so naming another tenant's warehouse id returned **that tenant's transfers**. The create path signed the transfer with the body's `requestedByUserId`, falling back to a hardcoded `'user-1'`. | Fixed |
+| QA-014 | — | Coverage, not a defect: a structural test now walks every tenant route and fails when an identity field is read from the request, when a record is signed with a literal user id, or when a write handler reaches no gate. Its ability to fail was proven by adding a deliberately bad route, watching it fail on both rules, and removing it. | Added |
 | QA-010 | Low | `POST /api/v1/purchase-orders/:id/ocr` checks `purchasing.create` but never checks the purchase order belongs to the caller's company. Nothing is read or written today (the OCR is a stub), so the exposure is latent. | Documented |
 
 Notes on findings that are **not** defects, so nobody re-opens them:
@@ -91,9 +127,31 @@ Notes on findings that are **not** defects, so nobody re-opens them:
 | QA-013 | The list is filtered to the token's company; the requester is the token's user | New `stock/transfers/route.tenant.test.ts`: another company's transfer is never returned; the transfer is signed by the caller even when the body names someone else |
 | QA-009 | Regenerated both catalogues: `node scripts/generate-audit-catalog.mjs` (35 codes, up to date) and `node scripts/desktop/generate-schema-manifest.mjs` (86 collections, 156 indexes) | Generator output committed |
 
-Suite after the fixes: **306 files, 1874 passed, 20 skipped** (the 20 are QA-008's
+Suite after the fixes: **307 files, 1878 passed, 20 skipped** (the 20 are QA-008's
 database-gated tests plus two benchmark suites that skip by design). Typecheck
 clean for backend, desktop and ui-components.
+
+## 4b. The structural rule
+
+Six of the seven route defects were the same mistake: a session value taken from
+the request instead of the token. `apps/backend/src/app/api/tenant-identity.test.ts`
+now enforces the rule over the whole tenant API tree:
+
+1. no write handler reads `companyId` / `tenantId` / `requestedByUserId` /
+   `createdByUserId` / `actorId` off the body, a parsed body or the query string;
+2. no record is signed with a literal user id, and no actor falls back to one;
+3. every write handler a route declares reaches a gate.
+
+One route is allowlisted with its reason (`v1/products/route.ts`: its hit is a
+guard that refuses a body company id disagreeing with the token). The test also
+asserts it walked more than a hundred route files, so it cannot pass by finding
+nothing, and the allowance table is checked for a written reason.
+
+**The test was proven able to fail.** A deliberately bad route
+(`v1/__probe/route.ts`, a POST with `companyId: body.companyId` and no gate) was
+added, the suite failed on both `identity-from-request` and `ungated-write`
+naming that file and line, and the route was removed; the suite then passed.
+That is the difference between a guard and a green tick.
 
 ## 5. Coverage measured against docs/Testing.md
 
@@ -127,6 +185,7 @@ clean for backend, desktop and ui-components.
 - `apps/backend/src/app/api/v1/purchase-orders/route.company.test.ts` — new, QA-012
 - `apps/backend/src/app/api/v1/stock/transfers/route.ts` — QA-013
 - `apps/backend/src/app/api/v1/stock/transfers/route.tenant.test.ts` — new, QA-013
+- `apps/backend/src/app/api/tenant-identity.test.ts` — new, QA-014
 - `packages/infrastructure/desktop-provisioning/schema/expected-schema.json` — QA-009
 
 ## 7. Remaining risks
