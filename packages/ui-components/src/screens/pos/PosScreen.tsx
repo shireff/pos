@@ -23,6 +23,7 @@ import {
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
 import { useHardware, getPrintService } from '../../platform';
+import { useSessionPermissions } from '../../permissions/session-permissions';
 
 interface CartItem {
     key: string;
@@ -93,6 +94,12 @@ export function PosScreen() {
     const hardware = useHardware();
     // One print service for the whole app, composed by the shell's bootstrap.
     const printService = getPrintService();
+
+    // What this person may do at the till. The server refuses an action the
+    // token does not carry, so the register must not offer one: every gate below
+    // renders nothing until this list has actually arrived, which is why an
+    // unreadable session shows an empty tender grid rather than every tender.
+    const permissions = useSessionPermissions();
     // Camera scanning only exists where the platform reports it, so the button
     // is a capability question, not a platform question.
     const canCameraScan = hardware.capabilities.scanners.includes('camera');
@@ -352,7 +359,11 @@ export function PosScreen() {
         );
         if (createOrder.fulfilled.match(result)) {
             const order = result.payload;
-            await printReceipt(order);
+            // A sale that completes without a receipt is recoverable; a receipt
+            // printed by someone who may not print one is not.
+            if (permissions.can('printing.receipt.print')) {
+                await printReceipt(order);
+            }
             if (effectivePayments.some((p) => p.tenderType === 'cash')) {
                 void pulseDrawer();
             }
@@ -376,22 +387,26 @@ export function PosScreen() {
                     </span>
                 </div>
                 <div className="row" style={{ gap: 'var(--space-2)' }}>
-                    <button
-                        type="button"
-                        className="btn btn-sm btn-secondary"
-                        onClick={() => void dispatch(openShift({ branchId: 'branch-1', openingCashPiasters: 0 }))}
-                        disabled={Boolean(currentShift)}
-                    >
-                        {t('pos.openShift')}
-                    </button>
-                    <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => setShowShiftClose(true)}
-                        disabled={!currentShift || currentShift.status !== 'open'}
-                    >
-                        {t('pos.closeShift')}
-                    </button>
+                    {permissions.can('sales.shift.open_close') && (
+                        <>
+                            <button
+                                type="button"
+                                className="btn btn-sm btn-secondary"
+                                onClick={() => void dispatch(openShift({ branchId: 'branch-1', openingCashPiasters: 0 }))}
+                                disabled={Boolean(currentShift)}
+                            >
+                                {t('pos.openShift')}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => setShowShiftClose(true)}
+                                disabled={!currentShift || currentShift.status !== 'open'}
+                            >
+                                {t('pos.closeShift')}
+                            </button>
+                        </>
+                    )}
                 </div>
             </header>
 
@@ -514,7 +529,7 @@ export function PosScreen() {
 
                     <h4 style={{ marginBlockEnd: 0 }}>{t('pos.payments')}</h4>
                     <div className="row" style={{ flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-                        {TENDER_TYPES.map((t) => (
+                        {TENDER_TYPES.filter((tender) => permissions.can(`sales.tender.${tender}`)).map((t) => (
                             <button
                                 key={t}
                                 type="button"
