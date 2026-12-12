@@ -14,6 +14,7 @@
  * characters.
  */
 import type { TrueTypeFont } from '../text/ttf';
+import { subsetTrueTypeFont } from './subset-font';
 import { PdfWriter, pdfNumber, pdfUtf16HexString } from './writer';
 
 /** The glyph ids a page uses, so only those are written to the ToUnicode map. */
@@ -38,6 +39,7 @@ export function embedTrueTypeFont(
   font: TrueTypeFont,
   usedGlyphs: UsedGlyphs,
   slot: number,
+  subset = true,
 ): EmbeddedFont {
   const baseFont = `${BASE_NAME_PREFIX}${slot}`;
   const metrics = font.metrics;
@@ -77,13 +79,11 @@ export function embedTrueTypeFont(
   }
   const widthArray = `[${widths.join(' ')}]`;
 
-  // The font program. Embedded whole: a partial font program is only valid if
-  // it is a correct TrueType subset, and shipping a broken font is worse than
-  // shipping a large one (Printing.md §2.5 records the trade-off).
-  const fontFileId = writer.addStream(
-    `/Length1 ${font.rawBytes.length}`,
-    font.rawBytes,
-  );
+  // The font program, subsetted to the outlines this document draws. The glyph
+  // id space is kept intact so `/CIDToGIDMap /Identity` still addresses the right
+  // glyph; unused glyphs are emptied rather than renumbered (subset-font.ts).
+  const program = subset ? subsetTrueTypeFont(font, new Set(usedGlyphs.keys())) : font.rawBytes;
+  const fontFileId = writer.addStream(`/Length1 ${program.length}`, program);
 
   const flags = 4; // symbolic: the glyphs are addressed by id, not by name
   const descriptorId = writer.addObject(

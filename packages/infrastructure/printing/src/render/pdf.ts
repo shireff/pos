@@ -42,6 +42,12 @@ export interface PdfRenderOptions {
   readonly font: TrueTypeFont;
   readonly boldFont: TrueTypeFont;
   readonly settings: PrintSettings;
+  /**
+   * Embed only the outlines the document draws (default true). Turning it off
+   * embeds the whole font program, which is how the subsetter is checked: the two
+   * files must render identically.
+   */
+  readonly subsetFont?: boolean;
 }
 
 /** A rendered PDF. */
@@ -79,7 +85,20 @@ interface RowItem {
   readonly valueOffsetX: number;
 }
 
-type Item = TextItem | RuleItem | RowItem;
+/**
+ * One table row: its cells share a baseline and move together.
+ *
+ * Pushing each cell as its own item stacked the cells of a row vertically and let
+ * the page break fall between them, which printed a row split across two pages.
+ */
+interface TableRowItem {
+  readonly kind: 'tableRow';
+  readonly cells: ReadonlyArray<{ readonly layout: LayoutResult; readonly offsetX: number }>;
+  readonly size: number;
+  readonly bold: boolean;
+}
+
+type Item = TextItem | RuleItem | RowItem | TableRowItem;
 
 /** Renders a document to PDF bytes. */
 export function renderPdf(document: PrintDocument, options: PdfRenderOptions): RenderedPdf {
@@ -206,9 +225,9 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
         const geometry = columnGeometry(block.columns);
         if (block.showHeader) {
           const header = typeFor('bold');
-          for (const entry of geometry) {
-            items.push({
-              kind: 'text',
+          items.push({
+            kind: 'tableRow',
+            cells: geometry.map((entry) => ({
               layout: layoutIn(
                 entry.column.label,
                 header.size,
@@ -216,18 +235,18 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
                 entry.width,
                 entry.column.align === 'end' ? 'end' : readingAlign,
               ),
-              size: header.size,
-              bold: header.bold,
               offsetX: entry.offsetX,
-            });
-          }
+            })),
+            size: header.size,
+            bold: header.bold,
+          });
           items.push({ kind: 'rule', size: TYPE.small * settings.fontScale });
         }
         const cellType = typeFor('body');
         for (const tableRow of block.rows) {
-          for (const entry of geometry) {
-            items.push({
-              kind: 'text',
+          items.push({
+            kind: 'tableRow',
+            cells: geometry.map((entry) => ({
               layout: layoutIn(
                 tableRow[entry.column.key] ?? '',
                 cellType.size,
@@ -235,11 +254,11 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
                 entry.width,
                 entry.column.align === 'end' ? 'end' : readingAlign,
               ),
-              size: cellType.size,
-              bold: cellType.bold,
               offsetX: entry.offsetX,
-            });
-          }
+            })),
+            size: cellType.size,
+            bold: cellType.bold,
+          });
         }
         break;
       }
@@ -249,12 +268,21 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
   // Paginate: a text item's height is its wrapped line count, a rule's is a
   // small fixed gap. A rule that would land at the top of a fresh page is
   // dropped so a page does not open with a stray line.
+  // The totals and the footer are one group: a page that holds only a closing
+  // line and a tax number, with the totals left on the page before, is a defect
+  // in the same way it is in the HTML path.
+  const keepFrom = items.reduce((last, item, index) => (item.kind === 'row' ? index : last), -1);
+  const keepHeight =
+    keepFrom >= 0 ? items.slice(keepFrom).reduce((sum, item) => sum + itemHeight(item), 0) : 0;
+
   const pages: Item[][] = [];
   let current: Item[] = [];
   let cursor = 0;
-  for (const item of items) {
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
     const height = itemHeight(item);
-    if (cursor + height > contentHeight && current.length > 0) {
+    const startingKeepGroup = index === keepFrom && current.length > 0 && cursor + keepHeight > contentHeight;
+    if ((cursor + height > contentHeight || startingKeepGroup) && current.length > 0) {
       pages.push(current);
       current = [];
       cursor = 0;
@@ -269,8 +297,8 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
   // Fonts are embedded before the page dictionaries so the resource names
   // resolve; the glyph sets are already complete because layout ran first.
   const writer = new PdfWriter();
-  const regular = embedTrueTypeFont(writer, options.font, usedRegular, 1);
-  const bold = embedTrueTypeFont(writer, options.boldFont, usedBold, 2);
+  const regular = embedTrueTypeFont(writer, options.font, usedRegular, 1, options.subsetFont ?? true);
+  const bold = embedTrueTypeFont(writer, options.boldFont, usedBold, 2, options.subsetFont ?? true);
   const resources = `<< /Font << /${regular.resourceName} ${regular.fontObjectId} 0 R /${bold.resourceName} ${bold.fontObjectId} 0 R >> >>`;
 
   const pagesId = writer.reserveId();
@@ -299,6 +327,10 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
 /** Height an item occupies on the page. */
 function itemHeight(item: Item): number {
   if (item.kind === 'rule') return item.size * 0.9;
+  if (item.kind === 'tableRow') {
+    const lines = item.cells.reduce((most, cell) => Math.max(most, cell.layout.lines.length), 1);
+    return lines * item.size * LEADING + item.size * 0.25;
+  }
   if (item.kind === 'row') {
     const lines = Math.max(item.label.lines.length, item.value.lines.length);
     return lines * item.size * LEADING + item.size * 0.25;
@@ -324,6 +356,20 @@ function encodePageContent(
       parts.push(
         `0.5 w 0.45 G ${pdfNumber(margin)} ${pdfNumber(y)} m ${pdfNumber(margin + contentWidth)} ${pdfNumber(y)} l S`,
       );
+      cursor += itemHeight(item);
+      continue;
+    }
+
+    if (item.kind === 'tableRow') {
+      const font = item.bold ? bold : regular;
+      const lineHeight = item.size * LEADING;
+      const lines = item.cells.reduce((most, cell) => Math.max(most, cell.layout.lines.length), 1);
+      for (let index = 0; index < lines; index++) {
+        const baseline = pageHeight - margin - cursor - item.size * 0.95 - index * lineHeight;
+        for (const cell of item.cells) {
+          emitLine(parts, cell.layout.lines[index], font, item.size, margin + cell.offsetX, baseline);
+        }
+      }
       cursor += itemHeight(item);
       continue;
     }

@@ -139,6 +139,46 @@ export class TrueTypeFont {
     return this.bytes;
   }
 
+  /** Table tags present in the font, in directory order. */
+  public tableTags(): string[] {
+    return [...this.tables.keys()];
+  }
+
+  /** Raw bytes of one table, or null when the font has no such table. */
+  public tableData(tag: string): Uint8Array | null {
+    const table = this.tables.get(tag);
+    if (!table) return null;
+    return this.bytes.subarray(table.offset, table.offset + table.length);
+  }
+
+  /**
+   * Glyph ids a composite glyph is built from.
+   *
+   * A subsetter has to keep these: dropping a component leaves the composite
+   * pointing at an empty glyph, and the letter prints as a hole.
+   */
+  public componentGlyphIds(glyphId: number): number[] {
+    const { start, end } = this.loca(glyphId);
+    if (end <= start) return [];
+    const base = this.glyfOffset + start;
+    if (this.s16(base) >= 0) return [];
+    const components: number[] = [];
+    let cursor = base + 10;
+    let more = true;
+    while (more) {
+      const flags = this.u16(cursor);
+      const componentGlyph = this.u16(cursor + 2);
+      components.push(componentGlyph);
+      cursor += 4;
+      cursor += flags & COMPOSITE_ARG_WORDS ? 4 : 2;
+      if (flags & COMPOSITE_HAVE_SCALE) cursor += 2;
+      else if (flags & COMPOSITE_HAVE_XY_SCALE) cursor += 4;
+      else if (flags & COMPOSITE_HAVE_2X2) cursor += 8;
+      more = (flags & COMPOSITE_MORE) !== 0;
+    }
+    return components;
+  }
+
   /** Glyph id for a code point, or 0 (`.notdef`) when the font has no glyph. */
   public glyphIdForCodePoint(codePoint: number): number {
     const cached = this.cmapCache.get(codePoint);

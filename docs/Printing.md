@@ -94,7 +94,9 @@ The one redundancy this creates: on page one the identity line sits under the le
 
 The PDF is generated in code rather than by driving a browser's print dialog, because the fallback must work with no browser, no network and nothing to click: the shop prints the file from the OS afterwards.
 
-- The font is **embedded whole** as `FontFile2` and addressed by `Identity-H` with `CIDToGIDMap /Identity`, so a character code *is* the glyph id this service chose. A viewer cannot re-shape the text with its own engine, which is how a PDF that merely *names* a font ends up drawing boxes.
+- The font is embedded as `FontFile2` and addressed by `Identity-H` with `CIDToGIDMap /Identity`, so a character code *is* the glyph id this service chose. A viewer cannot re-shape the text with its own engine, which is how a PDF that merely *names* a font ends up drawing boxes.
+- The font program is **subsetted** (`pdf/subset-font.ts`) to the outlines the document draws: 858 KB → 148 KB, 17% of the original. The subsetter deliberately keeps the glyph id space intact and empties unused glyphs instead of renumbering them, because `Identity-H` addresses glyphs by id and a renumbered glyph would draw the wrong letter. Composite components are pulled in so a built glyph does not print as a hole.
+- The subset is verified by rendering the same invoice with and without it and comparing the pixels at 150dpi: `compare -metric AE` reports **0** differing pixels. A smaller file that drew something different would be worthless.
 - Each line is written in visual order (the order the paper shows) and carries an `/ActualText` span with the logical string, so copy-and-paste returns readable Arabic rather than presentation forms.
 - `ToUnicode` maps the glyphs the document used back to characters.
 
@@ -199,7 +201,6 @@ Index: `{ company_id: 1 }`. One document per branch, so `_id` is the branch id a
 
 ## 6. Deliberately not done
 
-- **No PDF font subsetting.** Each PDF embeds both weights whole (~850 KB). Correct, but heavy for a receipt. The next step is a TrueType subsetter keeping glyph ids stable with a `CIDToGIDMap` stream.
 - **No `branch_print_settings` collection or migration.** The shape is above; the persistence lane owns the adapter and the schema manifest.
 - **No print job log adapter.** The port exists (`PrintJobLogRepository`); no storage implementation.
 - **Bidi explicit embedding controls and rule N0** are not implemented (§2.3).
