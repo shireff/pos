@@ -8,7 +8,7 @@
  *   node scripts/seed-superadmin.mjs
  */
 
-import { MongoClient } from 'mongodb';
+import { MongoClient, Int32 } from 'mongodb';
 import crypto from 'crypto';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
@@ -99,15 +99,18 @@ async function main() {
 
     // Create the document
     const now = new Date();
+    // The platform_admins validator (migration 002c/002d) refuses properties it
+    // does not declare and types it does not expect: no `name`, is_mfa_enrolled is
+    // required, and failed_login_attempts must be a BSON int32, not a JS number.
     const adminDoc = {
       _id: crypto.randomUUID(),
       email: SUPERADMIN.email,
-      name: SUPERADMIN.name,
       role: SUPERADMIN.role,
       password_hash: hashPassword(SUPERADMIN.password),
       mfa_secret: SUPERADMIN.mfaSecret,
+      is_mfa_enrolled: true,
       is_active: true,
-      failed_login_attempts: 0,
+      failed_login_attempts: new Int32(0),
       created_at: now,
       updated_at: now,
     };
