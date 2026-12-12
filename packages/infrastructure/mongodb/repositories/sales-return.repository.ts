@@ -40,6 +40,8 @@ export class MongoReturnRepository implements ReturnRepository {
         batchId: l.batch_id ?? null,
         quantity: l.quantity,
         refundAmountPiasters: l.refund_amount_piasters,
+        productName: l.product_name ?? undefined,
+        sku: l.sku ?? null,
       }),
     );
 
@@ -101,6 +103,8 @@ export class MongoReturnRepository implements ReturnRepository {
             batch_id: line.batchId,
             quantity: line.quantity,
             refund_amount_piasters: line.refundAmountPiasters,
+            product_name: line.productName,
+            sku: line.sku,
           },
         },
         { upsert: true },

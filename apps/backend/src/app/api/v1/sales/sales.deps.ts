@@ -12,6 +12,7 @@ import {
   MongoCouponRepository,
   MongoTaxRuleRepository,
 } from '@packages/infrastructure-mongodb';
+import { MongoVariantSnapshotReader } from '../../../../lib/sales-variant-snapshot';
 
 export interface SalesRepos {
   orderRepo: MongoOrderRepository;
@@ -26,6 +27,7 @@ export interface SalesRepos {
   discountRepo: MongoDiscountRepository;
   couponRepo: MongoCouponRepository;
   taxRuleRepo: MongoTaxRuleRepository;
+  variantSnapshots: MongoVariantSnapshotReader;
 }
 
 export function getSalesRepos(): SalesRepos {
@@ -42,6 +44,7 @@ export function getSalesRepos(): SalesRepos {
     discountRepo: new MongoDiscountRepository(),
     couponRepo: new MongoCouponRepository(),
     taxRuleRepo: new MongoTaxRuleRepository(),
+    variantSnapshots: new MongoVariantSnapshotReader(),
   };
 }
 

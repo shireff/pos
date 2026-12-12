@@ -10,6 +10,7 @@ import { getSalesRepos, resolveWarehouseId } from '../sales/sales.deps';
 import { CreateSaleSchema } from '../sales/sales.schemas';
 import { serializeOrder } from '../sales/serialize';
 import { getLicenseDeps } from '../../../../lib/license-deps';
+import { recordInvoiceForOrder } from '../../../../lib/e-invoicing-sale';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -73,6 +74,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       repos.couponRepo,
       repos.taxRuleRepo,
       new MongoSaleReconciliationLog(),
+      repos.variantSnapshots,
     );
     const { order } = await command.execute({
       companyId,
@@ -102,7 +104,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       couponCode: data.couponCode ?? null,
     });
 
-    return NextResponse.json({ success: true, data: serializeOrder(order) }, { status: 201 });
+    // The ZATCA invoice is recorded before the response, because everything it
+    // does is local: it signs with the branch's own key and writes to the
+    // database, and the network is only touched later by the queue. Awaiting it
+    // means the invoice exists before the till prints. It cannot fail the sale:
+    // the sale already happened and the stock has moved.
+    const zatca = await recordInvoiceForOrder({ companyId, order });
+
+    return NextResponse.json(
+      { success: true, data: serializeOrder(order), ...(zatca.recorded ? {} : { zatca }) },
+      { status: 201 },
+    );
   } catch (error) {
     // A sale whose totals do not add up is a coded refusal the register can
     // explain ("the discount is larger than the items"), not a raw 500.

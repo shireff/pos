@@ -149,10 +149,6 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     note: 'Tenant identity: a unique slug on companies with a backfill for existing tenants, and the receipt settings row the Owner edits.',
   },
   {
-    name: '040_product_image_url',
-    note: 'An item picture: declares products.image_url, which the products validator would otherwise refuse. Numbered from 040 by agreement, above the block of numbers already taken by lanes in flight.',
-  },
-  {
     name: '031_zatca_e_invoicing_schema',
     note: 'ZATCA storage: per-branch settings, certificates, signing keys, the invoice queue and the per-branch counter.',
   },
@@ -161,8 +157,16 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     note: 'A giveaway is a real sale: orders.grand_total may be zero so a zero-value sale with stock and a receipt can be recorded.',
   },
   {
+    name: '040_product_image_url',
+    note: 'An item picture: declares products.image_url, which the products validator would otherwise refuse. Numbered from 040 by agreement, above the block of numbers already taken by lanes in flight.',
+  },
+  {
     name: '041_tax_exemption_schema',
     note: 'Tax exemption: the settings collection (platform grant, tenant value, branch override), products.tax_exemption, and the treatment each order line recorded. Renumbered from 029, which licensing had already taken.',
+  },
+  {
+    name: '042_sales_line_item_snapshot',
+    note: 'Sales: backfills the item name and SKU onto existing order and return lines from the catalogue, where the variant still exists. Renumbered from 032, which zero-total sales had taken.',
   },
 ];
 

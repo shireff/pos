@@ -258,3 +258,20 @@ export type {
 };
 
 export type { DiscountRepository, CouponRepository, TaxRuleRepository };
+
+/**
+ * The item as it was when the sale happened.
+ *
+ * The sale path asks for this once per sale, at the moment of sale, and writes the
+ * answer onto the order line. Nothing downstream looks a product up again: a tax
+ * invoice must say what the customer bought, not what the catalogue says today.
+ */
+export interface VariantSnapshot {
+  readonly variantId: string;
+  readonly name: string;
+  readonly sku: string | null;
+}
+
+export interface VariantSnapshotPort {
+  findSnapshots(companyId: string, variantIds: readonly string[]): Promise<Map<string, VariantSnapshot>>;
+}

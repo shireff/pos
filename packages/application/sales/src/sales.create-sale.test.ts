@@ -149,3 +149,52 @@ describe('CreateSaleCommand — sales/create-sale.test.ts', () => {
     ).rejects.toThrow(/expired/i);
   });
 });
+
+/**
+ * The item's name is taken at the moment of sale and written onto the line.
+ *
+ * An invoice built later from a live catalogue lookup would rewrite history the
+ * first time a shop renamed or deleted a product, so the sale path snapshots the
+ * name the way it already snapshots the price and the cost.
+ */
+describe('CreateSaleCommand — the item snapshot', () => {
+  it('writes the name and SKU the catalogue had at the moment of sale', async () => {
+    const repos = makeRepos();
+    const snapshots = new Map([['v1', { variantId: 'v1', name: 'Arabic coffee 250g', sku: 'COF-250' }]]);
+    const command = new CreateSaleCommand(
+      repos.orderRepo,
+      repos.stockMovementRepo,
+      repos.stockItemRepo,
+      repos.batchRepo,
+      repos.bundlePort,
+      repos.loyaltyPort,
+      null,
+      null,
+      null,
+      null,
+      { findSnapshots: async () => snapshots },
+    );
+    const { order } = await command.execute(baseInput());
+    expect(order.lines[0].productName).toBe('Arabic coffee 250g');
+    expect(order.lines[0].sku).toBe('COF-250');
+  });
+
+  it('falls back to the variant id when the catalogue does not know it', async () => {
+    const repos = makeRepos();
+    const command = new CreateSaleCommand(
+      repos.orderRepo,
+      repos.stockMovementRepo,
+      repos.stockItemRepo,
+      repos.batchRepo,
+      repos.bundlePort,
+      repos.loyaltyPort,
+      null,
+      null,
+      null,
+      null,
+      { findSnapshots: async () => new Map() },
+    );
+    const { order } = await command.execute(baseInput());
+    expect(order.lines[0].productName).toBe('v1');
+  });
+});

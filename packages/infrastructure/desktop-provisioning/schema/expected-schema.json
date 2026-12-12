@@ -33,9 +33,11 @@
     "028_sales_cash_change",
     "029_license_delivery_fields",
     "030_tenant_identity_schema",
-    "040_product_image_url",
     "031_zatca_e_invoicing_schema",
-    "032_zero_total_sale"
+    "032_zero_total_sale",
+    "040_product_image_url",
+    "041_tax_exemption_schema",
+    "042_sales_line_item_snapshot"
   ],
   "collections": [
     {
@@ -1193,6 +1195,8 @@
         "product_variant_id",
         "quantity",
         "tax_amount_piasters",
+        "tax_exemption_code",
+        "tax_treatment",
         "unit_price_piasters",
         "updated_at"
       ],
@@ -1608,6 +1612,7 @@
         "sku",
         "status",
         "sync_version",
+        "tax_exemption",
         "updated_at"
       ],
       "indexes": [
@@ -1653,6 +1658,16 @@
             "status": 1
           },
           "options": {}
+        },
+        {
+          "name": "company_id_1_tax_exemption.entry_code_1",
+          "key": {
+            "company_id": 1,
+            "tax_exemption.entry_code": 1
+          },
+          "options": {
+            "sparse": true
+          }
         }
       ]
     },
@@ -1893,6 +1908,42 @@
           "key": {
             "company_id": 1,
             "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "settings",
+      "fields": [
+        "_id",
+        "hlc_timestamp",
+        "key",
+        "scope",
+        "scope_id",
+        "sync_version",
+        "updated_at",
+        "updated_by_platform_admin_id",
+        "updated_by_user_id",
+        "value"
+      ],
+      "indexes": [
+        {
+          "name": "key_1_scope_id_1",
+          "key": {
+            "key": 1,
+            "scope_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "scope_1_scope_id_1_key_1",
+          "key": {
+            "scope": 1,
+            "scope_id": 1,
+            "key": 1
           },
           "options": {
             "unique": true
@@ -2849,7 +2900,7 @@
     }
   ],
   "totals": {
-    "collections": 82,
-    "indexes": 148
+    "collections": 83,
+    "indexes": 151
   }
 }

@@ -39,6 +39,7 @@ import {
   DiscountRepository,
   CouponRepository,
   TaxRuleRepository,
+  VariantSnapshotPort,
   SalesSettingsPort,
   SaleReconciliationPort,
   SaleReconciliationEntry,
@@ -223,6 +224,7 @@ export class CreateSaleCommand {
     private readonly couponRepo: CouponRepository | null = null,
     private readonly taxRuleRepo: TaxRuleRepository | null = null,
     private readonly reconciliation: SaleReconciliationPort | null = null,
+    private readonly variantSnapshots: VariantSnapshotPort | null = null,
   ) {}
 
   async execute(input: CreateSaleInput): Promise<CreateSaleResult> {
@@ -370,6 +372,16 @@ export class CreateSaleCommand {
       warehouseId: input.warehouseId,
     };
 
+    // The item's name is taken now, once, and written onto the line. An invoice
+    // built later from a live catalogue lookup would rewrite history the first
+    // time a shop renames or deletes a product.
+    const snapshots = this.variantSnapshots
+      ? await this.variantSnapshots.findSnapshots(
+          input.companyId,
+          input.lines.map((line) => line.productVariantId),
+        )
+      : new Map();
+
     const orderLines = input.lines.map((l, idx) => ({
       productVariantId: l.productVariantId,
       batchId: l.batchId ?? null,
@@ -378,6 +390,8 @@ export class CreateSaleCommand {
       discountAmountPiasters: lineDiscounts[idx] ?? 0,
       taxAmountPiasters: lineTaxes[idx] ?? 0,
       costSnapshotPiasters: l.costSnapshotPiasters ?? 0,
+      productName: snapshots.get(l.productVariantId)?.name,
+      sku: snapshots.get(l.productVariantId)?.sku ?? null,
     }));
 
     // 5. Inventory outward movement (bundle-aware, atomic per line)
@@ -613,6 +627,10 @@ export class ProcessReturnCommand {
           batchId: r.batchId,
           quantity: r.quantity,
           refundAmountPiasters: r.refundAmountPiasters,
+          // Copied from the order line the refund is against, so a credit note
+          // names what came back in the words of the day it was sold.
+          productName: r.line.productName,
+          sku: r.line.sku,
         }),
       );
     }

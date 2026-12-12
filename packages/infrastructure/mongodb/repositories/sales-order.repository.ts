@@ -76,6 +76,10 @@ export class MongoOrderRepository implements OrderRepository {
         discountAmountPiasters: l.discount_amount_piasters ?? 0,
         taxAmountPiasters: l.tax_amount_piasters ?? 0,
         costSnapshotPiasters: l.cost_snapshot_piasters ?? 0,
+        // Absent on rows written before the snapshot existed; the entity falls
+        // back to the variant id for those rather than inventing a name.
+        productName: l.product_name ?? undefined,
+        sku: l.sku ?? null,
       }),
     );
     const payments = paymentDocs.map((p) =>
@@ -208,6 +212,8 @@ export class MongoOrderRepository implements OrderRepository {
             discount_amount_piasters: line.discountAmountPiasters,
             tax_amount_piasters: line.taxAmountPiasters,
             cost_snapshot_piasters: line.costSnapshotPiasters,
+            product_name: line.productName,
+            sku: line.sku,
             updated_at: now,
           },
           $setOnInsert: { created_at: now },

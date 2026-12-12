@@ -13,6 +13,18 @@ export interface OrderLineProps {
   discountAmountPiasters: number;
   taxAmountPiasters: number;
   costSnapshotPiasters: number;
+  /**
+   * The item's name as it was at the moment of sale.
+   *
+   * Snapshotted, not looked up later: an invoice records what was sold when it was
+   * sold, and a product renamed or deleted tomorrow must not rewrite yesterday's
+   * document. Optional in the props so a line written before this field existed
+   * still reconstitutes; it falls back to the variant id, which is all those old
+   * rows can honestly show.
+   */
+  productName?: string;
+  /** The variant's SKU at sale time, when it had one. */
+  sku?: string | null;
 }
 
 export class OrderLine {
@@ -25,6 +37,8 @@ export class OrderLine {
   public readonly discountAmountPiasters: number;
   public readonly taxAmountPiasters: number;
   public readonly costSnapshotPiasters: number;
+  public readonly productName: string;
+  public readonly sku: string | null;
 
   private constructor(props: OrderLineProps) {
     if (props.quantity <= 0) throw new Error('OrderLine quantity must be positive');
@@ -37,6 +51,9 @@ export class OrderLine {
     this.discountAmountPiasters = props.discountAmountPiasters;
     this.taxAmountPiasters = props.taxAmountPiasters;
     this.costSnapshotPiasters = props.costSnapshotPiasters;
+    const name = (props.productName ?? '').trim();
+    this.productName = name === '' ? props.productVariantId : name;
+    this.sku = props.sku ?? null;
   }
 
   public static create(props: Omit<OrderLineProps, 'id'>): OrderLine {
@@ -101,6 +118,9 @@ export interface ReturnLineProps {
   batchId: string | null;
   quantity: number;
   refundAmountPiasters: number;
+  /** The item's name, copied from the order line this return is against. */
+  productName?: string;
+  sku?: string | null;
 }
 
 export class ReturnLine {
@@ -111,6 +131,9 @@ export class ReturnLine {
   public readonly batchId: string | null;
   public readonly quantity: number;
   public readonly refundAmountPiasters: number;
+  /** The item's name, carried over from the order line the return is against. */
+  public readonly productName: string;
+  public readonly sku: string | null;
 
   private constructor(props: ReturnLineProps) {
     if (props.quantity <= 0) throw new Error('ReturnLine quantity must be positive');
@@ -121,6 +144,9 @@ export class ReturnLine {
     this.batchId = props.batchId;
     this.quantity = props.quantity;
     this.refundAmountPiasters = props.refundAmountPiasters;
+    const name = (props.productName ?? '').trim();
+    this.productName = name === '' ? props.productVariantId : name;
+    this.sku = props.sku ?? null;
   }
 
   public static create(props: Omit<ReturnLineProps, 'id'>): ReturnLine {
