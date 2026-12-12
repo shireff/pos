@@ -80,6 +80,11 @@ export class MongoOrderRepository implements OrderRepository {
         // back to the variant id for those rather than inventing a name.
         productName: l.product_name ?? undefined,
         sku: l.sku ?? null,
+        // How the line was taxed. Left out here, an exempt or zero-rated line
+        // read back as standard with no provision behind it, and a reprinted
+        // invoice told the customer a different tax story from the original.
+        taxTreatment: l.tax_treatment ?? 'standard',
+        taxExemptionCode: l.tax_exemption_code ?? null,
       }),
     );
     const payments = paymentDocs.map((p) =>
@@ -244,6 +249,11 @@ export class MongoOrderRepository implements OrderRepository {
             cost_snapshot_piasters: line.costSnapshotPiasters,
             product_name: line.productName,
             sku: line.sku,
+            // The treatment the sale applied, written with the line: without it
+            // an exempt line is stored as a standard one and the provision that
+            // excused it is lost the moment the sale is read back.
+            tax_treatment: line.taxTreatment,
+            tax_exemption_code: line.taxExemptionCode,
             updated_at: now,
           },
           $setOnInsert: { created_at: now },

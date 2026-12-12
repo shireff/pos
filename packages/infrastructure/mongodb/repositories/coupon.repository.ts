@@ -36,6 +36,10 @@ export class MongoCouponRepository implements CouponRepository {
           amount: snap.amount,
           is_multi_use: snap.isMultiUse,
           usage_limit: snap.usageLimit,
+          // How many times the coupon has been used. The aggregate counts it on
+          // every redemption; without this the count never left memory, so a
+          // single-use coupon could be used again and again.
+          usage_count: snap.usageCount,
           expires_at: snap.expiresAt ? new Date(snap.expiresAt) : null,
           scope_type: snap.scopeType,
           scope_ids: snap.scopeIds,
