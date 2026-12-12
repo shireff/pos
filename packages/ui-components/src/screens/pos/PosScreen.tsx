@@ -21,6 +21,7 @@ import {
     type PrintLocale,
     type TotalsProblem,
 } from '@packages/domain-printing';
+import { findEntryByCode } from '@packages/domain-tax';
 import { useHardware, getPrintService } from '../../platform';
 
 interface CartItem {
@@ -215,25 +216,63 @@ export function PosScreen() {
      * The figures this screen is about to print. One function, so the check, the
      * document and the paper cannot disagree about what the sale is.
      */
+    // What the last completed sale recorded, until the next one replaces it.
+    const [recordedTaxPiasters, setRecordedTaxPiasters] = useState(0);
+    const [recordedGrandTotalPiasters, setRecordedGrandTotalPiasters] = useState(0);
+
     const saleFigures = {
         subtotalPiasters,
         discountPiasters,
-        taxPiasters: 0,
-        grandTotalPiasters,
+        // The basket carries no tax figure of its own: the tax is what the sale
+        // recorded, so the pre-flight check reads the same figures the document
+        // does rather than a zero that would make every invoice look wrong.
+        taxPiasters: recordedTaxPiasters,
+        grandTotalPiasters: recordedGrandTotalPiasters,
     };
 
     const printReceipt = async (order: Order) => {
-        const lines = cart.map((i) => ({
-            name: i.name,
-            qty: i.quantity,
-            unitPricePiasters: i.unitPricePiasters,
-            lineTotalPiasters: i.unitPricePiasters * i.quantity - i.discountPiasters,
-        }));
+        // The receipt states what the sale recorded, not what the till computed:
+        // the tax and each line's exemption come from the order the API returned.
+        // A receipt built from the basket printed zero tax on every sale, which
+        // is the one figure a tax invoice may not get wrong.
+        setRecordedTaxPiasters(order.taxTotalPiasters);
+        setRecordedGrandTotalPiasters(order.grandTotalPiasters);
+        const recordedByVariant = new Map(
+            order.lines.map((line) => [line.productVariantId, line] as const),
+        );
+        const lines = cart.map((i) => {
+            const recorded = recordedByVariant.get(i.productVariantId);
+            const entry = recorded?.taxExemptionCode
+                ? findEntryByCode(recorded.taxExemptionCode)
+                : null;
+            const exempt =
+                recorded?.taxTreatment === 'exempt' || recorded?.taxTreatment === 'zero_rated';
+            return {
+                name: i.name,
+                qty: i.quantity,
+                unitPricePiasters: i.unitPricePiasters,
+                lineTotalPiasters: i.unitPricePiasters * i.quantity - i.discountPiasters,
+                taxExempt: exempt,
+                ...(exempt && recorded
+                    ? {
+                          taxExemption: {
+                              treatment: recorded.taxTreatment as 'exempt' | 'zero_rated',
+                              provision:
+                                  entry?.reference.provision ??
+                                  (recorded.taxExemptionCode ? `البند ${recorded.taxExemptionCode}` : ''),
+                          },
+                      }
+                    : {}),
+            };
+        });
         const built = tryBuildReceiptDocument(
             {
                 orderId: order.id,
                 lines,
-                ...saleFigures,
+                subtotalPiasters,
+                discountPiasters,
+                taxPiasters: order.taxTotalPiasters,
+                grandTotalPiasters: order.grandTotalPiasters,
                 cashierId: currentShift?.cashierId,
                 createdAt: new Date().toISOString(),
             },

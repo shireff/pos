@@ -60,6 +60,23 @@ export function findEntry(market: TaxMarket, code: string): ExemptionEntry | nul
   return entry ?? null;
 }
 
+/**
+ * Looks an entry up by its code alone, across both schedules.
+ *
+ * Codes are unique across markets and market-prefixed, so this is safe for the
+ * places that hold only the code a sale recorded (a printed line, a stored
+ * order) and need the provision to print beside it. It is not the picker's
+ * lookup: choosing an entry must go through `findEntry`, which refuses a code
+ * from the wrong market.
+ */
+export function findEntryByCode(code: string): ExemptionEntry | null {
+  for (const schedule of Object.values(EXEMPTION_SCHEDULES)) {
+    const entry = schedule.find((candidate) => candidate.code === code);
+    if (entry) return entry;
+  }
+  return null;
+}
+
 /** True when the treatment is one the schedule can supply (i.e. not standard). */
 export function isExemptionTreatment(
   treatment: TaxTreatment,

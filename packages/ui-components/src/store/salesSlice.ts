@@ -27,6 +27,10 @@ export interface OrderLine {
     discountAmountPiasters: number;
     taxAmountPiasters: number;
     lineTotalPiasters: number;
+    /** The treatment the sale recorded on this line; absent on older orders. */
+    taxTreatment?: 'standard' | 'exempt' | 'zero_rated';
+    /** The schedule entry the line was exempted under, when it was. */
+    taxExemptionCode?: string | null;
 }
 
 export interface OrderPayment {
