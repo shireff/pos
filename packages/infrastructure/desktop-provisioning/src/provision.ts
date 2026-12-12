@@ -7,10 +7,11 @@ import { resolveRuntimeEnvironment } from './cloud-config';
 import { ProvisioningError } from './errors';
 import { estimateFootprint, ONE_YEAR_SINGLE_BRANCH_PROFILE, type DataProfile } from './footprint';
 import { resolveMongodPath, startInstance, type InstanceMode } from './instance';
-import { resolveMigrationsDir } from './runtime-paths';
+import { resolveMigrationsDir, resolvePrintTemplatesDir } from './runtime-paths';
 import { assertDataRootPath, layoutFor, resolveDataRoot } from './paths';
 import { installLicenseFile } from './license-file';
 import { runPreflight, type PreflightResult } from './preflight';
+import { describePrintTemplateInstall, installPrintTemplates } from './print-templates';
 import {
   buildExpectedSchema,
   compareSchema,
@@ -124,10 +125,26 @@ export async function provisionLocalInstance(options: ProvisionOptions = {}): Pr
     };
   }
 
-  for (const dir of [layout.root, layout.dataDir, layout.logDir, layout.backupDir, layout.configDir]) {
+  for (const dir of [
+    layout.root,
+    layout.dataDir,
+    layout.logDir,
+    layout.backupDir,
+    layout.configDir,
+    layout.templatesDir,
+  ]) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  step('directories', `Created ${layout.root} with data, logs, backups and config folders.`);
+  step('directories', `Created ${layout.root} with data, logs, backups, config and templates folders.`);
+
+  // The print layouts are files the shop may edit, so they are installed as files
+  // and never replaced once edited: an upgrade keeps the shop's invoice.
+  const templates = installPrintTemplates({
+    layout,
+    sourceDir: resolvePrintTemplatesDir(),
+    now: options.now,
+  });
+  step('print-templates', describePrintTemplateInstall(templates));
 
   if (options.license) {
     const installed = await installLicenseFile(options.license.path, {

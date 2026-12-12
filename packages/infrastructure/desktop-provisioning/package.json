@@ -17,6 +17,7 @@
     "@packages/application-sales": "*",
     "@packages/application-sync": "*",
     "@packages/domain-billing": "*",
+    "@packages/domain-printing": "*",
     "@packages/domain-inventory": "*",
     "@packages/domain-sales": "*",
     "@packages/domain-sync": "*",

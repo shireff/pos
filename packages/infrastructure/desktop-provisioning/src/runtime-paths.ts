@@ -74,6 +74,46 @@ export function resolveMigrationsDir(explicit?: string): string {
   );
 }
 
+/** The shipped print layouts as they sit in a repository checkout. */
+function repositoryPrintTemplatesDir(): string | undefined {
+  return moduleRelative('../../../domain/printing/templates');
+}
+
+/** The print layouts as an installed desktop build ships them. */
+function packagedPrintTemplatesDirs(): string[] {
+  const executableDir = process.execPath ? path.dirname(process.execPath) : undefined;
+  if (!executableDir) return [];
+  return [
+    path.join(executableDir, 'resources', 'templates'),
+    path.join(executableDir, 'templates'),
+    path.join(executableDir, 'app', 'templates'),
+  ];
+}
+
+/**
+ * Where the shipped print layouts are, if they travel as files.
+ *
+ * Optional by design: the provisioner can generate the same layouts from the
+ * model it is bundled with, so an install with no resource folder still gets
+ * them. A payload copy wins when it exists, because that is the copy the release
+ * was built with.
+ */
+export function resolvePrintTemplatesDir(): string | undefined {
+  const candidates = [...packagedPrintTemplatesDirs(), repositoryPrintTemplatesDir()].filter(
+    (candidate): candidate is string => Boolean(candidate),
+  );
+  for (const candidate of candidates) {
+    try {
+      if (fs.readdirSync(candidate).some((file) => file.endsWith('.print-template.xml'))) {
+        return path.resolve(candidate);
+      }
+    } catch {
+      // not there; try the next candidate
+    }
+  }
+  return undefined;
+}
+
 /**
  * Where encrypted backups are written.
  *

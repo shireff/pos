@@ -44,6 +44,12 @@ export interface DataLayout {
   readonly mongodPidFile: string;
   readonly masterKeyFile: string;
   readonly licenseFile: string;
+  /**
+   * The print layouts the shop may edit, next to the data rather than inside it:
+   * a file a person opens in a text editor belongs somewhere they can find, and
+   * it is copied with the data folder when the shop moves machine.
+   */
+  readonly templatesDir: string;
 }
 
 /**
@@ -81,6 +87,7 @@ export function layoutFor(root: string): DataLayout {
     mongodPidFile: path.join(resolved, 'logs', 'mongod.pid'),
     masterKeyFile: path.join(configDir, MASTER_KEY_FILE_NAME),
     licenseFile: path.join(resolved, LICENSE_FILE_NAME),
+    templatesDir: path.join(resolved, 'templates'),
   };
 }
 

@@ -10,3 +10,4 @@ export * from './provision';
 export * from './startup-guard';
 export * from './license-file';
 export * from './cloud-config';
+export * from './print-templates';
