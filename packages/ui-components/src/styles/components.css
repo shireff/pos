@@ -726,7 +726,11 @@
    Tokens only, so both themes and both directions follow. */
 .pos-till {
   display: grid;
-  grid-template-rows: auto 1fr;
+  /* The band and the invoice bar are as tall as what they hold; the counter
+     itself takes the rest. With a single row of payments the cart is short, and
+     an `auto 1fr` pair used to hand the leftover height to the invoice bar,
+     leaving a band of empty screen above the search box. */
+  grid-template-rows: auto auto minmax(0, 1fr);
   height: 100%;
   background: var(--color-bg-base);
 }

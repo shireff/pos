@@ -25,6 +25,7 @@ import { findEntryByCode } from '@packages/domain-tax';
 import { summarize, totalsOf, type OpenInvoice } from '@packages/domain-sales';
 import { currencyLabel, numeralsForLocale, useMoney } from '../../money';
 import { decimalInput, localCount } from '../../pos/format';
+import { tendersForCashier } from '../../pos/enabled-tenders';
 import { useHardware, usePlatform } from '../../platform';
 import { useSessionPermissions } from '../../permissions/session-permissions';
 import { useOpenInvoices } from '../../pos/useOpenInvoices';
@@ -59,19 +60,6 @@ const TENDER_LABEL_KEY: Record<TenderType, string> = {
     customer_credit: 'pos.customerCredit',
     store_credit: 'pos.storeCredit',
 };
-
-const TENDER_TYPES: TenderType[] = [
-    'cash',
-    'card',
-    'vodafone_cash',
-    'orange_cash',
-    'etisalat_cash',
-    'we_pay',
-    'instapay',
-    'bank_transfer',
-    'customer_credit',
-    'store_credit',
-];
 
 function toPiasters(value: string): number {
     const n = Math.round(Number(value) * 100);
@@ -690,7 +678,7 @@ export function PosScreen() {
 
                     <h4 className="pos-till__section-title">{t('pos.payments')}</h4>
                     <div className="row" style={{ flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-                        {TENDER_TYPES.filter((tender) => permissions.can(`sales.tender.${tender}`)).map((tender) => (
+                        {tendersForCashier(company, (permission) => permissions.can(permission)).map((tender) => (
                             <button
                                 key={tender}
                                 type="button"

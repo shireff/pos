@@ -10,6 +10,12 @@ export interface CompanyProfile {
   /** The shop's language, which decides the numerals. */
   readonly locale: 'ar' | 'en';
   readonly timezone: string;
+  /**
+   * The payment methods this shop takes, as the tender types the sales model
+   * knows. Absent means cash and card, which is what every till offered before
+   * a shop could choose.
+   */
+  readonly enabledTenderTypes?: readonly string[];
 }
 
 /**

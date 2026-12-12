@@ -31,6 +31,8 @@ interface LocalCompanyRow {
   default_currency?: unknown;
   default_language?: unknown;
   timezone?: unknown;
+  /** The payment methods the shop takes; absent means cash and card. */
+  enabled_tender_types?: unknown;
 }
 
 export type LocalCompanyRead =
@@ -58,6 +60,14 @@ export async function readLocalCompanyProfile(invoke?: Invoke): Promise<LocalCom
         locale: row.default_language === 'en' ? 'en' : 'ar',
         timezone:
           typeof row.timezone === 'string' && row.timezone ? row.timezone : 'Africa/Cairo',
+        // The till offers exactly these; the row's absence leaves the default.
+        ...(Array.isArray(row.enabled_tender_types)
+          ? {
+              enabledTenderTypes: row.enabled_tender_types.filter(
+                (value): value is string => typeof value === 'string',
+              ),
+            }
+          : {}),
       },
     };
   } catch {
