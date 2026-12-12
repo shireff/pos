@@ -378,3 +378,5 @@ export class User {
     this._updatedAt = new Date().toISOString();
   }
 }
+
+export * from './custom-role.aggregate';

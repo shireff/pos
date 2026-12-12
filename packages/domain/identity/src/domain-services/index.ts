@@ -50,3 +50,5 @@ export class PermissionResolver {
     return permissions.has('*') || permissions.has(requiredCode);
   }
 }
+
+export * from './role-ceiling-enforcer.service';
