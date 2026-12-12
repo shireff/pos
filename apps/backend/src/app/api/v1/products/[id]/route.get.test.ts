@@ -3,10 +3,12 @@ import { NextRequest } from 'next/server';
 import { authHeaders } from '../../../../../test-support/auth-token';
 import { GET } from './route';
 import { skipWithoutDatabase } from '../../../../../test-support/database-gate';
+import { ensureTenantFixture } from '../../../../../test-support/tenant-fixture';
 
 describe('GET /api/v1/products/:id', () => {
   it('returns the full product detail', async (ctx) => {
     await skipWithoutDatabase(ctx);
+    await ensureTenantFixture();
     const request = new NextRequest('http://localhost/api/v1/products/product-1', {
       headers: {
         ...authHeaders(['catalog.view']),

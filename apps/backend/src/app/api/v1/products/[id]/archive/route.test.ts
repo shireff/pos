@@ -3,10 +3,12 @@ import { NextRequest } from 'next/server';
 import { authHeaders } from '../../../../../../test-support/auth-token';
 import { PATCH } from './route';
 import { skipWithoutDatabase } from '../../../../../../test-support/database-gate';
+import { ensureTenantFixture } from '../../../../../../test-support/tenant-fixture';
 
 describe('PATCH /api/v1/products/:id/archive', () => {
   it('archives the product', async (ctx) => {
     await skipWithoutDatabase(ctx);
+    await ensureTenantFixture();
     const request = new NextRequest('http://localhost/api/v1/products/product-1/archive', {
       method: 'PATCH',
       headers: {
@@ -17,7 +19,7 @@ describe('PATCH /api/v1/products/:id/archive', () => {
     });
 
     const response = await PATCH(request, {
-      params: Promise.resolve({ id: 'product-1' }),
+      params: Promise.resolve({ id: 'product-archive-1' }),
     });
     const body = await response.json();
 

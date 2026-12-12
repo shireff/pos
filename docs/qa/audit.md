@@ -94,7 +94,7 @@ missing coverage; **Low** = drift.
 | QA-005 | High | `resolveConflict` in the desktop sync slice posted `{ resolution: 'keep_local' }` to a route whose schema accepts `{ winner: 'local' }`, and typed the conflict as `localPayload` / `remotePayload` while the route answers `localValue` / `remoteValue`. Every resolution from the desktop was answered 400. | Fixed |
 | QA-006 | High | `npm run typecheck --workspace @apps/desktop` **fails at the tip**: `DigitalReceiptModal.tsx:237` lacks a return for the two unhandled block kinds. The desktop build gate was red before this audit started. | Fixed |
 | QA-007 | Medium | `GET /api/v1/sync/status` and `/sync/conflicts` caught every error into a `500` carrying the raw driver message. A missing or expired session answered **500, not 401**, in a non-standard envelope. Neither route enforced its own permission code (`sync.status.view`, `sync.conflicts.view`) although the catalogue defines them. | Fixed |
-| QA-008 | Medium | The 19 API-level route tests (`products/*`, `auth/login`) call `skipWithoutDatabase`, so they never run in CI. With a real MongoDB they **fail**: they query tenant `company-1` and a `product-1` that nothing creates — the demo seed creates `demo-company-001`. The API layer has no working contract tests. | Documented, not fixed |
+| QA-008 | Medium | The 19 API-level route tests (`products/*`, `auth/login`) called `skipWithoutDatabase`, so they never ran in CI. With a real MongoDB they **failed**: they queried tenant `company-1` and a `product-1` that nothing created (the demo seed makes `demo-company-001`), and two of them asserted different names for that same id. The API layer had no working contract tests. | Fixed |
 | QA-009 | Low | `packages/infrastructure/desktop-provisioning/schema/expected-schema.json` was stale against the migrations (entries `049`/`050` out of order). Regenerated here; a `--check` in CI would have failed. | Fixed |
 | QA-011 | Critical | `POST /api/v1/stock` (also served at `/stock/adjustments`) validated a `companyId` in the body and handed it to `AdjustStockCommand`. A user of one tenant holding `inventory.adjust` could move **another tenant's stock** by sending that tenant's id. The `GET` on the same route already took the company from the token, so only the write was exposed. | Fixed |
 | QA-012 | Critical | `POST /api/v1/purchase-orders` did the same with `companyId` **and** `requestedByUserId`: a caller could open a purchase order in another tenant and sign it with somebody else's user id. | Fixed |
@@ -125,6 +125,7 @@ Notes on findings that are **not** defects, so nobody re-opens them:
 | QA-011 | Company from the token; the body's `companyId` is accepted and ignored | New `stock/route.company.test.ts`: body naming `company-2` with a `company-1` token executes as `company-1`; body without a company works; empty reason is refused |
 | QA-012 | Company and requester from the token | New `purchase-orders/route.company.test.ts`: body naming another company and another user executes as the token's company and user |
 | QA-013 | The list is filtered to the token's company; the requester is the token's user | New `stock/transfers/route.tenant.test.ts`: another company's transfer is never returned; the transfer is signed by the caller even when the body names someone else |
+| QA-008 | A shared fixture (`test-support/tenant-fixture.ts`) seeds exactly what those tests read — the tenant, the shared product with its variant and a stock movement, one product per mutating test, and the login tenant with a real scrypt hash. Mutating tests own their ids so they cannot fight over one product. Two expectations were wrong and were fixed: the create test sent a bare string where the route reads a localized name pair, and the stock test called a route that reads the company from the token with no session | Proven against a real database: `MONGODB_URI` set, whole apps suite **365 passed / 10 skipped** (the 10 are benchmark and schema-seam suites that skip by design), where before the same run had 19 skipped and 3 failing. Without a database the same files still skip cleanly: 8 passed, 9 skipped, no failures |
 | QA-009 | Regenerated both catalogues: `node scripts/generate-audit-catalog.mjs` (35 codes, up to date) and `node scripts/desktop/generate-schema-manifest.mjs` (86 collections, 156 indexes) | Generator output committed |
 
 Suite after the fixes: **307 files, 1878 passed, 20 skipped** (the 20 are QA-008's
@@ -159,7 +160,7 @@ That is the difference between a guard and a green tick.
 
 | Requirement (Testing.md) | Measured |
 | --- | --- |
-| §3 every endpoint in API.md has a contract test | 163 route handlers; 12 have a route-level test, and the 19 database-gated ones do not currently pass (QA-008) |
+| §3 every endpoint in API.md has a contract test | 163 route handlers; 12 have a route-level test, and the 19 database-gated ones now run and pass against a real database (QA-008). Coverage is still far from "every endpoint in API.md" |
 | §8 every permission code has a 403-without / 200-with test across all system roles | 156 codes; the 403 path is exercised for a handful (customers, inventory, sales, sync after this patch). No matrix-wide test exists |
 | §8 audit tables reject UPDATE/DELETE | not verified here — needs a live database and the migration triggers |
 | §4 ten critical E2E flows | 5 flows have simulation harnesses in `packages/infrastructure/sync`; the rest are not automated |
@@ -186,14 +187,16 @@ That is the difference between a guard and a green tick.
 - `apps/backend/src/app/api/v1/stock/transfers/route.ts` — QA-013
 - `apps/backend/src/app/api/v1/stock/transfers/route.tenant.test.ts` — new, QA-013
 - `apps/backend/src/app/api/tenant-identity.test.ts` — new, QA-014
+- `apps/backend/src/test-support/tenant-fixture.ts` — new, QA-008
+- `apps/backend/src/app/api/v1/products/route.test.ts`, `route.post.test.ts`, `[id]/route.test.ts`, `[id]/route.get.test.ts`, `[id]/stock/route.test.ts`, `[id]/variants/route.test.ts`, `[id]/archive/route.test.ts`, `[id]/barcode/route.test.ts`, `apps/backend/src/app/api/auth/login/route.test.ts` — QA-008
 - `packages/infrastructure/desktop-provisioning/schema/expected-schema.json` — QA-009
 
 ## 7. Remaining risks
 
-1. **The API layer is untested in practice** (QA-008). Everything that depends on
-   a real repository — money, stock, shifts, tenancy filters — is proven only by
-   unit tests against fakes. Until the gated tests get a fixture that seeds the
-   tenant they query, a regression in a Mongo query ships silently.
+1. **Most of the API layer is still untested in practice.** QA-008's fixture
+   turned the 19 gated tests on, and they pass, but 151 of the 163 handlers still
+   have no route-level test, so a regression in a Mongo query outside the product
+   and login paths ships silently.
 2. **Permissions live in the token for 15 minutes.** Revoking a role or a
    permission takes effect at the next refresh, and a disabled user keeps a
    working access token until it expires. Device revocation is handled through
