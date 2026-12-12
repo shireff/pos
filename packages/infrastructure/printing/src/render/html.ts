@@ -31,6 +31,18 @@ export interface HtmlRenderOptions {
 
 const DEFAULT_FAMILY = 'PrintArabic';
 
+/**
+ * Type scale for A5.
+ *
+ * A5 carries the same document on less paper, so its type is smaller. This is a
+ * fit-a-typical-invoice scale (a dozen lines on one page), **not** shrink-to-fit:
+ * a long invoice is allowed to run to a second page, which repeats the document
+ * identity and the column headings, rather than shrinking until the reader
+ * cannot read it. Verified at thirty lines through a real Chrome print
+ * (Printing.md §2.4).
+ */
+const A5_TYPE_SCALE = 0.86;
+
 /** Encodes bytes as base64 without depending on Buffer or btoa. */
 export function toBase64(bytes: Uint8Array): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -68,10 +80,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     footerLines: settings.footerLines,
   });
 
-  // A5 carries the same document on less paper, so its type is scaled down
-  // rather than allowed to spill: at A4 sizes a twelve-line invoice runs to a
-  // second page whose only content is the footer.
-  const paperScale = document.paper === 'A5' ? 0.86 : 1;
+  const paperScale = document.paper === 'A5' ? A5_TYPE_SCALE : 1;
 
   const rows: string[] = [];
   // The totals and the footer are kept together. Without this the browser is
@@ -137,6 +146,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 0.8mm 1.5mm; vertical-align: top; }
   th { font-weight: 700; border-bottom: 0.4pt solid #444; }
+  th.identity { text-align: ${direction === 'rtl' ? 'right' : 'left'}; font-size: ${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt; font-weight: 400; color: #333; padding-bottom: 1.5mm; }
   td.num, th.num { text-align: ${direction === 'rtl' ? 'left' : 'right'}; font-variant-numeric: tabular-nums; }
   tr { break-inside: avoid; }
   .strong { font-weight: 700; }
@@ -187,8 +197,19 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
         )
         .join('\n');
     case 'table': {
+      // The document identity rides in the table head because a head repeats on
+      // every printed page. A second page that shows only column headings leaves
+      // the reader unable to tell which invoice it belongs to.
+      const identity = [
+        escapeHtml(document.company.companyName),
+        escapeHtml(document.title),
+        document.reference ? escapeHtml(document.reference) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
       const header = block.showHeader
-        ? `<thead><tr>${block.columns
+        ? `<thead><tr><th class="identity" colspan="${block.columns.length}">${identity}</th></tr>` +
+          `<tr>${block.columns
             .map((column) => `<th class="${column.align === 'end' ? 'num' : ''}">${escapeHtml(column.label)}</th>`)
             .join('')}</tr></thead>`
         : '';

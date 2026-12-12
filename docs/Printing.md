@@ -73,7 +73,22 @@ The browser's own text stack shapes Arabic correctly, so this path does not shap
 
 `printHtmlViaIframe` prints it from a hidden iframe rather than `window.open`, because popup blockers reject a new window opened outside a click.
 
-**What is verified:** the produced HTML is asserted to carry `dir="rtl" lang="ar"`, both embedded weights, no network URLs, and the document's page size. **What is not verified:** the visual result in a real browser. This is the one claim in this lane I did not check with my own eyes; see §6.
+**Verified by printing it.** The HTML is printed through real Chrome (`--headless --print-to-pdf`), which is the print path itself, and the resulting PDFs are rendered and inspected at A4 and A5, twelve lines and thirty lines. Three defects were found that way and none of them by an assertion:
+
+1. Only the title carried the centre class, so the branch line, the address, the closing line and the licence line came out right-aligned while the printed receipt centred them. The same document looked different depending on which path printed it.
+2. An A5 invoice ran to a second page whose only content was the footer.
+3. A thirty-line A5 invoice paginated correctly but the continuation page showed only column headings, so a detached page did not say which invoice it belonged to.
+
+**Pagination, decided rather than fudged.** A5 type is scaled by `A5_TYPE_SCALE = 0.86`, which is a fit-a-typical-invoice scale, not shrink-to-fit. A long invoice is *allowed* to run to a second page: the type never shrinks to force a fit, because unreadable print in a busy shop is worse than a second page. What the second page guarantees, verified at thirty lines:
+
+- the document identity (company · document title · reference) repeats in the table head, so a detached page is identifiable;
+- the column headings repeat;
+- no table row is split across the break (`tr { break-inside: avoid }`);
+- the totals and the footer travel together in one unbreakable group (`break-inside: avoid`), so the footer is never alone on a page.
+
+The one redundancy this creates: on page one the identity line sits under the letterhead that already carries the same information. It is small and quiet, and it is the price of page two being identifiable at all.
+
+**Not achievable in HTML print:** page numbers. Chromium does not implement `@page` margin boxes or `string-set`, so there is no standards route to "page 2 of 3". The PDF path can do it; the browser path cannot, and pretending otherwise with a fixed-position element would be a layout trick that breaks on other engines.
 
 ### 2.5 PDF — produced in code with the font embedded (`render/pdf.ts`)
 
@@ -184,7 +199,6 @@ Index: `{ company_id: 1 }`. One document per branch, so `_id` is the branch id a
 
 ## 6. Deliberately not done
 
-- **Browser print path not visually verified.** The HTML is asserted structurally; I did not open it in a real browser and look at it. The PDF and the 80mm raster were both rendered and inspected.
 - **No PDF font subsetting.** Each PDF embeds both weights whole (~850 KB). Correct, but heavy for a receipt. The next step is a TrueType subsetter keeping glyph ids stable with a `CIDToGIDMap` stream.
 - **No `branch_print_settings` collection or migration.** The shape is above; the persistence lane owns the adapter and the schema manifest.
 - **No print job log adapter.** The port exists (`PrintJobLogRepository`); no storage implementation.

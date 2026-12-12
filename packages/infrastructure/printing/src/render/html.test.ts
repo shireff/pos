@@ -141,3 +141,53 @@ describe('renderHtml page breaking', () => {
     expect(a5).toContain('font-size: 9.03pt');
   });
 });
+
+describe('renderHtml long documents', () => {
+  const manyLines = (count: number): PrintDocument =>
+    buildInvoiceDocument(
+      {
+        orderId: 'ORD-LONG',
+        lines: Array.from({ length: count }, (_, index) => ({
+          name: `صنف رقم ${index + 1}`,
+          qty: 1,
+          unitPricePiasters: 1000 + index,
+          lineTotalPiasters: 1000 + index,
+        })),
+        subtotalPiasters: 100000,
+        grandTotalPiasters: 100000,
+        createdAt: '2026-12-12T10:30:00+02:00',
+      },
+      { company, locale: 'ar', numerals: 'arabic-indic', currencyCode: 'EGP', timeZone: 'Africa/Cairo' },
+      'A5',
+    );
+
+  const options = {
+    settings: resolvePrintSettings('invoice-a5'),
+    fontBytes: new Uint8Array([0]),
+    boldFontBytes: new Uint8Array([0]),
+  };
+
+  it('repeats the document identity in the table head so a second page is identifiable', () => {
+    // The table head repeats on every printed page; a continuation page that
+    // showed only column headings would not say which invoice it belonged to.
+    const html = renderHtml(manyLines(30), options);
+    const head = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    expect(head).toContain('class="identity"');
+    expect(head).toContain('متجر الشرق');
+    expect(head).toContain('ORD-LONG');
+  });
+
+  it('prints every line of a long invoice rather than dropping the overflow', () => {
+    const html = renderHtml(manyLines(30), options);
+    const body = html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
+    const rowCount = (body.match(/<tr>/g) ?? []).length;
+    expect(rowCount).toBe(30);
+  });
+
+  it('keeps the column headings in the same head as the identity row', () => {
+    const html = renderHtml(manyLines(30), options);
+    const head = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    expect(head).toContain('الصنف');
+    expect(head.indexOf('identity')).toBeLessThan(head.indexOf('الصنف'));
+  });
+});
