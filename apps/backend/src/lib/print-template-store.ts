@@ -67,17 +67,23 @@ export class PrintTemplateRevisionConflictError extends DomainError {
   }
 }
 
+interface CompanyRow {
+  readonly _id: string;
+  readonly eta_enabled?: boolean;
+  readonly print_template?: Record<string, unknown>;
+}
+
 export class MongoPrintTemplateStore {
   /** The tenant's e-invoicing flag, which decides what may not be removed. */
   private async eInvoicingEnabled(companyId: string): Promise<boolean> {
     const db = await getMongoDb();
-    const company = await db.collection<Record<string, unknown>>('companies').findOne({ _id: companyId });
+    const company = await db.collection<CompanyRow>('companies').findOne({ _id: companyId });
     return company?.eta_enabled === true;
   }
 
   private async record(companyId: string): Promise<StoredPrintTemplateRecord | null> {
     const db = await getMongoDb();
-    const company = await db.collection<Record<string, unknown>>('companies').findOne({ _id: companyId });
+    const company = await db.collection<CompanyRow>('companies').findOne({ _id: companyId });
     const stored = company?.print_template as Record<string, unknown> | undefined;
     if (!stored) return null;
     return {
@@ -144,11 +150,11 @@ export class MongoPrintTemplateStore {
     };
 
     const db = await getMongoDb();
-    const company = await db.collection<Record<string, unknown>>('companies').findOne({ _id: input.companyId });
-    const previous = company?.print_template as { history?: unknown[] } | undefined;
+    const company = await db.collection<CompanyRow>('companies').findOne({ _id: input.companyId });
+    const previous = company?.print_template as { history?: unknown[]; template?: unknown } | undefined;
     const history = Array.isArray(previous?.history) ? previous.history : [];
 
-    await db.collection('companies').updateOne(
+    await db.collection<CompanyRow>('companies').updateOne(
       { _id: input.companyId },
       {
         $set: {
@@ -201,7 +207,7 @@ export class MongoPrintTemplateStore {
       throw new PrintTemplateRevisionConflictError(currentRevision);
     }
     const db = await getMongoDb();
-    await db.collection('companies').updateOne(
+    await db.collection<CompanyRow>('companies').updateOne(
       { _id: input.companyId },
       { $set: { print_template: { template: null, revision: currentRevision + 1, updated_at: new Date().toISOString() } } },
     );

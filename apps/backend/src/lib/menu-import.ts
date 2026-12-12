@@ -45,7 +45,7 @@ import type {
   MenuTemplateFile,
   MenuTemplateWriter,
 } from '@packages/application-catalog';
-import { getMongoDb } from './cloud-db';
+import { getMongoDb, initMongoConnection } from './cloud-db';
 
 /** Reads an `.xlsx` upload, or a CSV for a shop that saved the sheet as text. */
 export class WorkbookMenuImportSourceReader implements MenuImportSourceReader {
@@ -183,8 +183,9 @@ export class MongoMenuCatalogReader implements MenuImportCatalogReader {
  */
 export class MongoMenuImportWriter implements MenuImportWriter {
   public async apply(changeSet: MenuImportChangeSet): Promise<void> {
-    const db = await getMongoDb();
-    const session = db.client.startSession();
+    const connection = await initMongoConnection();
+    const db = connection.db();
+    const session = connection.getClient().startSession();
     const now = new Date();
 
     try {

@@ -100,7 +100,7 @@ export function renderInvoicePreview(
 export function createInvoicePreviewRenderer(
   options: InvoicePreviewOptions = {},
 ): { render: (template: TenantPrintTemplate) => string; ready: Promise<void> } {
-  let fontBytes = new Uint8Array(0);
+  let fontBytes: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
   // The caller awaits `ready` and re-renders; the bytes are then already here, so
   // the second render draws the real face instead of a substitute.
   const ready = loadFontBytes('regular')
