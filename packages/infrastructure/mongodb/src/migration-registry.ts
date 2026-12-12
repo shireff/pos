@@ -112,6 +112,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '021_sync_inbox_backlog_index',
     note: 'Phase 19 index audit: pending backlog scan, plus the source_device_id index the device_id one should have been.',
   },
+  {
+    name: '022_stock_movement_occurred_at_property',
+    note: 'Declares occurred_at in the stock_movement_events validator; 005 required it but forbade it, so no sale could be recorded on a fresh database.',
+  },
 ];
 
 /**
