@@ -1,5 +1,5 @@
-import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
+import { getActorId, getCompanyId } from '../../../../../lib/auth';
 import { MergeCustomersCommand } from '@packages/application-crm';
 import { assertCustomersPermission } from '../../../../../lib/customers-permissions';
 import { handleApiError, ValidationError } from '../../../../../lib/errors';
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       companyId: getCompanyId(request),
       sourceId: parsed.data.sourceId,
       targetId: parsed.data.targetId,
-      performedByUserId: 'system',
+      performedByUserId: getActorId(request),
     });
 
     return NextResponse.json({ success: true, data: result });

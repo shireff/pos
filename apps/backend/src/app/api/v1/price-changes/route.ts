@@ -1,5 +1,6 @@
-import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
+import { getActorId, getCompanyId } from '../../../../lib/auth';
+import { recordAuditEntry } from '../../../../lib/audit-log';
 import {
   RequestPriceChangeCommand,
 } from '@packages/application-tax';
@@ -33,9 +34,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       variantId: parsed.data.variantId,
       oldPricePiasters: parsed.data.oldPricePiasters,
       newPricePiasters: parsed.data.newPricePiasters,
-      requestedByUserId: 'system',
+      requestedByUserId: getActorId(request),
       notes: parsed.data.notes,
       autoApproveThresholdPiasters: parsed.data.autoApproveThresholdPiasters,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'product.price_changed',
+      entityType: 'price_change',
+      entityId: priceChange.id,
+      before: { oldPricePiasters: parsed.data.oldPricePiasters },
+      after: {
+        newPricePiasters: parsed.data.newPricePiasters,
+        status: priceChange.status,
+        requestedByUserId: getActorId(request),
+      },
     });
 
     return NextResponse.json({ success: true, data: priceChange }, { status: 201 });

@@ -1,5 +1,6 @@
-import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
+import { getActorId, getCompanyId } from '../../../../../../lib/auth';
+import { recordAuditEntry } from '../../../../../../lib/audit-log';
 import { ApprovePriceChangeCommand } from '@packages/application-tax';
 import { MongoPriceChangeRepository } from '@packages/infrastructure-mongodb';
 import { assertPricingPermission } from '../../../../../../lib/pricing-permissions';
@@ -27,7 +28,15 @@ export async function POST(
     const priceChange = await command.execute({
       id: parsed.data.id,
       companyId: getCompanyId(request),
-      approvedByUserId: 'system',
+      approvedByUserId: getActorId(request),
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'product.price_changed',
+      entityType: 'price_change',
+      entityId: priceChange.id,
+      before: { status: 'pending' },
+      after: { status: priceChange.status, approvedByUserId: getActorId(request) },
     });
 
     return NextResponse.json({ success: true, data: priceChange });
