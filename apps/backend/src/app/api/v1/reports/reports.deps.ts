@@ -16,6 +16,7 @@ import {
 } from '@packages/infrastructure-mongodb';
 import {
   MongoDailySalesRollupRepository,
+  MongoShiftSummaryRollupRepository,
   MongoMonthlySalesRollupRepository,
   MongoInventoryValuationSnapshotRepository,
   MongoEmployeePerformanceSnapshotRepository,
@@ -45,6 +46,7 @@ export interface SalesRepos {
 
 export interface ReportsRepos {
   dailySalesRollupRepo: MongoDailySalesRollupRepository;
+  shiftSummaryRepo: MongoShiftSummaryRollupRepository;
   monthlySalesRollupRepo: MongoMonthlySalesRollupRepository;
   inventoryValuationRepo: MongoInventoryValuationSnapshotRepository;
   employeePerformanceRepo: MongoEmployeePerformanceSnapshotRepository;
@@ -76,6 +78,7 @@ export function getReportsRepos(): ReportsRepos {
 
   return {
     dailySalesRollupRepo: new MongoDailySalesRollupRepository(),
+    shiftSummaryRepo: new MongoShiftSummaryRollupRepository(),
     monthlySalesRollupRepo: new MongoMonthlySalesRollupRepository(),
     inventoryValuationRepo: new MongoInventoryValuationSnapshotRepository(),
     employeePerformanceRepo: new MongoEmployeePerformanceSnapshotRepository(),

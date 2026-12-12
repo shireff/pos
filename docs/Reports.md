@@ -86,7 +86,16 @@ Each report below defines: purpose, default filters, key columns/metrics, minimu
 - **Metrics:** order count, average lead time, on-time %, price variance per item over time, open/overdue purchase orders.
 - **Permission:** `reports.view.purchasing`.
 
-### 2.11 Store Health Dashboard
+### 2.11 Shift Summary
+
+- **Purpose:** one shift's takings and the cash reconciliation that goes with them. The end-of-shift view, and the answer to "what did this shift do" from a report reader rather than from the POS screen.
+- **Filters:** `ref` (`current` for the caller's open shift, a number for that shift of the branch's day, or a shift session id), `branchId` (needed to number shifts), `date` (day to number within, default today).
+- **Metrics:** the same figures the Daily Sales Summary reports for the same orders: orders, gross revenue, tax, discounts and the payment-method split, plus opening float, counted cash, expected cash and variance, and approved returns.
+- **Read model:** `shift_summary_rollup`, keyed by company, branch, shift session and cashier. Written as tenders land (`OrderCompleted`, `ReturnApproved`) and settled at close with the float and the counted cash; a shift that closes with no recorded tenders is folded from the orders that carry its id.
+- **Permission:** `sales.shift.reconciliation.view` or `reports.view.sales`. A caller holding only the reconciliation permission resolves their own shifts; another cashier's shift reads as "no such shift" (Permission_Matrix.md §5).
+- **Endpoint:** `GET /v1/reports/shift-summary` (API.md §4.6).
+
+### 2.12 Store Health Dashboard
 
 - Not a tabular report but the composite dashboard defined in AI.md §7 / UI_UX.md §2.5. Included here for completeness of the KPI registry (§3) since its sub-scores are computed from the same read models as the reports above.
 
@@ -105,6 +114,9 @@ A single source of truth for every metric name used across reports and dashboard
 | Return Rate          | returned units / sold units, per cashier or product                           | `returns`, `order_lines`                     |
 | Customer Repeat Rate | customers with ≥2 orders in period / total identified customers with ≥1 order | `orders`, `customers`                        |
 | On-Time Delivery %   | POs received by expected date / total POs received                            | `purchase_orders`                            |
+| Shift Cash Variance  | Counted cash − (opening float + cash taken − cash refunded)                   | `shift_summary_rollup`                       |
+| Expected Drawer Cash | opening float + cash taken − cash refunded                                    | `shift_summary_rollup`                       |
+| Shift Average Basket | shift gross revenue / shift transaction count                                 | `shift_summary_rollup`                       |
 | Store Health Score   | weighted composite of Sales/Inventory/Financial/Employee/Customer sub-scores  | AI.md §7                                     |
 
 Every KPI formula change is a documentation change to this table in the same PR that changes the code (per the Implementation_Pipeline.md §4 documentation-drift rule).
@@ -113,7 +125,7 @@ Every KPI formula change is a documentation change to this table in the same PR 
 
 - **Owner Dashboard (Desktop, default landing for Owner role):** Net Sales (today/week/month toggle), Store Health gauge, Branch Comparison mini-widget (if multi-branch), pending-approval queue count.
 - **Branch Manager Dashboard:** Daily Sales Summary widget, Stock alerts (below reorder point), Employee Performance mini-table, pending approvals for that branch only.
-- **Cashier Shift Summary (end-of-shift, POS module):** own transaction count, cash-drawer expected-vs-actual, no cross-cashier or financial data (role-scoped per UI_UX.md §1).
+- **Cashier Shift Summary (end-of-shift, POS module):** own transaction count, cash-drawer expected-vs-actual, no cross-cashier or financial data (role-scoped per UI_UX.md §1). Reads the Shift Summary report (§2.11), so the drawer figures on the dashboard and in the report are the same numbers.
 - **Store Health Dashboard:** as specified in UI_UX.md §2.5 and AI.md §7.
 
 ## 5. Scheduling & Delivery

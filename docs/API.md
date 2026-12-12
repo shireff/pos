@@ -129,6 +129,7 @@ Sync classes: `purchase_orders` and `supplier_invoices` are **Class B** (field-l
 ### 4.6 Reports
 
 - `GET /v1/reports/daily-sales?branchId=&date=`
+- `GET /v1/reports/shift-summary?ref=current|3|<shiftSessionId>&branchId=&date=`, one shift's takings in the daily report's figures, plus opening float, counted cash and variance
 - `GET /v1/reports/profit-loss?from=&to=`
 - All report endpoints support `?format=json|pdf|csv` and `?schedule=` for registering a recurring delivery (see Notifications.md). Reports remain readable even during a `TRIAL_EXPIRED`/`ACCOUNT_SUSPENDED` lockout (§4.8) — a locked-out owner can always see their own historical data.
 
