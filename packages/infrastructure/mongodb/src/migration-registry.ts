@@ -160,6 +160,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '032_zero_total_sale',
     note: 'A giveaway is a real sale: orders.grand_total may be zero so a zero-value sale with stock and a receipt can be recorded.',
   },
+  {
+    name: '041_tax_exemption_schema',
+    note: 'Tax exemption: the settings collection (platform grant, tenant value, branch override), products.tax_exemption, and the treatment each order line recorded. Renumbered from 029, which licensing had already taken.',
+  },
 ];
 
 /**

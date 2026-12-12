@@ -1,4 +1,5 @@
 import { Identifier } from '@packages/shared-kernel';
+import type { ExemptionTreatment, TaxMarket } from '@packages/domain-tax';
 import {
   ProductVariant,
   ProductVariantProps,
@@ -8,6 +9,25 @@ import {
 } from '../entities';
 
 export type ProductType = 'simple' | 'variant' | 'bundle';
+
+/**
+ * A product's tax exemption, as the shop chose it.
+ *
+ * Held as one value rather than four loose columns so it cannot be half-set:
+ * an entry code with no market, or a treatment with no provision, would print a
+ * statement nobody can defend. `effectiveFrom` is when it starts applying to
+ * sales; it never reaches backwards into an invoice already issued.
+ */
+export interface ProductTaxExemption {
+  readonly market: TaxMarket;
+  /** Code of the schedule entry, e.g. `eg-exempt-19`. */
+  readonly entryCode: string;
+  readonly treatment: ExemptionTreatment;
+  /** ISO instant from which new sales apply the exemption. */
+  readonly effectiveFrom: string;
+  readonly setByUserId: string;
+  readonly setAt: string;
+}
 
 export interface ProductProps {
   id: string;
@@ -27,6 +47,7 @@ export interface ProductProps {
   isSerialized: boolean;
   requiresBatchTracking: boolean;
   isDeleted: boolean;
+  taxExemption?: ProductTaxExemption | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -44,6 +65,7 @@ export class Product {
   public readonly isSerialized: boolean;
   public readonly requiresBatchTracking: boolean;
   private _isDeleted: boolean;
+  private _taxExemption: ProductTaxExemption | null;
   public readonly createdAt: string;
   private _updatedAt: string;
 
@@ -64,6 +86,7 @@ export class Product {
     this.isSerialized = props.isSerialized;
     this.requiresBatchTracking = props.requiresBatchTracking;
     this._isDeleted = props.isDeleted;
+    this._taxExemption = props.taxExemption ?? null;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
   }
@@ -116,6 +139,48 @@ export class Product {
   }
   public get isDeleted(): boolean {
     return this._isDeleted;
+  }
+  public get taxExemption(): ProductTaxExemption | null {
+    return this._taxExemption;
+  }
+
+  /**
+   * Marks the product exempt under one schedule entry.
+   *
+   * The caller has already checked that the tenant's market owns this entry and
+   * that the exemption switch is on for the tenant; this method only refuses a
+   * record that could not be printed as a statement. It takes effect from now
+   * for new sales and never rewrites a sale already recorded.
+   */
+  public markTaxExempt(input: {
+    market: TaxMarket;
+    entryCode: string;
+    treatment: ExemptionTreatment;
+    setByUserId: string;
+    effectiveFrom?: string;
+  }): void {
+    if (!input.entryCode.trim()) throw new Error('A tax exemption needs a schedule entry');
+    if (input.treatment !== 'exempt' && input.treatment !== 'zero_rated')
+      throw new Error('A tax exemption is either exempt or zero-rated');
+    const now = new Date().toISOString();
+    const effectiveFrom = input.effectiveFrom ?? now;
+    if (Number.isNaN(Date.parse(effectiveFrom)))
+      throw new Error('Tax exemption effectiveFrom must be an ISO instant');
+    this._taxExemption = {
+      market: input.market,
+      entryCode: input.entryCode,
+      treatment: input.treatment,
+      effectiveFrom,
+      setByUserId: input.setByUserId,
+      setAt: now,
+    };
+    this._updatedAt = now;
+  }
+
+  /** Removes the exemption. Sales already recorded keep the treatment they recorded. */
+  public clearTaxExemption(): void {
+    this._taxExemption = null;
+    this._updatedAt = new Date().toISOString();
   }
   public get updatedAt(): string {
     return this._updatedAt;

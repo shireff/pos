@@ -208,6 +208,16 @@ export class MongoProductRepository {
         isSerialized: doc.is_serialized ?? false,
         requiresBatchTracking: doc.requires_batch_tracking ?? false,
         isDeleted: doc.is_deleted ?? false,
+        taxExemption: doc.tax_exemption
+          ? {
+              market: doc.tax_exemption.market,
+              entryCode: doc.tax_exemption.entry_code,
+              treatment: doc.tax_exemption.treatment,
+              effectiveFrom: doc.tax_exemption.effective_from?.toISOString?.() ?? String(doc.tax_exemption.effective_from),
+              setByUserId: doc.tax_exemption.set_by_user_id,
+              setAt: doc.tax_exemption.set_at?.toISOString?.() ?? String(doc.tax_exemption.set_at),
+            }
+          : null,
         createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
         updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),
       },
@@ -324,11 +334,27 @@ export class MongoProductRepository {
           is_serialized: snap.isSerialized,
           requires_batch_tracking: snap.requiresBatchTracking,
           is_deleted: snap.isDeleted,
+          // Written as an object so a product cannot end up exempt with no
+          // entry, and cleared with $unset so "not exempt" is a missing field
+          // rather than a null the validator has to accept.
+          ...(snap.taxExemption
+            ? {
+                tax_exemption: {
+                  market: snap.taxExemption.market,
+                  entry_code: snap.taxExemption.entryCode,
+                  treatment: snap.taxExemption.treatment,
+                  effective_from: new Date(snap.taxExemption.effectiveFrom),
+                  set_by_user_id: snap.taxExemption.setByUserId,
+                  set_at: new Date(snap.taxExemption.setAt),
+                },
+              }
+            : {}),
           updated_at: new Date(),
         },
         $setOnInsert: {
           created_at: new Date(),
         },
+        ...(snap.taxExemption ? {} : { $unset: { tax_exemption: '' } }),
       },
       { upsert: true },
     );

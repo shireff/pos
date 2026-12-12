@@ -40,3 +40,42 @@ export interface UnitOfMeasureRepository {
   findByProduct(productId: string): Promise<UnitOfMeasure[]>;
   save(unit: UnitOfMeasure): Promise<void>;
 }
+
+// ─── Tax exemption (Phase 11 extension) ──────────────────────────────────────
+
+import type { SettingValue } from '@packages/domain-settings';
+
+/**
+ * Reads a setting for a tenant, already resolved across the three layers.
+ *
+ * Declared here rather than importing the settings infrastructure, so the
+ * catalog lane does not depend on how settings happen to be stored.
+ */
+export interface SettingReader {
+  readSetting(
+    key: string,
+    companyId: string,
+    branchId?: string | null,
+  ): Promise<{ value: SettingValue; source: string }>;
+}
+
+/**
+ * Where a tax-exemption change is recorded.
+ *
+ * A shop has to be able to answer "who marked this exempt, when, and under
+ * which category" long after the fact, so the audit entry is a required
+ * collaborator of the use case, not something a route remembers to add.
+ */
+export interface TaxExemptionAuditPort {
+  record(entry: {
+    companyId: string;
+    productId: string;
+    action: 'tax_exemption_set' | 'tax_exemption_cleared';
+    actorUserId: string;
+    market: 'EG' | 'SA' | null;
+    entryCode: string | null;
+    treatment: 'exempt' | 'zero_rated' | null;
+    effectiveFrom: string | null;
+    at: string;
+  }): Promise<void>;
+}

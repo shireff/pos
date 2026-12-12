@@ -12,7 +12,9 @@
   "dependencies": {
     "@packages/application-sync": "*",
     "@packages/domain-catalog": "*",
-    "@packages/shared-kernel": "*"
+    "@packages/shared-kernel": "*",
+    "@packages/domain-tax": "*",
+    "@packages/domain-settings": "*"
   },
   "devDependencies": {
     "typescript": "^5.4.5"
