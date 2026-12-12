@@ -211,6 +211,7 @@ landed with the posting that uses it:
 | 117 | أمانات مدفوعة | asset | debit | a payment voucher for a deposit paid |
 | 216 | ضريبة خصم وإضافة | liability | credit | paying a supplier with tax withheld |
 | 217 | أمانات محتجزة | liability | credit | a receipt voucher for a deposit held |
+| 118 | بضاعة مسلمة ولم تُفوتر | asset | debit | a delivery note, until its invoice follows |
 
 ### The postings
 
@@ -251,3 +252,20 @@ a retried request posts nothing new. The credit note takes its tax from the note
 itself; a note that states none is read as a net return.
 
 | a supplier payment | `LedgerPostingSupplierLedgerRepository.append`, behind `POST /api/v1/suppliers/:id/payments` | the gross settles 211, and the withheld tax and the discount stay on 216 and 46 |
+| a delivery note | the wholesale document's write path | the cost leaves stock into 118, and nothing else moves |
+| the invoice for a delivery | the same write path, when the invoice follows | the sale posts in full and 118 empties into cost of sales |
+
+### Goods delivered before the invoice
+
+A wholesale counter hands over the goods and invoices days later. Until the invoice
+exists there is no revenue, no tax and no receivable, but the stock has gone, so the
+cost sits in 118 بضاعة مسلمة ولم تُفوتر:
+
+| event | debit | credit |
+|---|---|---|
+| delivery note, cost 4000 | 118 4000 | 113 4000 |
+| invoice follows: 6000 net, 840 tax, cost 4000 | 112 6840, 51 4000 | 41 6000, 212 840, 118 4000 |
+
+After both, 118 reads zero. A delivery that is never invoiced leaves its cost in 118,
+which is the number somebody has to chase, and that is the point of the account.
+`goods-delivered.test.ts` asserts both postings and the zero.

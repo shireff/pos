@@ -37,6 +37,14 @@ export const DEFAULT_CHART: readonly DefaultAccountDefinition[] = [
   { code: '115', name: 'ضريبة القيمة المضافة على المشتريات', nameEn: 'VAT on purchases', type: 'asset', parentCode: '11', role: 'vat_input' },
   { code: '116', name: 'مصروفات مدفوعة مقدماً', nameEn: 'Prepaid expenses', type: 'asset', parentCode: '11', role: 'prepaid_expenses' },
   { code: '117', name: 'أمانات مدفوعة', nameEn: 'Deposits paid', type: 'asset', parentCode: '11', role: 'deposits_paid' },
+  {
+    code: '118',
+    name: 'بضاعة مسلمة ولم تُفوتر',
+    nameEn: 'Goods delivered not invoiced',
+    type: 'asset',
+    parentCode: '11',
+    role: 'goods_delivered_not_invoiced',
+  },
   { code: '12', name: 'الأصول الثابتة', nameEn: 'Fixed assets', type: 'asset', parentCode: '1', role: null },
   { code: '121', name: 'أصول ثابتة', nameEn: 'Fixed assets', type: 'asset', parentCode: '12', role: null },
 

@@ -15,3 +15,4 @@ export * from './domain-services/amount-in-words';
 export * from './domain-services/posting-map';
 export * from './domain-services/settlement';
 export * from './domain-services/stock-and-settlement';
+export * from './domain-services/goods-delivered';

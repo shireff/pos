@@ -68,6 +68,8 @@ export type AccountRole =
   | 'withholding_tax'
   | 'deposits_paid'
   | 'deposits_held'
+  /** Goods that left the shop before their invoice: an asset, not a sale yet. */
+  | 'goods_delivered_not_invoiced'
   /** Where a drawer that is short or over at closing puts the difference. */
   | 'cash_variance';
 
@@ -103,6 +105,7 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
   'withholding_tax',
   'deposits_paid',
   'deposits_held',
+  'goods_delivered_not_invoiced',
   'cash_variance',
 ];
 
