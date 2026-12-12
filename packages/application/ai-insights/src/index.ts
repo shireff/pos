@@ -1,3 +1,4 @@
+export * from './ports/recommendation-repository';
 export * from './features';
 export * from './query-assistant/query-assistant.command';
 export * from './query-assistant/query-assistant.handler';

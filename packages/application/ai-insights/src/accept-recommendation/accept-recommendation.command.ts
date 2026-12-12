@@ -8,4 +8,6 @@ export interface AcceptRecommendationCommand {
 export interface AcceptRecommendationResult {
   success: boolean;
   appliedCommand?: string;
+  /** Why the acceptance was refused, when it was. Never set on success. */
+  reason?: string;
 }
