@@ -8,6 +8,8 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
 
+mod company;
+
 #[derive(Debug, Serialize, Deserialize)]
 struct AuthUser {
     id: String,
@@ -104,6 +106,22 @@ fn desktop_health_status() -> serde_json::Value {
     })
 }
 
+// ─── Company row (currency, language, timezone) ───────────────────────────────
+
+/// The tenant's company row for the screens that show money and language.
+///
+/// Contract: no arguments; `{ _id, name, business_type, default_currency,
+/// default_language, timezone }` or null when there is no row yet; an error
+/// string when the local database cannot be read.
+#[tauri::command]
+fn get_company_row(app_handle: tauri::AppHandle) -> Result<Option<company::CompanyRow>, String> {
+    let (uri, db_name) = company::local_database(DATA_ROOT);
+    let company_id = auth_session_path(&app_handle)
+        .ok()
+        .and_then(|path| company::company_id_from_session_file(&path));
+    company::read_company_row(&uri, &db_name, company_id.as_deref())
+}
+
 // ─── Local data folder gate ───────────────────────────────────────────────────
 
 /// The product's data folder. Mirrors DEFAULT_DATA_ROOT in
@@ -168,6 +186,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             health_check,
             data_root_status,
+            get_company_row,
             get_app_data_dir,
             get_auth_session,
             save_auth_session,

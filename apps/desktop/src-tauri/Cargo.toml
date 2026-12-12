@@ -31,6 +31,9 @@ tauri = { version = "1.6", features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The local database the installer provisions. The sync API keeps the command a
+# plain blocking function, so it does not need an async runtime of its own.
+mongodb = { version = "2.8", default-features = false, features = ["sync"] }
 
 [features]
 # this feature is used for production builds or when `devPath` points to the filesystem
