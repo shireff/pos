@@ -10,7 +10,7 @@ and ends with a working till.
 | --- | --- | --- |
 | `mongod.exe` | MongoDB Community 7.0.14 (SSPL-1.0) | the local database engine |
 | `node.exe` | Node.js 22.24.0 (MIT) | runs the provisioning bundle |
-| `provision.cjs` + `migrations/` + `schema/` | built from this repo | creates the instance, database, collections, indexes and encryption key |
+| `provision.cjs` + `migrations/` + `schema/` + `schemas/` | built from this repo | creates the instance, database, collections, indexes and encryption key, and installs the licence |
 
 `scripts/desktop/fetch-vendor-binaries.mjs` pins both binaries by version and
 SHA-256 and refuses anything else. `scripts/desktop/build-provisioner.mjs` builds
@@ -76,6 +76,26 @@ The installer prints the breakdown.
 - **Uninstall.** Removes the program and stops the service. The data folder is
   kept and the uninstaller says so. Deleting it is a deliberate act by the owner,
   after a backup.
+
+## The licence file
+
+A shop with no internet must be able to sell on the first day, so the signed
+licence travels with the installer.
+
+- Format: `OfflineLicenseFile` from `packages/domain/billing/src/licensing/offline-license.ts`
+  (Ed25519 over the canonical JSON of `payload`). The provisioning code does not
+  define a second format; it calls `verifyOfflineLicense` from that package.
+- Supply it as `license.json` next to the setup executable, or pass
+  `--license <path>` to the provisioner. It is verified against the platform
+  public key the build carries (`SMART_RETAIL_LICENSE_PUBLIC_KEY` /
+  `SMART_RETAIL_LICENSE_KEY_ID`), then copied byte for byte to
+  `C:\SmartRetailOS\config\license.json` with owner-only permissions.
+- Never edited afterwards. An install or upgrade that finds a valid licence keeps
+  it; replacing one is deliberate (`--replace-license`), which is what a renewal
+  is.
+- A file whose payload was edited, or that is signed by another key, is refused
+  and nothing is written. A licence supplied without a public key in the build is
+  also refused: an unverifiable licence is worse than none.
 
 ## Cloud is configuration, not code
 

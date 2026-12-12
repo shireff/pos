@@ -23,6 +23,8 @@ async function main(): Promise<void> {
       dbName: argument('db'),
       mode: process.argv.includes('--service') ? 'service' : 'process',
       dryRun: process.argv.includes('--dry-run'),
+      licensePath: argument('license'),
+      replaceLicense: process.argv.includes('--replace-license'),
       log: json ? undefined : (line) => console.log(line),
     });
     if (json) {

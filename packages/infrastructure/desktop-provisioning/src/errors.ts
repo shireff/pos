@@ -6,7 +6,9 @@ export type ProvisioningErrorCode =
   | 'INSTANCE_UNREACHABLE'
   | 'MIGRATIONS_FAILED'
   | 'SCHEMA_MISMATCH'
-  | 'SERVICE_INSTALL_FAILED';
+  | 'SERVICE_INSTALL_FAILED'
+  | 'LICENSE_INVALID'
+  | 'LICENSE_KEY_INVALID';
 
 /** A provisioning failure that carries a message written for the installer UI. */
 export class ProvisioningError extends Error {

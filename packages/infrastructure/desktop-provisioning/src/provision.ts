@@ -8,6 +8,7 @@ import { ProvisioningError } from './errors';
 import { estimateFootprint, ONE_YEAR_SINGLE_BRANCH_PROFILE, type DataProfile } from './footprint';
 import { resolveMongodPath, startInstance, type InstanceMode } from './instance';
 import { resolveMigrationsDir } from './runtime-paths';
+import { installOfflineLicense } from './license';
 import { assertDataRootPath, layoutFor, resolveDataRoot } from './paths';
 import { runPreflight, type PreflightResult } from './preflight';
 import {
@@ -29,6 +30,9 @@ export interface ProvisionOptions {
   readonly profile?: DataProfile;
   readonly migrationsDir?: string;
   readonly dryRun?: boolean;
+  /** A signed licence file supplied with the installer. Optional. */
+  readonly licensePath?: string;
+  readonly replaceLicense?: boolean;
   readonly now?: Date;
   readonly log?: (line: string) => void;
 }
@@ -187,6 +191,21 @@ export async function provisionLocalInstance(options: ProvisionOptions = {}): Pr
     step('state', `Wrote ${layout.stateFile}.`);
   } finally {
     await client.close();
+  }
+
+  if (options.licensePath) {
+    const licence = await installOfflineLicense({
+      layout,
+      licensePath: options.licensePath,
+      replace: options.replaceLicense,
+      asOf: options.now,
+    });
+    step(
+      'license',
+      licence.keptExisting
+        ? `Kept the existing licence ${licence.path} (${licence.check.status}).`
+        : `Installed the signed licence ${licence.path} (${licence.check.status}, valid to ${licence.check.validTo}).`,
+    );
   }
 
   const runtime = resolveRuntimeEnvironment(written, masterKey.keyHex);

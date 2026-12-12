@@ -30,6 +30,15 @@
   MessageBox MB_ICONSTOP "$1"
 !macroend
 
+; Optional signed licence file shipped next to the setup executable. A shop with
+; no internet must be able to sell from day one, so the licence travels with the
+; installer and is verified against the platform public key at install time.
+!macro SROS_LICENSE_ARGS
+  StrCpy $3 ""
+  IfFileExists "$EXEDIR\license.json" 0 +2
+    StrCpy $3 '--license "$EXEDIR\license.json"'
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   ; Exit code 3 is the pre-flight refusal: not enough space, no write access or a
   ; path that cannot hold a database. Nothing has been written at this point.
@@ -41,7 +50,8 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  !insertmacro SROS_RUN_PROVISIONER "--service"
+  !insertmacro SROS_LICENSE_ARGS
+  !insertmacro SROS_RUN_PROVISIONER "--service $3"
   ${If} $0 != 0
     !insertmacro SROS_SHOW_MESSAGE
     SetErrorLevel 1
