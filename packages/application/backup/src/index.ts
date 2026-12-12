@@ -29,3 +29,25 @@ export type {
 
 export { DeleteBackupHandler } from './delete-backup.command';
 export type { DeleteBackupInput, DeleteBackupOutput } from './delete-backup.command';
+
+export {
+  RollingBackupService,
+  RollingBackupMissingError,
+  RollingBackupDamagedError,
+  isDailyBackupDue,
+  nextDailyRunAt,
+  lastDailyOccurrence,
+  parseDailyAt,
+  DEFAULT_DAILY_AT,
+} from './rolling-backup.service';
+export type {
+  RollingBackupPorts,
+  RollingBackupStore,
+  RollingBackupStoreWrite,
+  RollingBackupRunLog,
+  RollingBackupRun,
+  RollingBackupRunOutcome,
+  RollingBackupOutcomeStatus,
+  RollingBackupStatus,
+  RollingBackupRestoreResult,
+} from './rolling-backup.service';
