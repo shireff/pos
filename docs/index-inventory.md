@@ -46,7 +46,14 @@ idempotent, so re-declaring is harmless; it is only noise in the migration histo
 | --- | --- |
 | `daily_sales_rollup` compound index `(companyId, branchId, date)` | **Present** — `{company_id: 1, branch_id: 1, date: 1}`, unique, `013_reports_schema.ts:107` |
 | `monthly_sales_rollup` compound index `(companyId, branchId, year, month)` | **Present** — `{company_id: 1, branch_id: 1, year: 1, month: 1}`, unique, `013_reports_schema.ts:114` |
-| `stock_items` index `(companyId, warehouseId, quantityOnHand)` for reorder filters | **Not present, and it would not help** — see finding F2 in §5 |
+| `stock_items` index `(companyId, warehouseId, quantityOnHand)` for reorder filters | **Not present, and it would not help** — see finding F2 in §6 |
+
+Three migrations were added after this audit to close the gaps it found, and they are additive:
+`019_stock_items_warehouse_index.ts` (F1), `020_stock_movement_created_at_index.ts` (F3) and
+`021_sync_inbox_backlog_index.ts` (F4). Each finding in §6 records what is still open after them.
+The table in §4 still describes the indexes the pre-existing migrations declare; the three new
+indexes are not added to it, because a reader checking a migration line should find the migration
+that declares it, and these three are the files named here.
 
 ---
 
@@ -219,7 +226,9 @@ and the queries in `packages/infrastructure/mongodb/repositories/`, both outside
 collection scan, and this is the path the phase's "synchronous MongoDB index miss" note points at.
 Fix: add `{warehouse_id: 1, product_id: 1, variant_id: 1}` (or put `company_id` into the query,
 which would let the existing unique index serve it). The second option is cheaper on storage and
-is the one the existing index was designed for.
+is the one the existing index was designed for. **Partially closed:** `019_stock_items_warehouse_index.ts`
+adds the index; changing the queries to include `company_id` is still open and would let the
+existing unique index do the work instead.
 
 **F2 — the reorder index the phase asks for would not be used, because the predicate is evaluated in Node.**
 `findBelowReorderPoint` (`repositories/index.ts:222-250`) loads every `stock_items` row for the
@@ -238,7 +247,8 @@ list but absent from its `properties` map, with `additionalProperties: false`
 `created_at` and never writes `occurred_at` (`repositories/index.ts:11-30`). Read statically that
 validator cannot accept the documents the repository produces. **This needs a live check before
 anyone acts on it** — it is the one finding here that a single insert against a real database
-would settle in seconds.
+would settle in seconds. **Partially closed:** `020_stock_movement_created_at_index.ts` adds the
+`created_at` index the report queries; the schema inconsistency itself is untouched.
 
 **F4 — the sync backlog read has no usable index, and the `sync_inbox` index references a field the collection does not have.**
 `getPending()` queries `{status: 'pending'}` and sorts by `received_at`
@@ -249,7 +259,9 @@ the scan is unbounded. Separately, the `sync_inbox` schema stores the origin dev
 component of that index can never match a document. The outbox schema does use `device_id`
 (`012_sync_schema.ts:35`), so only the inbox side is affected. This matters directly for the
 phase's "4-week sync backlog" item: paginating the backlog does not help if reading the first page
-is a collection scan.
+is a collection scan. **Partially closed:** `021_sync_inbox_backlog_index.ts` adds
+`{status, received_at}` and `{company_id, source_device_id, status, received_at}`; the dead
+`device_id` index is left in place until a profiler check justifies dropping it.
 
 **F5 — one legacy index is dead weight.** `stock_movement_events {warehouse_id, product_variant_id, sequence_no}` (`001_initial_schema.ts:348`) is built on two fields the 005 schema no longer
 populates (`product_variant_id`; the current field is `variant_id`). It still serves a
