@@ -21,7 +21,7 @@ interface SaleLineOverrideRow {
   readonly original_value: number;
   readonly new_value: number;
   readonly overridden_by_user_id: string;
-  readonly reason: string;
+  readonly reason: string | null;
   readonly occurred_at: Date;
 }
 
