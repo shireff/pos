@@ -1,4 +1,4 @@
-import { getCompanyId } from '../../../../../../lib/auth';
+import { getBranchId, getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { RecordSupplierPaymentCommand } from '@packages/application-purchasing';
 import { assertSuppliersPermission } from '../../../../../../lib/suppliers-permissions';
@@ -8,6 +8,8 @@ import {
   MongoSupplierLedgerEntryRepository,
 } from '@packages/infrastructure-mongodb';
 import { RecordSupplierPaymentSchema } from '../../suppliers.schemas';
+import { getAccountingDeps } from '../../../../../../lib/accounting-deps';
+import { LedgerPostingSupplierLedgerRepository } from '../../../../../../lib/accounting-purchase-ledger';
 
 export async function POST(
   request: NextRequest,
@@ -26,13 +28,34 @@ export async function POST(
 
     const data = parsed.data;
     const supplierRepo = new MongoSupplierRepository();
-    const ledgerRepo = new MongoSupplierLedgerEntryRepository();
+    // A payment leaves one drawer or one bank, so it has to name the branch it left:
+    // the session's own branch when the request does not say otherwise.
+    const branchId = data.branchId ?? getBranchId(request);
+    if (!branchId) {
+      throw new ValidationError(
+        'A payment has to say which branch it left: the drawer it came out of is a branch account.',
+      );
+    }
+
+    // The payment posts before the row is written: the supplier's account and the
+    // books move together, and a payment whose parts do not add up never reaches
+    // either of them.
+    const ledgerRepo = new LedgerPostingSupplierLedgerRepository(
+      new MongoSupplierLedgerEntryRepository(),
+      getAccountingDeps().purchaseLedger,
+      0,
+      branchId,
+    );
     const command = new RecordSupplierPaymentCommand(ledgerRepo, supplierRepo);
     const result = await command.execute({
       supplierId: id,
       companyId,
+      grossSettledPiasters: data.grossSettledPiasters,
       amountPiasters: data.amountPiasters,
+      withheldTaxPiasters: data.withheldTaxPiasters ?? 0,
+      discountPiasters: data.discountPiasters ?? 0,
       paymentMethod: data.paymentMethod,
+      branchId,
       referenceNumber: data.referenceNumber,
       notes: data.notes,
     });

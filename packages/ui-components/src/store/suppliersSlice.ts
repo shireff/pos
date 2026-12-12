@@ -243,13 +243,42 @@ export const restoreSupplier = createAsyncThunk<
 
 export const recordSupplierPayment = createAsyncThunk<
   { ledgerEntry: LedgerEntry },
-  { supplierId: string; amountPiasters: number; paymentMethod: string; companyId?: string },
+  {
+    supplierId: string;
+    amountPiasters: number;
+    paymentMethod: string;
+    /**
+     * The gross the payment settles. Defaults to what was paid: a plain payment
+     * settles exactly what left the drawer, and a payment that withholds tax or
+     * takes a discount states the gross and the parts.
+     */
+    grossSettledPiasters?: number;
+    withheldTaxPiasters?: number;
+    discountPiasters?: number;
+    companyId?: string;
+  },
   { rejectValue: string }
->('suppliers/recordPayment', async ({ supplierId, amountPiasters, paymentMethod, companyId }, thunkAPI) => {
+>('suppliers/recordPayment', async (
+  {
+    supplierId,
+    amountPiasters,
+    paymentMethod,
+    grossSettledPiasters,
+    withheldTaxPiasters,
+    discountPiasters,
+    companyId,
+  },
+  thunkAPI,
+) => {
   try {
     const endpoint = buildEndpoint(ApiEndpoints.SupplierPayments, { id: supplierId });
     const response = await client.post(endpoint, {
+      grossSettledPiasters:
+        grossSettledPiasters ??
+        amountPiasters + (withheldTaxPiasters ?? 0) + (discountPiasters ?? 0),
       amountPiasters,
+      withheldTaxPiasters: withheldTaxPiasters ?? 0,
+      discountPiasters: discountPiasters ?? 0,
       paymentMethod,
       companyId: companyId ?? 'company-1',
     });

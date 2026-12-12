@@ -2,6 +2,7 @@ import {
   ChartOfAccounts,
   PurchasePosting,
   PurchaseReturnPosting,
+  SupplierPaymentPosting,
 } from '@packages/domain-accounting';
 import type { AccountRepository, AccountingClock, JournalEntryRepository } from '../ports';
 import { SYSTEM_CLOCK } from '../ports';
@@ -49,6 +50,20 @@ export interface PurchaseReturnPostingInput {
   createdByUserId?: string | null;
 }
 
+/** Money leaving to a supplier: the gross settled, and the parts it was made of. */
+export interface SupplierPaymentPostingInput {
+  companyId: string;
+  branchId: string | null;
+  paymentId: string;
+  reference: string | null;
+  occurredAt: string;
+  grossSettledPiasters: number;
+  paidPiasters: number;
+  withheldTaxPiasters: number;
+  discountPiasters: number;
+  createdByUserId?: string | null;
+}
+
 /**
  * The port the purchasing write path calls.
  *
@@ -59,6 +74,7 @@ export interface PurchaseReturnPostingInput {
 export interface PurchaseLedgerPort {
   postPurchase(input: PurchasePostingInput): Promise<LedgerPostingResult>;
   postPurchaseReturn(input: PurchaseReturnPostingInput): Promise<LedgerPostingResult>;
+  postSupplierPayment(input: SupplierPaymentPostingInput): Promise<LedgerPostingResult>;
 }
 
 /**
@@ -101,6 +117,33 @@ export class PostPurchaseToLedger implements PurchaseLedgerPort {
       sourceReference: input.invoiceNumber,
       occurredAt: input.occurredAt,
       memo: input.invoiceNumber ? `مشتريات ${input.invoiceNumber}` : `مشتريات ${input.invoiceId}`,
+      lines,
+      createdByUserId: input.createdByUserId ?? null,
+    });
+  }
+
+  public async postSupplierPayment(input: SupplierPaymentPostingInput): Promise<LedgerPostingResult> {
+    const chart = ChartOfAccounts.of(await this.accounts.findByCompany(input.companyId));
+    const reference = input.reference ?? input.paymentId;
+    const lines = SupplierPaymentPosting.lines(
+      {
+        branchId: input.branchId ?? '',
+        invoicePiasters: input.grossSettledPiasters,
+        paidPiasters: input.paidPiasters,
+        withheldPiasters: input.withheldTaxPiasters,
+        discountPiasters: input.discountPiasters,
+        reference,
+      },
+      chart,
+    );
+    return this.postEntry.execute({
+      companyId: input.companyId,
+      branchId: input.branchId,
+      sourceType: 'supplier_payment',
+      sourceId: input.paymentId,
+      sourceReference: input.reference,
+      occurredAt: input.occurredAt,
+      memo: `سداد مورد (${reference})`,
       lines,
       createdByUserId: input.createdByUserId ?? null,
     });

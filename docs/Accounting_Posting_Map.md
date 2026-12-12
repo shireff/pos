@@ -249,3 +249,5 @@ The decorators post before the document is written, so a document in the databas
 always has its ledger line, and each posting is idempotent on the document's own id:
 a retried request posts nothing new. The credit note takes its tax from the note
 itself; a note that states none is read as a net return.
+
+| a supplier payment | `LedgerPostingSupplierLedgerRepository.append`, behind `POST /api/v1/suppliers/:id/payments` | the gross settles 211, and the withheld tax and the discount stay on 216 and 46 |

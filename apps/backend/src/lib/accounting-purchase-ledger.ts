@@ -11,6 +11,7 @@ import type {
   PurchaseLedgerPort,
   PurchasePostingInput,
   PurchaseReturnPostingInput,
+  SupplierPaymentPostingInput,
 } from '@packages/application-accounting';
 
 /**
@@ -66,6 +67,30 @@ export function creditNoteToReturnPosting(
 }
 
 /**
+ * Maps a supplier payment onto the ledger's own shape.
+ *
+ * The gross settled and the three parts are read from the row itself, never
+ * recomputed: the row is what the shop recorded, and the books have to agree with
+ * it or the withholding report and 211 will disagree by the withheld amount.
+ */
+export function supplierPaymentToPosting(entry: SupplierLedgerEntry): SupplierPaymentPostingInput {
+  const gross = Math.abs(entry.amountPiasters);
+  const withheld = entry.withheldTaxPiasters ?? 0;
+  const discount = entry.discountPiasters ?? 0;
+  return {
+    companyId: entry.companyId,
+    branchId: entry.branchId,
+    paymentId: entry.id,
+    reference: entry.referenceId,
+    occurredAt: entry.occurredAt,
+    grossSettledPiasters: gross,
+    paidPiasters: gross - withheld - discount,
+    withheldTaxPiasters: withheld,
+    discountPiasters: discount,
+  };
+}
+
+/**
  * The invoice repository that also posts the purchase.
  *
  * Posting happens before the invoice is written, so an invoice in the database
@@ -96,11 +121,13 @@ export class LedgerPostingSupplierInvoiceRepository implements SupplierInvoiceRe
 }
 
 /**
- * The supplier ledger that also posts a credit note as a purchase return.
+ * The supplier ledger that also posts what it records.
  *
- * Only a credit note posts: a payment is a movement of money the payment voucher
- * path owns, and a plain adjustment is not a return. The tax the note states is
- * given per request, because the note is the only thing that knows it.
+ * A credit note posts as a purchase return, and a payment posts against the supplier
+ * and the drawer with its withheld tax and discount on their own accounts. An
+ * adjustment is neither, so it records without posting. The tax a note states is
+ * given per request, because the note is the only thing that knows it; a payment's
+ * parts are on the row itself.
  */
 export class LedgerPostingSupplierLedgerRepository implements SupplierLedgerEntryRepository {
   constructor(
@@ -129,6 +156,9 @@ export class LedgerPostingSupplierLedgerRepository implements SupplierLedgerEntr
       await this.ledger.postPurchaseReturn(
         creditNoteToReturnPosting(entry, this.taxPiasters, this.branchId),
       );
+    }
+    if (entry.eventType === 'payment') {
+      await this.ledger.postSupplierPayment(supplierPaymentToPosting(entry));
     }
     await this.inner.append(entry);
   }

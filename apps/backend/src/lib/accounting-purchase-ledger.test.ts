@@ -198,7 +198,42 @@ describe('a supplier credit note reaches the books as a purchase return', () => 
     expect(entries.rows).toHaveLength(0);
   });
 
-  it('leaves a supplier payment to the payment voucher path', async () => {
+});
+
+describe('a supplier payment reaches the books', () => {
+  it('reads the gross and the parts off the row, and posts them on their own accounts', async () => {
+    const { entries, ledger } = await books();
+    const repo = new LedgerPostingSupplierLedgerRepository(
+      { findBySupplier: async () => [], countBySupplier: async () => 0, append: async () => {} },
+      ledger,
+      0,
+      BRANCH,
+    );
+
+    await repo.append(
+      SupplierLedgerEntry.create({
+        supplierId: 'supplier-1',
+        companyId: COMPANY,
+        eventType: 'payment',
+        amountPiasters: -10000,
+        referenceType: 'Payment',
+        referenceId: 'PAY-77',
+        notes: null,
+        occurredAt: '2026-09-09T09:00:00.000Z',
+        branchId: BRANCH,
+        withheldTaxPiasters: 200,
+        discountPiasters: 100,
+      }),
+    );
+
+    expect(entries.rows).toHaveLength(1);
+    const lines = entries.rows[0].lines.map((l) => `${l.accountCode} ${l.debitPiasters}/${l.creditPiasters}`);
+    expect(lines).toEqual(['211 10000/0', '1111.1 0/9700', '216 0/200', '46 0/100']);
+    expect(entries.rows[0].sourceType).toBe('supplier_payment');
+    expect(entries.rows[0].sourceReference).toBe('PAY-77');
+  });
+
+  it('leaves an adjustment on the subledger without posting it', async () => {
     const { entries, ledger } = await books();
     const appended: SupplierLedgerEntry[] = [];
     const repo = new LedgerPostingSupplierLedgerRepository(
@@ -209,19 +244,22 @@ describe('a supplier credit note reaches the books as a purchase return', () => 
       },
       ledger,
       0,
+      BRANCH,
     );
+
     await repo.append(
       SupplierLedgerEntry.create({
         supplierId: 'supplier-1',
         companyId: COMPANY,
-        eventType: 'payment',
-        amountPiasters: -9700,
-        referenceType: 'Payment',
-        referenceId: 'PAY-1',
-        notes: null,
-        occurredAt: '2026-09-07T09:00:00.000Z',
+        eventType: 'adjustment',
+        amountPiasters: -50,
+        referenceType: null,
+        referenceId: null,
+        notes: 'تصحيح',
+        occurredAt: '2026-09-09T10:00:00.000Z',
       }),
     );
+
     expect(appended).toHaveLength(1);
     expect(entries.rows).toHaveLength(0);
   });

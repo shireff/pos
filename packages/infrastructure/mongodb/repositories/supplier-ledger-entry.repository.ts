@@ -29,6 +29,9 @@ export class MongoSupplierLedgerEntryRepository implements SupplierLedgerEntryRe
         notes: d.notes ?? null,
         occurredAt: d.occurred_at?.toISOString() || new Date().toISOString(),
         createdAt: d.created_at?.toISOString() || new Date().toISOString(),
+        branchId: d.branch_id ?? null,
+        withheldTaxPiasters: d.withheld_tax_piasters ?? null,
+        discountPiasters: d.discount_piasters ?? null,
       }),
     );
   }
@@ -47,6 +50,9 @@ export class MongoSupplierLedgerEntryRepository implements SupplierLedgerEntryRe
       notes: entry.notes,
       occurred_at: new Date(entry.occurredAt),
       created_at: now,
+      branch_id: entry.branchId,
+      withheld_tax_piasters: entry.withheldTaxPiasters,
+      discount_piasters: entry.discountPiasters,
     });
   }
 

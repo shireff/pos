@@ -46,11 +46,32 @@ export const UpdateSupplierSchema = z.object({
 });
 
 export const RecordSupplierPaymentSchema = z.object({
-  amountPiasters: z.number().int().positive('Amount must be positive'),
+  /**
+   * What the payment settles on the supplier's account. Stated by the client: when
+   * the parts do not add up, the answer has to name which number is wrong.
+   */
+  grossSettledPiasters: z.number().int().positive('The gross settled must be positive'),
+  /** What actually left the drawer or the bank. */
+  amountPiasters: z.number().int().nonnegative('Amount cannot be negative'),
+  /** Kept back for the tax authority. */
+  withheldTaxPiasters: z.number().int().nonnegative().optional(),
+  /** The settlement discount the supplier allowed. */
+  discountPiasters: z.number().int().nonnegative().optional(),
   paymentMethod: z.string().min(1),
+  /** The branch the money left. Omitted means the session's branch. */
+  branchId: z.string().min(1).optional().nullable(),
   referenceNumber: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
-});
+}).refine(
+  (value) =>
+    value.amountPiasters + (value.withheldTaxPiasters ?? 0) + (value.discountPiasters ?? 0) ===
+    value.grossSettledPiasters,
+  {
+    message:
+      'The payment does not add up: what was paid, plus what was withheld, plus the discount must equal the gross it settles',
+    path: ['grossSettledPiasters'],
+  },
+);
 
 export const ApplySupplierCreditNoteSchema = z
   .object({
