@@ -70,3 +70,5 @@ superAdminLogin.txt
 # Vendored installer binaries and the generated provisioning bundle: fetched by
 # scripts/desktop/fetch-vendor-binaries.mjs and built by build-provisioner.mjs.
 apps/desktop/src-tauri/binaries/
+
+preview/bundle.js

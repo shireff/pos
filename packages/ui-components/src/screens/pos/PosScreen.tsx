@@ -22,7 +22,7 @@ import {
     type TotalsProblem,
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
-import { useHardware, getPrintService } from '../../platform';
+import { useHardware, usePlatform } from '../../platform';
 import { useSessionPermissions } from '../../permissions/session-permissions';
 
 interface CartItem {
@@ -39,6 +39,20 @@ interface SplitPayment {
     tenderType: TenderType;
     amountPiasters: number;
 }
+
+/** The till speaks the shop's language: a tender is never shown as its enum. */
+const TENDER_LABEL_KEY: Record<TenderType, string> = {
+    cash: 'pos.cash',
+    card: 'pos.card',
+    vodafone_cash: 'pos.vodafoneCash',
+    orange_cash: 'pos.orangeCash',
+    etisalat_cash: 'pos.etisalatCash',
+    we_pay: 'pos.wePay',
+    instapay: 'pos.instapay',
+    bank_transfer: 'pos.bankTransfer',
+    customer_credit: 'pos.customerCredit',
+    store_credit: 'pos.storeCredit',
+};
 
 const TENDER_TYPES: TenderType[] = [
     'cash',
@@ -93,7 +107,8 @@ export function PosScreen() {
     const { locale } = useLocale();
     const hardware = useHardware();
     // One print service for the whole app, composed by the shell's bootstrap.
-    const printService = getPrintService();
+    // The shell composes the print service; the screen only picks the document.
+    const printService = usePlatform().print;
 
     // What this person may do at the till. The server refuses an action the
     // token does not carry, so the register must not offer one: every gate below
@@ -378,20 +393,23 @@ export function PosScreen() {
     };
 
     return (
-        <div className="pos-register" style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
-            <header className="pos-header row" style={{ justifyContent: 'space-between', padding: 'var(--space-3) var(--space-4)', borderBottom: '1px solid var(--color-border)' }}>
-                <div className="row" style={{ gap: 'var(--space-4)' }}>
-                    <strong>{t('pos.register')}</strong>
-                    <span className="section-label">
-                        {t('pos.shift')}: {currentShift ? currentShift.status : t('pos.none')}
-                    </span>
+        <div className="pos-till">
+            {/* The band carries the shop's identity, the way the invoice and the
+                receipt do: one colour, one line, read from across the counter. */}
+            <header className="pos-till__band">
+                <div className="pos-till__identity">
+                    <span className="pos-till__brand">{tenantDisplayName}</span>
+                    <span className="pos-till__sub">{t('pos.register')}</span>
                 </div>
-                <div className="row" style={{ gap: 'var(--space-2)' }}>
+                <div className="pos-till__actions">
+                    <span className="pos-till__chip">
+                        {currentShift ? t('pos.shift') : t('pos.shiftNone')}
+                    </span>
                     {permissions.can('sales.shift.open_close') && (
                         <>
                             <button
                                 type="button"
-                                className="btn btn-sm btn-secondary"
+                                className="btn btn-sm pos-till__ghost"
                                 onClick={() => void dispatch(openShift({ branchId: 'branch-1', openingCashPiasters: 0 }))}
                                 disabled={Boolean(currentShift)}
                             >
@@ -399,7 +417,7 @@ export function PosScreen() {
                             </button>
                             <button
                                 type="button"
-                                className="btn btn-sm"
+                                className="btn btn-sm pos-till__ghost"
                                 onClick={() => setShowShiftClose(true)}
                                 disabled={!currentShift || currentShift.status !== 'open'}
                             >
@@ -410,9 +428,10 @@ export function PosScreen() {
                 </div>
             </header>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', minHeight: 0 }}>
-                <section className="pos-main" style={{ padding: 'var(--space-4)', overflow: 'auto' }}>
+            <div className="pos-till__body">
+                <section className="pos-till__main">
                     <input
+                        id="pos-barcode"
                         ref={barcodeRef}
                         autoFocus
                         className="form-input"
@@ -477,9 +496,19 @@ export function PosScreen() {
                     {salesError && <div className="error-banner">{salesError}</div>}
                 </section>
 
-                <aside className="pos-cart" style={{ borderLeft: '1px solid var(--color-border)', padding: 'var(--space-4)', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                    <h3 style={{ margin: 0 }}>Cart</h3>
-                    {cart.length === 0 && <p className="section-label">{t('pos.noItems')}</p>}
+                <aside className="pos-till__cart">
+                    <h3 className="pos-till__section-title">
+                        {t('pos.cart')}
+                        <span className="pos-till__count">{cart.length}</span>
+                    </h3>
+                    {cart.length === 0 && (
+                        <div className="card" style={{ padding: 'var(--space-4)', textAlign: 'center' }} role="status">
+                            <p style={{ margin: 0, fontWeight: 600 }}>{t('pos.noItems')}</p>
+                            <p className="section-label" style={{ marginBlockStart: 'var(--space-2)' }}>
+                                {t('pos.scanBarcode')} · {t('pos.productSearch')}
+                            </p>
+                        </div>
+                    )}
                     {cart.map((item) => (
                         <div key={item.key} className="card" style={{ padding: 'var(--space-3)' }}>
                             <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -522,21 +551,22 @@ export function PosScreen() {
                         <span>{t('pos.discount')}</span>
                         <span className="num">−{formatEgp(discountPiasters)} EGP</span>
                     </div>
-                    <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700 }}>
+                    <div className="pos-till__total">
                         <span>{t('pos.total')}</span>
                         <span className="num">{formatEgp(grandTotalPiasters)} EGP</span>
                     </div>
 
-                    <h4 style={{ marginBlockEnd: 0 }}>{t('pos.payments')}</h4>
+                    <h4 className="pos-till__section-title">{t('pos.payments')}</h4>
                     <div className="row" style={{ flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-                        {TENDER_TYPES.filter((tender) => permissions.can(`sales.tender.${tender}`)).map((t) => (
+                        {TENDER_TYPES.filter((tender) => permissions.can(`sales.tender.${tender}`)).map((tender) => (
                             <button
-                                key={t}
+                                key={tender}
                                 type="button"
-                                className="btn btn-sm btn-secondary"
-                                onClick={() => setPayments((p) => [...p, { tenderType: t, amountPiasters: grandTotalPiasters - paidPiasters }])}
+                                className="btn btn-secondary"
+                                style={{ minHeight: 'var(--control-lg)', flex: '1 1 30%' }}
+                                onClick={() => setPayments((p) => [...p, { tenderType: tender, amountPiasters: grandTotalPiasters - paidPiasters }])}
                             >
-                                {t.replace('_', ' ')}
+                                {t(TENDER_LABEL_KEY[tender])}
                             </button>
                         ))}
                     </div>
@@ -572,7 +602,8 @@ export function PosScreen() {
 
                     <button
                         type="button"
-                        className="btn btn-primary"
+                        className="btn btn-primary btn-lg"
+                        style={{ width: '100%', marginBlockStart: 'auto' }}
                         disabled={
                             cart.length === 0 ||
                             salesStatus === 'loading' ||
@@ -582,6 +613,13 @@ export function PosScreen() {
                     >
                         {salesStatus === 'loading' ? t('pos.processing') : t('pos.completeSale')}
                     </button>
+                    {/* A disabled button with no reason is a dead end; the empty
+                        cart already explains itself above, so only money does. */}
+                    {cart.length > 0 && payments.length > 0 && paidPiasters < grandTotalPiasters ? (
+                        <p className="section-label" style={{ margin: 0, textAlign: 'center' }}>
+                            {t('pos.due')}: {formatEgp(grandTotalPiasters - paidPiasters)} EGP
+                        </p>
+                    ) : null}
 
                     {drawerPrompt && (
                         <div className="error-banner" role="status">

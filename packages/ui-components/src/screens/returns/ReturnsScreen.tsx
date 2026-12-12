@@ -12,7 +12,7 @@ import {
 import { useSessionPermissions } from '../../permissions/session-permissions';
 import { useT, useLocale } from '../../i18n';
 import { useTenantDisplayName } from '../../tenant';
-import { getPrintService } from '../../platform';
+import { usePlatform } from '../../platform';
 import {
   resolvePrintSettings,
   tryBuildReturnReceiptDocument,
@@ -64,6 +64,7 @@ const REFUND_METHODS: RefundMethod[] = [
 
 export function ReturnsScreen(): React.ReactElement {
   const t = useT();
+  const platform = usePlatform();
   const { locale } = useLocale();
   const tenantDisplayName = useTenantDisplayName();
   const dispatch = useSharedDispatch();
@@ -203,7 +204,7 @@ export function ReturnsScreen(): React.ReactElement {
         return;
       }
       try {
-        await getPrintService().print(built.document, resolvePrintSettings('receipt-80mm'));
+        await platform.print.print(built.document, resolvePrintSettings('receipt-80mm'));
       } catch {
         // Nothing about the return changes: say the paper failed and let them retry.
         setNotice(t('returns.printFailed'));
