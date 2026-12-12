@@ -5,28 +5,37 @@ import {
   Batch,
   Warehouse,
 } from '@packages/domain-inventory';
+import { Int32, Long } from 'mongodb';
 import { getMongoDb } from '../src/mongo-connection';
 
 export class MongoStockMovementEventRepository {
   async append(event: StockMovementEvent): Promise<void> {
     const db = await getMongoDb();
     const now = new Date();
-    await db.collection<any>('stock_movement_events').insertOne({
+    // The 005_inventory_schema validator is strict: `quantity` is an int,
+    // `sequence_no` is a long, `occurred_at` is required, and the optional
+    // reference fields are strings when present, so they are omitted rather
+    // than written as null. Writing the JS numbers this used to write made
+    // every sale fail on a freshly migrated database with "Document failed
+    // validation", which is the state a new install starts in.
+    const doc: Record<string, unknown> = {
       _id: event.id,
       company_id: event.companyId,
       warehouse_id: event.warehouseId,
       product_id: event.productId,
-      variant_id: event.variantId,
-      batch_id: event.batchId,
       event_type: event.eventType,
-      quantity: event.quantity,
-      reference_type: event.referenceType,
-      reference_id: event.referenceId,
+      quantity: new Int32(event.quantity),
       originating_device_id: '',
-      sequence_no: Date.now(),
+      sequence_no: Long.fromNumber(Date.now()),
       causality_vector: {},
+      occurred_at: now,
       created_at: now,
-    });
+    };
+    if (event.variantId) doc.variant_id = event.variantId;
+    if (event.batchId) doc.batch_id = event.batchId;
+    if (event.referenceType) doc.reference_type = event.referenceType;
+    if (event.referenceId) doc.reference_id = event.referenceId;
+    await db.collection<any>('stock_movement_events').insertOne(doc);
   }
 
   async findByWarehouseAndProduct(
@@ -247,27 +256,27 @@ export class MongoStockItemRepository {
   async save(item: StockItem): Promise<void> {
     const db = await getMongoDb();
     const snap = item as any;
+    // The 005_inventory_schema validator types the quantity fields as int and
+    // updated_from_sequence as long, and the optional ids as strings when
+    // present. Writing plain JS numbers and nulls made the first save of a sale
+    // fail with "Document failed validation" on a freshly migrated database.
+    const set: Record<string, unknown> = {
+      company_id: snap.companyId,
+      product_id: snap.productId,
+      warehouse_id: snap.warehouseId,
+      quantity_on_hand: new Int32(snap.quantityOnHand ?? 0),
+      reserved_quantity: new Int32(snap.reservedQuantity ?? 0),
+      reorder_point: new Int32(snap.reorderPoint ?? 0),
+      reorder_quantity: new Int32(snap.reorderQuantity ?? 0),
+      updated_from_sequence: Long.fromNumber(snap.updatedFromSequence ?? 0),
+      is_deleted: false,
+      updated_at: new Date(),
+    };
+    if (snap.variantId) set.variant_id = snap.variantId;
+    if (snap.batchId) set.batch_id = snap.batchId;
     await db.collection<any>('stock_items').updateOne(
       { _id: snap.id },
-      {
-        $set: {
-          company_id: snap.companyId,
-          product_id: snap.productId,
-          variant_id: snap.variantId,
-          warehouse_id: snap.warehouseId,
-          batch_id: snap.batchId,
-          quantity_on_hand: snap.quantityOnHand,
-          reserved_quantity: snap.reservedQuantity,
-          reorder_point: snap.reorderPoint,
-          reorder_quantity: snap.reorderQuantity,
-          updated_from_sequence: snap.updatedFromSequence,
-          is_deleted: false,
-          updated_at: new Date(),
-        },
-        $setOnInsert: {
-          created_at: new Date(),
-        },
-      },
+      { $set: set, $setOnInsert: { created_at: new Date() } },
       { upsert: true },
     );
   }

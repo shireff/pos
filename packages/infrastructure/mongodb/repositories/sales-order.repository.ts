@@ -168,25 +168,27 @@ export class MongoOrderRepository implements OrderRepository {
     const db = await getMongoDb();
     const now = new Date();
     const snap = order as any;
+    // The 007_sales_schema validators type the optional references as strings,
+    // so an absent customer, shift, batch or provider reference is omitted
+    // rather than written as null. Writing null made the first sale on a fresh
+    // install fail with "Document failed validation".
+    const orderSet: Record<string, unknown> = {
+      company_id: snap.companyId,
+      branch_id: snap.branchId,
+      cashier_id: snap.cashierId,
+      client_txn_id: snap.clientTxnId,
+      status: snap.status,
+      subtotal: snap.subtotalPiasters,
+      discount_total: snap.discountTotalPiasters,
+      tax_total: snap.taxTotalPiasters,
+      grand_total: snap.grandTotalPiasters,
+      updated_at: now,
+    };
+    if (snap.customerId) orderSet.customer_id = snap.customerId;
+    if (snap.shiftSessionId) orderSet.shift_session_id = snap.shiftSessionId;
     await db.collection<any>('orders').updateOne(
       { _id: snap.id },
-      {
-        $set: {
-          company_id: snap.companyId,
-          branch_id: snap.branchId,
-          cashier_id: snap.cashierId,
-          customer_id: snap.customerId,
-          client_txn_id: snap.clientTxnId,
-          shift_session_id: snap.shiftSessionId,
-          status: snap.status,
-          subtotal: snap.subtotalPiasters,
-          discount_total: snap.discountTotalPiasters,
-          tax_total: snap.taxTotalPiasters,
-          grand_total: snap.grandTotalPiasters,
-          updated_at: now,
-        },
-        $setOnInsert: { created_at: now },
-      },
+      { $set: orderSet, $setOnInsert: { created_at: now } },
       { upsert: true },
     );
 
@@ -197,7 +199,6 @@ export class MongoOrderRepository implements OrderRepository {
           $set: {
             order_id: line.orderId,
             product_variant_id: line.productVariantId,
-            batch_id: line.batchId,
             quantity: line.quantity,
             unit_price_piasters: line.unitPricePiasters,
             discount_amount_piasters: line.discountAmountPiasters,
@@ -209,6 +210,11 @@ export class MongoOrderRepository implements OrderRepository {
         },
         { upsert: true },
       );
+      if (line.batchId) {
+        await db
+          .collection<any>('order_lines')
+          .updateOne({ _id: line.id }, { $set: { batch_id: line.batchId } });
+      }
     }
 
     for (const payment of snap.payments as Payment[]) {
@@ -220,12 +226,16 @@ export class MongoOrderRepository implements OrderRepository {
             company_id: snap.companyId,
             tender_type: payment.tenderType,
             amount_piasters: payment.amountPiasters,
-            provider_reference: payment.providerReference,
             created_at: now,
           },
         },
         { upsert: true },
       );
+      if (payment.providerReference) {
+        await db
+          .collection<any>('payments')
+          .updateOne({ _id: payment.id }, { $set: { provider_reference: payment.providerReference } });
+      }
     }
   }
 }
