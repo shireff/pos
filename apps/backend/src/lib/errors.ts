@@ -190,6 +190,25 @@ export class TenantMismatchError extends DomainError {
   public readonly tokenTenant: string;
 }
 
+/**
+ * A request body names a company other than the session's.
+ *
+ * The company a write belongs to comes from the verified token and from nowhere
+ * else. A body field that disagrees is either a client bug or an attempt to write
+ * into another tenant, and both are refused loudly rather than ignored: silently
+ * overriding the field would leave the caller believing it worked.
+ */
+export class BodyTenantMismatchError extends DomainError {
+  public constructor() {
+    super(
+      'TENANT_MISMATCH_IN_BODY',
+      'The body names a different company than the session. The company is taken from the session only.',
+      403,
+    );
+    this.name = 'BodyTenantMismatchError';
+  }
+}
+
 /** The request arrived on an address that identifies no tenant, where one is required. */
 export class TenantUnresolvedError extends DomainError {
   public constructor() {

@@ -3,7 +3,7 @@ import { serializeProduct } from './serialize';
 import { CreateProductUseCase, ListProductsQueryUseCase } from '@packages/application-catalog';
 import { ProductImage } from '@packages/domain-catalog';
 import { assertCatalogPermission } from '../../../../lib/catalog-permissions';
-import { handleApiError, ValidationError } from '../../../../lib/errors';
+import { BodyTenantMismatchError, handleApiError, ValidationError } from '../../../../lib/errors';
 import {
   MongoCategoryRepository,
   MongoProductRepository,
@@ -54,6 +54,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const payload = await request.json();
 
+    // The tenant a product is created in comes from the verified token. A body
+    // field that names another company is refused rather than overridden: it is
+    // either a client bug or a cross-tenant write, and both deserve a loud 403.
+    if (typeof payload.companyId === 'string' && payload.companyId !== companyId) {
+      throw new BodyTenantMismatchError();
+    }
+
     const productRepo = new MongoProductRepository();
     const categoryRepo = new MongoCategoryRepository();
     const useCase = new CreateProductUseCase(productRepo, categoryRepo);
@@ -67,7 +74,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const product = await useCase.execute({
-      companyId: payload.companyId ?? companyId,
+      companyId,
       name: payload.name,
       description: payload.description,
       categoryId: payload.categoryId ?? null,
