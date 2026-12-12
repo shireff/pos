@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ReactivateTenant } from '@packages/application-identity';
 import { ValidationError, handleApiError } from '../../../../../../lib/errors';
 import { requirePlatformAdmin } from '../../../../../../lib/rbac';
+import { platformAdminActionRepository } from '../../../../../../lib/platform-admin-audit';
 import { ReactivateSchema } from '@packages/shared-kernel';
 import { PlatformAdminUser } from '@packages/domain-platform-admin';
 import { Subscription } from '@packages/domain-billing';
@@ -99,7 +100,9 @@ const subscriptionRepo = {
   },
 };
 
-const useCase = new ReactivateTenant(adminById, subscriptionRepo, async () => Promise.resolve());
+const useCase = new ReactivateTenant(adminById, subscriptionRepo, async (action) => {
+    await platformAdminActionRepository.record(action);
+  });
 
 export async function POST(
   request: NextRequest,
