@@ -4,7 +4,6 @@ import {
   ReturnLine,
   ShiftSession,
   OrderCompleted,
-  ReturnRequested,
   CashDrawerOpened,
   TenderType,
   RefundMethod,
@@ -17,7 +16,7 @@ import {
   VoidPolicy,
   LoyaltyReversalService,
 } from '@packages/domain-sales';
-import { StockMovementEvent, StockItem } from '@packages/domain-inventory';
+import { StockMovementEvent, StockItem, type StockEventType } from '@packages/domain-inventory';
 import {
   BundleDeductionService,
   BatchExpiryGuardService,
@@ -37,14 +36,13 @@ import {
   CouponRepository,
   TaxRuleRepository,
 } from '../ports';
-import { DiscountEngine, CartContext, LineItem, Discount } from '@packages/domain-promotions';
+import { DiscountEngine, CartContext } from '@packages/domain-promotions';
 import { TaxRuleSet, TaxCalculationService } from '@packages/domain-tax';
 
 // ─── Shared helpers ──────────────────────────────────────────────────────────
 
 const SALE_EVENT = 'SALE' as const;
 const RETURN_EVENT = 'RETURN' as const;
-const BUNDLE_DEDUCTION_EVENT = 'BUNDLE_DEDUCTION' as const;
 
 interface StockOpDeps {
   stockMovementRepo: StockMovementEventRepository;
@@ -61,6 +59,7 @@ async function deductStock(
   quantity: number,
   referenceType: string,
   referenceId: string,
+  eventType: StockEventType = SALE_EVENT,
 ): Promise<void> {
   if (quantity <= 0) return;
   const event = StockMovementEvent.record({
@@ -69,7 +68,7 @@ async function deductStock(
     productId,
     variantId,
     batchId,
-    eventType: SALE_EVENT,
+    eventType,
     quantity: -quantity,
     referenceType,
     referenceId,
@@ -210,7 +209,7 @@ export class CreateSaleCommand {
     IdempotencyService.assertUnique(existing, input.clientTxnId);
 
     // 2. Totals
-    let subtotal = input.lines.reduce((s, l) => s + l.unitPricePiasters * l.quantity, 0);
+    const subtotal = input.lines.reduce((s, l) => s + l.unitPricePiasters * l.quantity, 0);
 
     let lineDiscounts: number[] = input.lines.map((l) => l.discountAmountPiasters ?? 0);
     let lineTaxes: number[] = input.lines.map((l) => l.taxAmountPiasters ?? 0);
@@ -335,6 +334,7 @@ export class CreateSaleCommand {
             Math.abs(ev.quantity),
             'Order',
             input.clientTxnId,
+            ev.eventType,
           );
         }
       } else {
@@ -465,16 +465,6 @@ export class ProcessReturnCommand {
       );
     }
     await this.returnRepo.save(returnEntity);
-
-    const events: unknown[] = [
-      new ReturnRequested({
-        returnId: returnEntity.id,
-        companyId: order.companyId,
-        originalOrderId: order.id,
-        refundAmountPiasters: refundTotal,
-        status: returnEntity.status,
-      }),
-    ];
 
     if (autoApproved) {
       await this.applyApprovedReturn(order, returnEntity, input);
@@ -815,7 +805,7 @@ export class GetShiftSummaryQuery {
   ) {}
 
   async execute(input: GetShiftSummaryInput): Promise<GetShiftSummaryResult> {
-    let session = input.shiftSessionId
+    const session = input.shiftSessionId
       ? await this.shiftRepo.findById(input.shiftSessionId)
       : await this.shiftRepo.findOpenForCashier(input.companyId, input.branchId, input.cashierId);
     if (!session) throw new Error('No active shift session found for cashier');
