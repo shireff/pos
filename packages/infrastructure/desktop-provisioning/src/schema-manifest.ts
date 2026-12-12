@@ -71,6 +71,17 @@ export function expectedSchemaPath(): string {
   const candidates = [
     process.env.SMART_RETAIL_SCHEMA_MANIFEST,
     moduleRelative('../schema/expected-schema.json'),
+    // The installer's layout: the manifest sits next to the bundle that reads it.
+    process.argv[1] ? path.join(path.dirname(process.argv[1]), 'schema', 'expected-schema.json') : undefined,
+    process.execPath
+      ? path.join(
+          path.dirname(process.execPath),
+          'binaries',
+          'provisioner',
+          'schema',
+          'expected-schema.json',
+        )
+      : undefined,
     process.execPath
       ? `${path.dirname(process.execPath)}${path.sep}resources${path.sep}schema${path.sep}expected-schema.json`
       : undefined,

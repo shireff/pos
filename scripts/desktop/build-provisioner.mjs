@@ -19,7 +19,10 @@ import { fileURLToPath } from 'url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..');
-const outDir = join(repoRoot, 'apps/desktop/src-tauri/binaries/provisioner');
+const outFlag = process.argv.indexOf('--out');
+const outDir = outFlag === -1
+  ? join(repoRoot, 'apps/desktop/src-tauri/binaries/provisioner')
+  : resolve(process.argv[outFlag + 1]);
 const migrationsDir = join(repoRoot, 'packages/infrastructure/mongodb/migrations');
 
 rmSync(outDir, { recursive: true, force: true });

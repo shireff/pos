@@ -15,6 +15,9 @@ async function main(): Promise<void> {
   if (argument('migrations')) process.env.SMART_RETAIL_MIGRATIONS_DIR = argument('migrations');
   if (argument('schema')) process.env.SMART_RETAIL_SCHEMA_MANIFEST = argument('schema');
   const messageFile = argument('message-file');
+  // Migration progress is printed to stdout, so a caller that needs the result as
+  // JSON asks for a file instead of parsing a stream with logs in it.
+  const jsonOut = argument('json-out');
   try {
     // The installer hands over the signed license it was given; without one the
     // installation still works but cannot sell until a license is installed.
@@ -40,7 +43,9 @@ async function main(): Promise<void> {
             }
           : undefined,
     });
-    if (json) {
+    if (jsonOut) {
+      fs.writeFileSync(jsonOut, `${JSON.stringify(result, null, 2)}\n`, 'utf-8');
+    } else if (json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
       console.log(`\nProvisioned ${result.dataRoot}`);

@@ -23,17 +23,35 @@ function repositoryMigrationsDir(): string | undefined {
   return moduleRelative('../../../mongodb/migrations');
 }
 
-/** The migrations as an installed desktop build ships them. */
+/**
+ * Where an installed build keeps its migrations.
+ *
+ * The installer lays the program out as:
+ *   <install>\smart-retail-os.exe
+ *   <install>\binaries\runtime\node.exe
+ *   <install>\binaries\provisioner\{provision.cjs,migrations,schema,schemas}
+ * so the migration folder is found from the running script (argv[1]) or from the
+ * executable's own folder. The Tauri resource layout (resources\migrations) stays
+ * in the list for a build that copies them there instead.
+ */
 function packagedMigrationsDirs(): string[] {
+  const dirs: string[] = [];
+  const scriptPath = process.argv[1];
+  if (scriptPath) {
+    const scriptDir = path.dirname(scriptPath);
+    dirs.push(path.join(scriptDir, 'migrations'), scriptDir);
+  }
   const executableDir = process.execPath ? path.dirname(process.execPath) : undefined;
-  if (!executableDir) return [];
-  return [
-    // Tauri copies bundle resources next to the executable.
-    path.join(executableDir, 'resources', 'migrations'),
-    path.join(executableDir, 'migrations'),
-    // A portable build unpacked somewhere else keeps them under app\.
-    path.join(executableDir, 'app', 'migrations'),
-  ];
+  if (executableDir) {
+    dirs.push(
+      path.join(executableDir, 'binaries', 'provisioner', 'migrations'),
+      path.join(executableDir, '..', 'provisioner', 'migrations'),
+      path.join(executableDir, 'resources', 'migrations'),
+      path.join(executableDir, 'migrations'),
+      path.join(executableDir, 'app', 'migrations'),
+    );
+  }
+  return dirs;
 }
 
 function looksLikeMigrations(dir: string): boolean {
