@@ -10,6 +10,7 @@ import {
   isTestOrCiRuntime,
 } from '@packages/infrastructure-hardware';
 import type { ReceiptPrinter, CashDrawer, Scale, BarcodeScanner } from '@packages/application-sales';
+import type { HardwareAdapter } from '@packages/ui-components';
 
 /**
  * Composition root for POS hardware adapters on the Android (Capacitor) shell
@@ -48,3 +49,23 @@ export function createUsbSerialBarcodeScanner(): BarcodeScanner {
   // adapters' transport and surfaces scans through the same callback.
   return new CapacitorCameraBarcodeScanner();
 }
+
+/**
+ * The same adapters as above, exposed through the one interface a shared
+ * screen can depend on (@packages/ui-components/platform).
+ */
+export const hardware: HardwareAdapter = {
+  runtime: 'android',
+  capabilities: {
+    printer: true,
+    cashDrawer: true,
+    scale: true,
+    scanners: ['camera', 'usb-serial'],
+  },
+  getReceiptPrinter,
+  getCashDrawer,
+  getScale,
+  createBarcodeScanner(): BarcodeScanner {
+    return createCameraBarcodeScanner();
+  },
+};

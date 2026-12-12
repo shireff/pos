@@ -10,6 +10,7 @@ import {
   isTestOrCiRuntime,
 } from '@packages/infrastructure-hardware';
 import type { ReceiptPrinter, CashDrawer, Scale, BarcodeScanner } from '@packages/application-sales';
+import type { HardwareAdapter } from '@packages/ui-components';
 
 /**
  * Composition root for POS hardware adapters on the Desktop (Tauri) shell
@@ -41,3 +42,27 @@ export function getScale(): Scale {
 export function createHidBarcodeScanner(input: HTMLInputElement): BarcodeScanner {
   return new HidBarcodeScanner(input);
 }
+
+/**
+ * The same adapters as above, exposed through the one interface a shared
+ * screen can depend on (@packages/ui-components/platform). A screen asks the
+ * platform for its hardware; it never imports this file.
+ */
+export const hardware: HardwareAdapter = {
+  runtime: 'desktop',
+  capabilities: {
+    printer: true,
+    cashDrawer: true,
+    scale: true,
+    scanners: ['hid-wedge'],
+  },
+  getReceiptPrinter,
+  getCashDrawer,
+  getScale,
+  createBarcodeScanner(input?: HTMLInputElement): BarcodeScanner {
+    if (!input) {
+      throw new Error('desktop barcode scanner requires a focused input (HID wedge)');
+    }
+    return createHidBarcodeScanner(input);
+  },
+};

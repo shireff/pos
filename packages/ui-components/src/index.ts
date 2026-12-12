@@ -143,3 +143,6 @@ export type {
   BackupHealth,
   BackupCollectionStat,
 } from './backup/types';
+
+/* Platform contract: what a screen may assume about the shell it runs in. */
+export * from './platform';
