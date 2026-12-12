@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { ApproveReturnCommand } from '@packages/application-sales';
 import { assertSalesPermission, getActorId, getCompanyId } from '../../../../../../../../lib/sales-permissions';
@@ -34,6 +35,14 @@ export async function POST(
       returnId: returnId,
       approvedByUserId,
       warehouseId,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'return.approved',
+      entityType: 'sales_return',
+      entityId: returnEntity.id,
+      before: { status: 'pending_approval', orderId: id },
+      after: { status: returnEntity.status, approvedByUserId },
     });
 
     return NextResponse.json({ success: true, data: serializeReturn(returnEntity) });

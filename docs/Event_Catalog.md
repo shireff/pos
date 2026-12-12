@@ -239,6 +239,19 @@ For each event: **Description**, **Producer** (Bounded Context/Command), **Consu
 - **Idempotency:** `change_id`.
 - **Priority:** N/A.
 
+### CustomerMerged
+
+- **Description:** Two customer records were merged into one (BR-CRM merge flow); the source record stops existing as an independent customer.
+- **Producer:** `MergeCustomersCommand` (CRM context).
+- **Consumers:** Audit Log writer (`customer.merged`), loyalty/credit ledger projections, reports read models.
+- **Payload:** `{ companyId, sourceId, targetId, performedByUserId, occurredAt }`.
+- **Trigger:** An authorised user confirms a merge.
+- **Offline behavior:** Fires locally; queued for sync like any other audit event.
+- **Sync behavior:** Append-only sync to `audit_entries`; no conflict possible.
+- **Failure handling:** The merge is rejected as a whole; no audit entry is written for a rejected merge.
+- **Idempotency:** One entry per successful merge; a replay of the same merge is a no-op.
+- **Priority:** N/A (audit only).
+
 ### LoyaltyPointsAccrued / LoyaltyPointsRedeemed / LoyaltyPointsReversed
 
 - **Description:** Loyalty point balance is a derived event stream, never a mutable field (BR-CUS-003).

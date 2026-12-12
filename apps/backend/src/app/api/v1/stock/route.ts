@@ -1,4 +1,5 @@
 import { getCompanyId } from '../../../../lib/auth';
+import { recordAuditEntry } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, ValidationError } from '../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../lib/inventory-permissions';
@@ -62,6 +63,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const command = new AdjustStockCommand(movementRepo, stockItemRepo, batchRepo, warehouseRepo);
     const result = await command.execute(parsed.data);
+
+    await recordAuditEntry(request, {
+      actionCode: 'stock.adjusted',
+      entityType: 'stock_item',
+      entityId: `${parsed.data.productId}:${parsed.data.warehouseId}`,
+      before: {
+        warehouseId: parsed.data.warehouseId,
+        productId: parsed.data.productId,
+        variantId: parsed.data.variantId ?? null,
+        batchId: parsed.data.batchId ?? null,
+      },
+      after: { quantityDelta: parsed.data.quantity, reason: parsed.data.reason, result },
+    });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (error) {

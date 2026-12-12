@@ -11,6 +11,7 @@ export type AuditActionCode =
   | 'return.approved'
   | 'return.rejected'
   | 'discount.rule_changed'
+  | 'customer.merged'
   | 'device.registered'
   | 'device.revoked'
   | 'subscription.changed'

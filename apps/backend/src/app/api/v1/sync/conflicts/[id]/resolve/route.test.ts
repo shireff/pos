@@ -35,6 +35,18 @@ vi.mock('@packages/infrastructure-mongodb', () => ({
   getMongoDb: async () => ({}) as never,
 }));
 
+vi.mock('@packages/infrastructure-mongodb/src/mongo-connection', () => ({
+  getMongoDb: async () => ({
+    collection: () => ({
+      insertOne: async () => ({ acknowledged: true }),
+      findOne: async () => null,
+      find: () => ({ toArray: async () => [], sort: () => ({ toArray: async () => [] }) }),
+      updateOne: async () => ({ acknowledged: true }),
+    }),
+  }),
+  MongoConnection: class {},
+}));
+
 vi.mock('@packages/infrastructure-sync', () => ({
   MongoConflictRepository: FakeConflictRepo,
   MongoReplicaStore: FakeReplica,
@@ -43,6 +55,7 @@ vi.mock('@packages/infrastructure-sync', () => ({
 }));
 
 import { POST } from './route';
+import { authHeaders } from '../../../../../../../test-support/auth-token';
 
 function makeConflict(): SyncConflict {
   return SyncConflict.detect({
@@ -68,7 +81,7 @@ describe('POST /api/v1/sync/conflicts/:id/resolve', () => {
 
     const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-actor-id': 'u1' },
+      headers: { ...authHeaders([]), 'x-actor-id': 'u1' },
       body: JSON.stringify({ winner: 'remote' }),
     });
 
@@ -86,7 +99,7 @@ describe('POST /api/v1/sync/conflicts/:id/resolve', () => {
 
     const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders([]),
       body: JSON.stringify({ winner: 'local' }),
     });
 
@@ -101,7 +114,7 @@ describe('POST /api/v1/sync/conflicts/:id/resolve', () => {
 
     const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders([]),
       body: JSON.stringify({ winner: 'merge', resolvedValue: 110 }),
     });
 
@@ -127,7 +140,7 @@ describe('POST /api/v1/sync/conflicts/:id/resolve', () => {
   it('returns 404 for an unknown conflict', async () => {
     const request = new NextRequest('http://localhost/api/v1/sync/conflicts/x/resolve', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders([]),
       body: JSON.stringify({ winner: 'local' }),
     });
 

@@ -1,4 +1,5 @@
 import { getCompanyId } from '../../../../lib/auth';
+import { recordAuditEntry } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateDiscountRuleCommand,
@@ -52,6 +53,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       validUntil: parsed.data.validUntil ?? undefined,
       priority: parsed.data.priority,
       isExclusive: parsed.data.isExclusive,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'discount.rule_changed',
+      entityType: 'discount_rule',
+      entityId: discount.id,
+      before: { exists: false },
+      after: { name: discount.name, type: discount.type, priority: discount.priority },
     });
 
     return NextResponse.json({ success: true, data: discount }, { status: 201 });

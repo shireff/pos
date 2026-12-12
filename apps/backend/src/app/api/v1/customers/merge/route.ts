@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { getActorId, getCompanyId } from '../../../../../lib/auth';
 import { MergeCustomersCommand } from '@packages/application-crm';
@@ -23,6 +24,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       sourceId: parsed.data.sourceId,
       targetId: parsed.data.targetId,
       performedByUserId: getActorId(request),
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'customer.merged',
+      entityType: 'customer',
+      entityId: parsed.data.targetId,
+      before: { sourceId: parsed.data.sourceId, targetId: parsed.data.targetId },
+      after: { mergedInto: parsed.data.targetId, performedByUserId: getActorId(request) },
     });
 
     return NextResponse.json({ success: true, data: result });

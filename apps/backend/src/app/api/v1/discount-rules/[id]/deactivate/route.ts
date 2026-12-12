@@ -1,4 +1,5 @@
 import { getCompanyId } from '../../../../../../lib/auth';
+import { recordAuditEntry } from '../../../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { DeactivateDiscountRuleCommand } from '@packages/application-promotions';
 import { MongoDiscountRepository } from '@packages/infrastructure-mongodb';
@@ -18,6 +19,14 @@ export async function POST(
 
     const command = new DeactivateDiscountRuleCommand(repo);
     const discount = await command.execute({ id, companyId });
+
+    await recordAuditEntry(request, {
+      actionCode: 'discount.rule_changed',
+      entityType: 'discount_rule',
+      entityId: id,
+      before: { isActive: true },
+      after: { isActive: false },
+    });
 
     return NextResponse.json({ success: true, data: discount });
   } catch (error) {

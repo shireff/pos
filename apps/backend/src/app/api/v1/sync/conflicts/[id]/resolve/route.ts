@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMongoDb } from '@packages/infrastructure-mongodb';
 import {
@@ -40,6 +41,14 @@ export async function POST(
       actorId,
       parsed.data.resolvedValue,
     );
+
+    await recordAuditEntry(request, {
+      actionCode: 'sync.conflict_resolved',
+      entityType: 'sync_conflict',
+      entityId: resolved.id,
+      before: { status: 'unresolved' },
+      after: { status: resolved.status, winner: parsed.data.winner },
+    });
 
     return NextResponse.json({
       success: true,
