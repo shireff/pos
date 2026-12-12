@@ -186,6 +186,40 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     descriptionEn:
       'Scanner: the cashier reads the code with the device. Manual: the cashier types the code or searches by name. This applies to this branch.',
   },
+  {
+    // Publishing a menu on the internet is a service the platform hosts and pays
+    // for, so it is granted per client before a tenant can switch it on. The local
+    // menu on the shop's own network is the default case and needs no grant: a
+    // table card whose code points at a public site stops working the moment the
+    // shop's internet does.
+    key: 'catalog.menu.public.enabled',
+    overridableTo: 'company',
+    type: 'boolean',
+    defaultValue: false,
+    platformGate: true,
+    labelAr: 'المنيو العام على الإنترنت',
+    labelEn: 'Public online menu',
+    descriptionAr:
+      'ينشر المنيو على رابط عام يفتحه الزائر بمسح الكود بدون تسجيل. تمنحه المنصة لكل عميل، ثم يفعّله صاحب المحل. المنيو المحلي على شبكة المحل يعمل بدون هذا الإذن.',
+    descriptionEn:
+      'Publishes the menu at a public address a visitor opens by scanning the code, with no login. Granted by the platform per client, then switched on by the owner. The local menu on the shop network needs no grant.',
+  },
+  {
+    // The shop enters the address of its own machine once. Nothing probes the
+    // network to guess it: a guessed address prints a code that does not work, and
+    // the customer finds out at the table.
+    key: 'catalog.menu.localAddress',
+    overridableTo: 'company',
+    type: 'string',
+    defaultValue: '',
+    platformGate: false,
+    labelAr: 'عنوان جهاز المحل على الشبكة',
+    labelEn: 'Shop machine address on the network',
+    descriptionAr:
+      'العنوان الذي يصل إليه هاتف الزائر على شبكة المحل، مثل 192.168.1.20:3001. يُكتب مرة واحدة ويُطبع على كروت الطاولات.',
+    descriptionEn:
+      'The address a customer phone reaches on the shop network, for example 192.168.1.20:3001. Entered once, then printed on the table cards.',
+  },
 ];
 
 /** The declared definition for a key, or null when the key is not a setting. */
