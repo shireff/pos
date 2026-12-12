@@ -8,10 +8,9 @@ import {
 import { BackupScheduler } from '@packages/infrastructure-backup/src/backup-scheduler';
 import { createSupabaseStorageAdapterFromEnv } from '@packages/infrastructure-backup/src/supabase-storage.config';
 import type { SupabaseStorageAdapter } from '@packages/infrastructure-backup/src/supabase-storage.adapter';
+import { resolveBackupDir, resolveMigrationsDir } from '@packages/infrastructure-desktop-provisioning/src/runtime-paths';
 import { logger } from '@packages/shared-kernel';
-import * as path from 'path';
 import * as crypto from 'crypto';
-import * as os from 'os';
 
 /**
  * Desktop DI container — wires all infrastructure adapters for the Tauri shell.
@@ -40,12 +39,10 @@ export async function bootstrapDesktop(): Promise<DesktopContainer> {
     dbConnected = true;
     encryptionActive = true;
 
-    // Apply pending migrations
-    const migrationsDir = path.resolve(
-      __dirname,
-      '../../../packages/infrastructure/mongodb/migrations',
-    );
-    const runner = new MigrationRunner(mongoConnection.db(), migrationsDir);
+    // Apply pending migrations. Resolved from the packaged resources first: an
+    // installed app has no source tree, so __dirname pointed at a folder that
+    // does not exist and a fresh install applied nothing.
+    const runner = new MigrationRunner(mongoConnection.db(), resolveMigrationsDir());
     await runner.up();
   } catch (err) {
     dbConnected = false;
@@ -53,8 +50,9 @@ export async function bootstrapDesktop(): Promise<DesktopContainer> {
     logger.error('[DI] MongoDB connection failed', { error: String(err) });
   }
 
-  // Backup infrastructure
-  const backupDir = path.join(process.env.APPDATA ?? os.homedir(), 'smart-retail-os', 'backups');
+  // Backup infrastructure. Backups live inside the product folder with the
+  // database, so one folder is the whole shop's state.
+  const backupDir = resolveBackupDir();
   const backupKey = Buffer.from(
     process.env.BACKUP_ENCRYPTION_KEY ?? crypto.randomBytes(32).toString('hex').slice(0, 64),
     'hex',
