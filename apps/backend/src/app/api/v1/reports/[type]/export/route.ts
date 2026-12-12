@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { assertReportsPermission } from '../../../../../../lib/reports-permissions';
 import { handleApiError } from '../../../../../../lib/errors';
-import { renderPdf, streamCsv, exportJson } from '@packages/infrastructure-reports';
+import {
+  createCsvReadableStream,
+  renderPdf,
+  exportJson,
+} from '@packages/infrastructure-reports';
 
 function getBaseUrl(request: NextRequest): string {
   const host = request.headers.get('host');
@@ -26,12 +30,14 @@ export async function GET(
     const reportData = await reportResponse.json();
 
     if (format === 'csv') {
-      const rows = Array.isArray(reportData.data) ? reportData.data : [reportData.data];
-      const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
-      let csvBody = '';
-      const write = (chunk: string) => { csvBody += chunk; };
-      await streamCsv(rows, headers, write);
-      return new NextResponse(csvBody, {
+      const rows: Record<string, unknown>[] = Array.isArray(reportData.data)
+        ? (reportData.data as Record<string, unknown>[])
+        : [reportData.data as Record<string, unknown>];
+      const headers = rows.length > 0 && rows[0] !== null ? Object.keys(rows[0]) : [];
+      // Stream the body: the CSV is produced as the response is written instead of
+      // being assembled into one string first (Reports.md §7, NFR low-end target).
+      const body = createCsvReadableStream(rows, headers);
+      return new NextResponse(body, {
         headers: {
           'Content-Type': 'text/csv',
           'Content-Disposition': `attachment; filename="${type}.csv"`,
