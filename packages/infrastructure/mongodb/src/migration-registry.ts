@@ -248,6 +248,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '062_customer_nullable_contact_fields',
     note: 'Makes customers.email and customers.notes nullable, because the aggregate stores null and the validator refused it, so recording a walk-in customer failed at the counter.',
   },
+  {
+    name: '063_decimal_purchasing_quantities',
+    note: 'Widens the buying side - purchase order lines, goods receipt lines, discrepancies and stock transfer lines - from int to int-or-double, so a butcher can buy the 10.5 kg he sells.',
+  },
 ];
 
 /**

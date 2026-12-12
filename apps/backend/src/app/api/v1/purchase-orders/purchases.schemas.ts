@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { nonNegativeQuantitySchema, quantitySchema } from '../../../../lib/quantity.schema';
 
 export const CreatePurchaseOrderLineSchema = z.object({
   productId: z.string().min(1),
   variantId: z.string().min(1).optional().nullable(),
   unitId: z.string().min(1),
-  orderedQuantity: z.number().int().positive(),
+  /** How much was ordered: 10.5 kg from the butcher's supplier is a real order. */
+  orderedQuantity: quantitySchema('orderedQuantity'),
   unitPricePiasters: z.number().int().nonnegative(),
 });
 
@@ -32,7 +34,7 @@ export const UpdatePurchaseOrderSchema = z
       .array(
         z.object({
           id: z.string().min(1),
-          orderedQuantity: z.number().int().positive(),
+          orderedQuantity: quantitySchema('orderedQuantity'),
           unitPricePiasters: z.number().int().nonnegative(),
         }),
       )
@@ -49,7 +51,7 @@ export const ReceiveGoodsSchema = z.object({
     z.object({
       lineId: z.string().min(1),
       warehouseId: z.string().min(1),
-      receivedQuantity: z.number().int().nonnegative(),
+      receivedQuantity: nonNegativeQuantitySchema('receivedQuantity'),
       discrepancyType: z
         .enum(['quantity_shortage', 'quality_rejection', 'wrong_item'])
         .optional()

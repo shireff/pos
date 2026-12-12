@@ -1,4 +1,4 @@
-import { Identifier } from '@packages/shared-kernel';
+import { Identifier, isPositiveQuantity, isQuantity, piastersForQuantity } from '@packages/shared-kernel';
 import { SupplierInvoiceStatus } from '../value-objects';
 
 // ─── PurchaseOrderLine ───────────────────────────────────────────────────────
@@ -25,7 +25,10 @@ export class PurchaseOrderLine {
   private _receivedQuantity: number;
 
   private constructor(props: PurchaseOrderLineProps) {
-    if (props.orderedQuantity <= 0) throw new Error('PO line ordered quantity must be positive');
+    if (!isPositiveQuantity(props.orderedQuantity))
+      throw new Error(
+        'PO line ordered quantity must be more than zero, measured to at most three decimal places',
+      );
     if (props.unitPricePiasters < 0) throw new Error('PO line unit price cannot be negative');
     this.id = props.id;
     this.purchaseOrderId = props.purchaseOrderId;
@@ -60,8 +63,9 @@ export class PurchaseOrderLine {
   public get receivedQuantity(): number {
     return this._receivedQuantity;
   }
+  /** Ordered quantity times unit cost, under the same rounding rule a sale line uses. */
   public get lineTotalPiasters(): number {
-    return this._orderedQuantity * this._unitPricePiasters;
+    return piastersForQuantity(this._orderedQuantity, this._unitPricePiasters);
   }
   public get discrepancy(): number {
     return this._orderedQuantity - this._receivedQuantity;
@@ -71,7 +75,8 @@ export class PurchaseOrderLine {
   }
 
   public recordReceived(quantity: number): void {
-    if (quantity < 0) throw new Error('Received quantity cannot be negative');
+    if (!isQuantity(quantity) || quantity < 0)
+      throw new Error('Received quantity must be zero or more, measured to a thousandth');
     if (quantity > this._orderedQuantity) {
       throw new Error('Received quantity cannot exceed ordered quantity');
     }
@@ -79,7 +84,10 @@ export class PurchaseOrderLine {
   }
 
   public update(orderedQuantity: number, unitPricePiasters: number): void {
-    if (orderedQuantity <= 0) throw new Error('PO line ordered quantity must be positive');
+    if (!isPositiveQuantity(orderedQuantity))
+      throw new Error(
+        'PO line ordered quantity must be more than zero, measured to at most three decimal places',
+      );
     if (unitPricePiasters < 0) throw new Error('PO line unit price cannot be negative');
     if (orderedQuantity < this._receivedQuantity) {
       throw new Error('Ordered quantity cannot be less than received quantity');

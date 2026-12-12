@@ -2,6 +2,7 @@ import {
   Identifier,
   fromQuantityMilli,
   isPositiveQuantity,
+  isQuantity,
   sumQuantityMilli,
 } from '@packages/shared-kernel';
 
@@ -228,13 +229,15 @@ export class StockTransferLine {
   }
 
   public ship(quantity: number): void {
-    if (quantity <= 0) throw new Error('Shipped quantity must be positive');
+    if (!isPositiveQuantity(quantity))
+      throw new Error('Shipped quantity must be more than zero, measured to at most three decimal places');
     if (quantity > this.quantityRequested) throw new Error('Shipped quantity exceeds requested');
     this._quantityShipped = quantity;
   }
 
   public receive(quantity: number): void {
-    if (quantity < 0) throw new Error('Received quantity cannot be negative');
+    if (!isQuantity(quantity) || quantity < 0)
+      throw new Error('Received quantity must be zero or more, measured to a thousandth');
     if (quantity > this.quantityRequested) throw new Error('Received quantity exceeds requested');
     this._quantityReceived = quantity;
   }

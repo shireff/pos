@@ -57,7 +57,8 @@
     "059_catalog_product_unit_factor",
     "060_customer_credit_terms",
     "061_decimal_quantities",
-    "062_customer_nullable_contact_fields"
+    "062_customer_nullable_contact_fields",
+    "063_decimal_purchasing_quantities"
   ],
   "collections": [
     {

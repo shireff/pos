@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isPositiveQuantity, piastersForQuantity } from '@packages/shared-kernel';
 import { useMoney, usePlatform, useT, Icon } from '@packages/ui-components';
 import { useAppDispatch } from '../../lib/store/hooks';
 import {
@@ -102,10 +103,13 @@ export function PurchaseOrderForm({
     }
   };
 
-  const total = lines.reduce(
-    (sum, l) => sum + (Number(l.orderedQuantity) || 0) * (Number(l.unitPricePiasters) || 0),
-    0,
-  );
+  // The same rounding rule the order itself will use, so the figure on screen
+  // is the figure the purchase order carries (BR-XCT-009).
+  const total = lines.reduce((sum, l) => {
+    const quantity = Number(l.orderedQuantity);
+    const price = Number(l.unitPricePiasters);
+    return sum + (isPositiveQuantity(quantity) ? piastersForQuantity(quantity, price || 0) : 0);
+  }, 0);
 
   return (
     <div className="po-form">
@@ -156,7 +160,9 @@ export function PurchaseOrderForm({
               className="form-input num"
               value={l.orderedQuantity}
               onChange={(e) => updateLine(idx, { orderedQuantity: e.target.value })}
-              inputMode="numeric"
+              // A decimal keypad: 10.5 kg from a supplier is an order, and the
+              // numeric keypad hides the point on a touch screen.
+              inputMode="decimal"
             />
             <input
               className="form-input num"

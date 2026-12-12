@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, ValidationError } from '../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../lib/inventory-permissions';
 import { z } from 'zod';
+import { QuantityDeltaSchema } from '../../../../lib/quantity.schema';
 import {
   AdjustStockCommand,
   GetStockLevelsQuery,
@@ -33,7 +34,7 @@ const AdjustStockSchema = z.object({
   productId: z.string().min(1),
   variantId: z.string().uuid().optional().nullable(),
   batchId: z.string().uuid().optional().nullable(),
-  quantity: z.number().int(),
+  quantity: QuantityDeltaSchema,
   reason: z.string().min(5, 'Reason must be at least 5 characters'),
   approvalThreshold: z.number().int().nonnegative().optional(),
 });
