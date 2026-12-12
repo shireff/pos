@@ -4,6 +4,8 @@ import { ValidationError, handleApiError } from '../../../../lib/errors';
 import { RegisterDeviceSchema } from '@packages/shared-kernel';
 import { Device } from '@packages/domain-identity';
 import { getMongoDb } from '../../../../lib/cloud-db';
+import { getCompanyId } from '../../../../lib/auth';
+import { recordAuditEntry } from '../../../../lib/audit-log';
 
 class MongoDeviceRepository {
   public async findByFingerprint(fingerprint: string, companyId: string): Promise<Device | null> {
@@ -87,10 +89,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       throw new ValidationError(`Invalid request: ${parsed.error.message}`);
     }
 
+    // The company comes from the verified tenant token. `companyId` in the body
+    // is still accepted by the schema for client compatibility, but it is not an
+    // authorization source: taking it would let any caller bind a device to
+    // another company's license (Security.md §6.1).
+    const companyId = getCompanyId(request);
+
     const result = await useCase.execute({
-      companyId: body.companyId || 'company-demo',
+      companyId,
       deviceType: parsed.data.deviceType,
       deviceFingerprint: parsed.data.deviceFingerprint,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'device.registered',
+      entityType: 'device',
+      entityId: result.device.id,
+      before: { exists: false },
+      after: {
+        deviceType: result.device.deviceType,
+        deviceFingerprint: result.device.deviceFingerprint,
+      },
     });
 
     return NextResponse.json(
