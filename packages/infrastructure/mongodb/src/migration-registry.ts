@@ -168,6 +168,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '042_sales_line_item_snapshot',
     note: 'Sales: backfills the item name and SKU onto existing order and return lines from the catalogue, where the variant still exists. Renumbered from 032, which zero-total sales had taken.',
   },
+  {
+    name: '043_print_template',
+    note: 'The invoice layout an owner edits: companies.print_template, with a revision so two editors cannot overwrite each other. Renumbered from 041, which the tax exemption had taken.',
+  },
 ];
 
 /**

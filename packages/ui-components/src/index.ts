@@ -158,6 +158,12 @@ export type {
 /* Platform contract: what a screen may assume about the shell it runs in. */
 export * from './platform';
 
+/* Printing: the tenant layout editor and the preview beside it. */
+export { PrintTemplateEditor } from './printing/PrintTemplateEditor';
+export type { PrintTemplateEditorProps } from './printing/PrintTemplateEditor';
+export { renderInvoicePreview, createInvoicePreviewRenderer } from './printing/preview';
+export type { InvoicePreviewOptions } from './printing/preview';
+
 /* Screens: one implementation per domain, rendered by every shell. */
 export { PosScreen } from './screens/pos/PosScreen';
 export { salesReducer, useSharedSelector, useSharedDispatch } from './store';

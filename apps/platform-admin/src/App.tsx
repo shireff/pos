@@ -19,6 +19,7 @@ import {
   type PrintSettingsSection,
 } from './api';
 import { clearSession, readSession, writeSession, type AdminSession } from './session';
+import { PrintLayoutEditor } from './print-layout';
 
 type Tab = 'clients' | 'licenses';
 
@@ -245,6 +246,7 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
   const [health, setHealth] = useState<ClientHealth | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editingLayout, setEditingLayout] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -318,6 +320,17 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
         </div>
 
         <div className="card">
+          <h3>Invoice layout</h3>
+          <p className="muted small">
+            The words, the lines and the sizes this client prints. Edited here for this client
+            only; the same layout can be edited on the client's own machine as a file.
+          </p>
+          <button className="ghost" onClick={() => setEditingLayout((open) => !open)}>
+            {editingLayout ? 'Close the layout editor' : 'Edit the invoice layout'}
+          </button>
+        </div>
+
+        <div className="card">
           <h3>Health</h3>
           {health ? (
             <>
@@ -336,6 +349,18 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
           )}
         </div>
       </div>
+
+      {editingLayout && (
+        <section className="card">
+          <PrintLayoutEditor
+            companyId={companyId}
+            onSaved={(message) => {
+              setNotice(message);
+              void reload();
+            }}
+          />
+        </section>
+      )}
 
       {notice && <p className="ok">{notice}</p>}
     </section>

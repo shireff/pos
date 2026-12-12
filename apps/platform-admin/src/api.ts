@@ -1,3 +1,4 @@
+import type { TenantPrintTemplate } from '@packages/domain-printing';
 import axios, { AxiosError } from 'axios';
 import { clearSession, readSession } from './session';
 
@@ -34,6 +35,8 @@ http.interceptors.response.use(
 export interface ApiError {
   code: string;
   message: string;
+  /** HTTP status, when the server answered: 409 means someone saved first. */
+  status?: number;
 }
 
 export function toApiError(error: unknown): ApiError {
@@ -42,6 +45,7 @@ export function toApiError(error: unknown): ApiError {
     return {
       code: body?.code ?? 'NETWORK_ERROR',
       message: body?.message ?? error.message,
+      status: error.response?.status,
     };
   }
   return { code: 'UNKNOWN', message: (error as Error)?.message ?? 'Unexpected error' };
@@ -97,6 +101,21 @@ export interface PrintSettingsSection {
   values: Record<string, unknown> | null;
 }
 
+/** The client's invoice layout, as the panel's editor needs it. */
+export interface PrintTemplateView {
+  template: TenantPrintTemplate;
+  revision: number;
+  source: 'tenant' | 'default';
+  shippedVersion: string;
+  eInvoicingEnabled: boolean;
+  protection: { eInvoicingEnabled: boolean };
+  violations: Array<{ code: string; message: { ar: string; en: string } }>;
+  fallbackReason?: { ar: string; en: string };
+  upgrade?: { shippedVersion: string; basedOnVersion: string; message: { ar: string; en: string } };
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export interface ClientHealth {
   reachable: boolean;
   reachableWindowMinutes: number;
@@ -141,6 +160,33 @@ export async function setPosLimits(
 export async function getPrinting(companyId: string): Promise<PrintSettingsSection> {
   const { data } = await http.get(`${PREFIX}/clients/${companyId}/printing`);
   return data.data.printing as PrintSettingsSection;
+}
+
+export async function getPrintTemplate(companyId: string): Promise<PrintTemplateView> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}/printing/template`);
+  return data.data.template as PrintTemplateView;
+}
+
+export async function savePrintTemplate(
+  companyId: string,
+  template: TenantPrintTemplate,
+  expectedRevision: number,
+): Promise<PrintTemplateView> {
+  const { data } = await http.put(`${PREFIX}/clients/${companyId}/printing/template`, {
+    template,
+    expectedRevision,
+  });
+  return data.data.template as PrintTemplateView;
+}
+
+export async function resetPrintTemplate(
+  companyId: string,
+  expectedRevision: number,
+): Promise<PrintTemplateView> {
+  const { data } = await http.delete(`${PREFIX}/clients/${companyId}/printing/template`, {
+    params: { expectedRevision },
+  });
+  return data.data.template as PrintTemplateView;
 }
 
 export async function getHealth(companyId: string): Promise<ClientHealth> {
