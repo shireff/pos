@@ -106,6 +106,24 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
       'Allowed by the platform per client, then turned on and configured by the tenant owner. The platform grants it; it never switches it on for the client.',
   },
   {
+    // The client's own tax status, and the only thing that decides whether its
+    // sales are standard (B2B) tax invoices or simplified (B2C) ones. It is set
+    // by the master when the client is onboarded, because it is a fact about the
+    // business the shop registered with the tax authority, not something the
+    // till should infer from an address, a currency or an integration.
+    key: 'tax.vatRegistered',
+    overridableTo: 'company',
+    type: 'boolean',
+    defaultValue: false,
+    platformGate: false,
+    labelAr: 'مسجّل في ضريبة القيمة المضافة',
+    labelEn: 'Registered for VAT',
+    descriptionAr:
+      'هل النشاط مسجّل لدى مصلحة الضرائب؟ النشاط المسجّل يصدر فواتير ضريبية قياسية للشركات، وغير المسجّل لا يصدر إلا فاتورة بيع عادية.',
+    descriptionEn:
+      'Whether the business is registered with the tax authority. A registered shop issues standard tax invoices to businesses; an unregistered one issues plain sales invoices only.',
+  },
+  {
     key: 'tenant.market',
     overridableTo: 'company',
     type: 'string',

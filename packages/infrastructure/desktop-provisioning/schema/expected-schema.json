@@ -56,7 +56,8 @@
     "058_company_enabled_tender_types",
     "059_catalog_product_unit_factor",
     "060_customer_credit_terms",
-    "061_decimal_quantities"
+    "061_decimal_quantities",
+    "062_customer_nullable_contact_fields"
   ],
   "collections": [
     {

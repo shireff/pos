@@ -8,7 +8,12 @@
  * later — hands the customer a paper they cannot deduct tax against.
  */
 import { describe, expect, it } from 'vitest';
-import { BuyerIdentityIncompleteError, CreateSaleCommand, type CreateSaleInput } from './use-cases';
+import {
+  BuyerIdentityIncompleteError,
+  CreateSaleCommand,
+  ShopNotVatRegisteredError,
+  type CreateSaleInput,
+} from './use-cases';
 import { makeRepos } from './sales.test-support';
 import type { BuyerIdentity } from '@packages/domain-tax';
 
@@ -113,6 +118,45 @@ describe('CreateSaleCommand — the buyer a standard tax invoice names', () => {
     // The identity is stored on the sale so a reprint cannot lose it, but the
     // document does not print a buyer block for it.
     expect(order.buyer).toMatchObject(egyptianBuyer);
+  });
+
+  it('issues a standard invoice to a business buyer at a registered shop without being told to', async () => {
+    const repos = makeRepos();
+    const { order } = await build(repos).execute(
+      baseInput({ clientTxnId: 'txn-auto-standard', shopVatRegistered: true, buyer: egyptianBuyer }),
+    );
+    expect(order.invoiceKind).toBe('standard');
+  });
+
+  it('keeps a consumer sale simplified at a registered shop', async () => {
+    const repos = makeRepos();
+    const { order } = await build(repos).execute(
+      baseInput({ clientTxnId: 'txn-consumer', shopVatRegistered: true }),
+    );
+    expect(order.invoiceKind).toBe('simplified');
+  });
+
+  it('refuses a standard tax invoice from a shop that is not registered for VAT', async () => {
+    const repos = makeRepos();
+    await expect(
+      build(repos).execute(
+        baseInput({
+          clientTxnId: 'txn-unregistered',
+          shopVatRegistered: false,
+          invoiceKind: 'standard',
+          buyer: egyptianBuyer,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ShopNotVatRegisteredError);
+    expect(repos.orderRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('issues a plain simplified invoice at a shop that is not registered, whatever the buyer', async () => {
+    const repos = makeRepos();
+    const { order } = await build(repos).execute(
+      baseInput({ clientTxnId: 'txn-unregistered-auto', shopVatRegistered: false, buyer: egyptianBuyer }),
+    );
+    expect(order.invoiceKind).toBe('simplified');
   });
 
   it('applies the Saudi rule when the branch is Saudi', async () => {

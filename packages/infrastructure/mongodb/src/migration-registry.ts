@@ -244,6 +244,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '061_decimal_quantities',
     note: 'Widens every stored quantity - order lines, return lines, stock movements, stock items, batches, valuation snapshots - from int to int-or-double, so a butcher can sell 1.25 kg and a fuel station 12.480 litres; without it a weighed sale fails after the money is taken.',
   },
+  {
+    name: '062_customer_nullable_contact_fields',
+    note: 'Makes customers.email and customers.notes nullable, because the aggregate stores null and the validator refused it, so recording a walk-in customer failed at the counter.',
+  },
 ];
 
 /**

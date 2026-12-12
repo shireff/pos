@@ -30,7 +30,7 @@ import {
 import { serializeOrder } from '../sales/serialize';
 import { getLicenseDeps } from '../../../../lib/license-deps';
 import { recordInvoiceForOrder } from '../../../../lib/e-invoicing-sale';
-import { resolveCompanyMarket } from '../../../../lib/company-market';
+import { resolveCompanyMarket, resolveShopVatRegistered } from '../../../../lib/company-market';
 import type { BuyerIdentity, TaxMarket } from '@packages/domain-tax';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -110,6 +110,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // integration is switched on — a Saudi shop that has not configured ZATCA
     // yet is still judged by the Saudi rule.
     const market: TaxMarket = await resolveCompanyMarket(companyId);
+    // Whether the shop is registered for VAT at all: an unregistered shop cannot
+    // issue a standard tax invoice, and a sale that asks for one is refused.
+    const shopVatRegistered = await resolveShopVatRegistered(companyId);
 
     const command = new CreateSaleCommand(
       repos.orderRepo,
@@ -171,6 +174,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       invoiceKind: data.invoiceKind,
       buyer,
       market,
+      shopVatRegistered,
     });
 
     // The ZATCA invoice is recorded before the response, because everything it

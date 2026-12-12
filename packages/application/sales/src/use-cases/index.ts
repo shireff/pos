@@ -208,6 +208,21 @@ export class SaleTotalsError extends Error {
  * any money or stock moves, so a document with a placeholder buyer is never
  * issued and never has to be corrected afterwards.
  */
+/**
+ * A standard tax invoice was asked for by a shop that is not registered for VAT.
+ *
+ * The document would carry a tax registration number the shop does not have, and
+ * claim a status it was never granted. Refused before the sale, with a code the
+ * register can explain.
+ */
+export class ShopNotVatRegisteredError extends Error {
+  public readonly code = 'SHOP_NOT_VAT_REGISTERED';
+  public constructor() {
+    super('This shop is not registered for VAT, so it cannot issue a standard tax invoice. Record the sale with a sales invoice instead.');
+    this.name = 'ShopNotVatRegisteredError';
+  }
+}
+
 export class BuyerIdentityIncompleteError extends Error {
   public readonly code = 'BUYER_IDENTITY_INCOMPLETE';
   public constructor(public readonly problems: readonly BuyerIdentityProblem[]) {
@@ -272,6 +287,15 @@ export interface CreateSaleInput {
   buyer?: BuyerIdentity | null;
   /** The market whose rule decides what a standard invoice must carry. */
   market?: TaxMarket;
+  /**
+   * Whether the shop is registered for VAT, from the tenant's own setting.
+   *
+   * A shop that is not registered cannot issue a standard tax invoice at all;
+   * a registered one issues one to a business buyer. Absent is treated as
+   * registered so a caller that does not know the setting is not silently
+   * refused — the route always passes it.
+   */
+  shopVatRegistered?: boolean;
   /** The shop's own tax number, so a document cannot name the shop as its buyer. */
   sellerTaxNumber?: string | null;
 }
@@ -333,8 +357,19 @@ export class CreateSaleCommand {
     // number or another registered ID. A sale that cannot satisfy the rule is
     // refused here, while the customer is still at the counter, rather than
     // printed with a blank the shop would have to explain to an inspector.
-    const invoiceKind: InvoiceKind = input.invoiceKind ?? 'simplified';
+    // What the document is. The shop's registration decides whether a standard
+    // tax invoice is possible at all; the buyer decides whether this sale is the
+    // business kind. A consumer at a registered shop gets a simplified invoice,
+    // which is what both authorities require for a B2C sale, and a business
+    // buyer gets a standard one whatever the till's default.
     const buyer = normaliseBuyerIdentity(input.buyer);
+    const shopVatRegistered = input.shopVatRegistered ?? true;
+    if (input.invoiceKind === 'standard' && !shopVatRegistered) {
+      throw new ShopNotVatRegisteredError();
+    }
+    const buyerIsBusiness = buyer !== null && buyer.type === 'business';
+    const invoiceKind: InvoiceKind =
+      input.invoiceKind ?? (shopVatRegistered && buyerIsBusiness ? 'standard' : 'simplified');
     if (requiresBuyerIdentity(invoiceKind)) {
       const problems = buyerIdentityProblems(buyer, {
         market: input.market ?? 'EG',
