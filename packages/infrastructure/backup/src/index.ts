@@ -21,3 +21,18 @@ export { CleanupPolicy, DEFAULT_RETENTION } from './cleanup-policy';
 export type { RetentionConfig, CleanupDecision } from './cleanup-policy';
 export { BackupHealthMonitor, STALE_THRESHOLD_HOURS } from './backup-health-monitor';
 export type { BackupHealth, BackupHealthStatus } from './backup-health-monitor';
+export {
+  RollingBackupFile,
+  RollingBackupFileError,
+  ROLLING_BACKUP_MAGIC,
+  ROLLING_BACKUP_FORMAT_VERSION,
+  DEFAULT_ROLLING_BACKUP_FILE,
+} from './rolling-backup-file';
+export type {
+  RollingBackupHeader,
+  RollingBackupTrigger,
+  RollingBackupInspection,
+  RollingBackupFileProblem,
+  RollingBackupFileErrorCode,
+  RollingBackupWriteInput,
+} from './rolling-backup-file';
