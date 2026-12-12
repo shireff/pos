@@ -37,7 +37,19 @@ import {
 } from '@packages/domain-printing';
 
 /** Visual weight of a text block. */
-export type FlowEmphasis = 'title' | 'body' | 'bold' | 'small';
+/**
+ * The shop's own notes, without the tax-registration line.
+ *
+ * The tax number is its own field so a tenant that reports cannot lose it while
+ * losing the return policy; keeping it out of the notes is what lets the two be
+ * placed and protected separately.
+ */
+function sheetNotes(document: PrintDocument): string[] {
+  const taxNumber = document.company.taxRegistrationNumber;
+  return document.footer.notes.filter((note) => taxNumber === undefined || !note.includes(taxNumber));
+}
+
+export type FlowEmphasis = 'title' | 'heading' | 'body' | 'bold' | 'small';
 
 /** Where a block sits across the available width. */
 export type FlowAlign = 'start' | 'end' | 'center';
@@ -59,6 +71,18 @@ export type FlowBlock =
       readonly emphasis: FlowEmphasis;
       readonly strong?: boolean;
       readonly scale?: number;
+    }
+  | {
+      /**
+       * A titled block below the totals: the shop's notes, then the payment
+       * block. One block rather than a heading plus loose lines, so a renderer
+       * can keep the heading with its content on one page.
+       */
+      readonly kind: 'section';
+      readonly title: string;
+      readonly align: FlowAlign;
+      readonly lines?: readonly string[];
+      readonly rows?: readonly { readonly label: string; readonly value: string }[];
     }
   | { readonly kind: 'rule' }
   | { readonly kind: 'spacer'; readonly lines: number }
@@ -346,6 +370,24 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
         } else if (document.body.type === 'table' && document.body.totals && document.body.totals.length > 0) {
           blocks.push({ kind: 'totals', rows: applyTotalsLayout(document.body.totals, block) });
         }
+        // On paper with a column to spare, the shop's notes and the payment block
+        // sit under the totals as their own sections, which is the order the
+        // reference sheets use (Printing.md §9.1). Thermal paper has no room for
+        // a heading, so it keeps them in the footer.
+        if (document.paper !== '80mm') {
+          const notes = sheetNotes(document);
+          if (notes.length > 0) {
+            blocks.push({ kind: 'section', title: labels.notes, align: readingEdge, lines: notes });
+          }
+          if (document.payment && document.payment.length > 0) {
+            blocks.push({
+              kind: 'section',
+              title: labels.paymentDetails,
+              align: readingEdge,
+              rows: document.payment.map((line) => ({ label: line.label, value: line.value })),
+            });
+          }
+        }
         break;
       }
 
@@ -376,7 +418,10 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
           const label = textOf(block, 'footer-tax-registration') ?? labels.taxRegistration;
           blocks.push({ kind: 'text', text: `${label}: ${taxNumber}`, align: footAlign, emphasis: 'small' });
         }
-        if (shown(block, 'footer-notes')) {
+        // A sheet printed the shop's notes above the payment block; printing them
+        // again here would say the same thing twice on one page. The tax number
+        // below is a separate field and still prints.
+        if (document.paper === '80mm' && shown(block, 'footer-notes')) {
           const override = textOf(block, 'footer-notes');
           const notes = override
             ? override.split('\n').map((line) => line.trim()).filter(Boolean)

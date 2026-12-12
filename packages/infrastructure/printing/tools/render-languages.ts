@@ -62,6 +62,11 @@ const contextFor = (locale: PrintLocale, linked: boolean) => ({
   timeZone: 'Africa/Cairo',
   vatRatePercent: 14,
   eInvoicingEnabled: linked,
+  notes: [
+    locale === 'ar'
+      ? 'الاسترجاع خلال ١٤ يوماً بشرط إبراز الفاتورة.'
+      : 'Returns within 14 days with the invoice.',
+  ],
 });
 
 const fontBytes = await loadFontBytesNode('regular');
@@ -77,7 +82,13 @@ for (const [name, locale, linked] of [
 ] as const) {
   const context = contextFor(locale, linked);
   const plain = buildInvoiceDocument(
-    { ...source, lines: locale === 'ar' ? source.lines : englishLines },
+    {
+      ...source,
+      lines: locale === 'ar' ? source.lines : englishLines,
+      payments: [{ methodLabel: locale === 'ar' ? 'نقدي' : 'Cash', amountPiasters: source.grandTotalPiasters }],
+      tenderedPiasters: 26000,
+      changePiasters: 26000 - source.grandTotalPiasters,
+    },
     context,
     'A4',
   );

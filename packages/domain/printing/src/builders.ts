@@ -21,6 +21,7 @@ import {
   type TotalsInput,
   type TotalsProblem,
   directionForLocale,
+  formatMoney,
   paperForKind,
   type CompanyIdentity,
   type DocumentKind,
@@ -28,6 +29,7 @@ import {
   type PrintLineItem,
   type PrintLocale,
   type PrintMetaField,
+  type PrintPaymentLine,
   type PrintTableColumn,
   type PrintTableRow,
   type PrintTotalRow,
@@ -46,6 +48,13 @@ export interface PrintLabels {
   readonly order: string;
   readonly date: string;
   readonly cashier: string;
+  /** The heading over a shop's own notes: return policy, warranty, delivery. */
+  readonly notes: string;
+  /** The heading over the payment block on a sheet. */
+  readonly paymentDetails: string;
+  /** Cash the customer handed over, and what came back. */
+  readonly tendered: string;
+  readonly change: string;
   readonly taxRegistration: string;
   readonly thankYou: string;
   readonly receiptTitle: string;
@@ -83,6 +92,10 @@ export const AR_PRINT_LABELS: PrintLabels = {
   order: 'رقم الفاتورة',
   date: 'التاريخ',
   cashier: 'الكاشير',
+  notes: 'ملاحظات',
+  paymentDetails: 'بيانات الدفع',
+  tendered: 'المدفوع',
+  change: 'الباقي',
   taxRegistration: 'الرقم الضريبي',
   thankYou: 'شكراً لتعاملكم معنا',
   receiptTitle: 'فاتورة',
@@ -115,6 +128,10 @@ export const EN_PRINT_LABELS: PrintLabels = {
   order: 'Invoice number',
   date: 'Date',
   cashier: 'Cashier',
+  notes: 'Notes',
+  paymentDetails: 'Payment details',
+  tendered: 'Paid',
+  change: 'Change',
   taxRegistration: 'Tax Reg. No.',
   thankYou: 'Thank you for your business',
   receiptTitle: 'Receipt',
@@ -181,6 +198,16 @@ export interface ReceiptSource {
   readonly taxPiasters?: number;
   readonly grandTotalPiasters: number;
   readonly cashierId?: string;
+  /**
+   * How the customer paid, one entry per tender, already labelled in the
+   * document's language ("نقدي", "بطاقة"). A split tender passes one entry per
+   * method; a single payment passes one.
+   */
+  readonly payments?: readonly { readonly methodLabel: string; readonly amountPiasters: number }[];
+  /** Cash the customer handed over. Over-tender is allowed on cash only. */
+  readonly tenderedPiasters?: number;
+  /** Change handed back; omitted or zero prints no change line. */
+  readonly changePiasters?: number;
   /** ISO-8601 instant the sale completed. */
   readonly createdAt: string;
 }
@@ -214,6 +241,12 @@ export interface DocumentContext {
    * prints the owner's layout without being told about it separately.
    */
   readonly template?: TenantPrintTemplate;
+  /**
+   * The shop's own notes, in the document's language: return policy, warranty,
+   * delivery. Printed under a "Notes" heading on a sheet and in the footer on
+   * thermal paper. Empty rather than absent when the shop has written none.
+   */
+  readonly notes?: readonly string[];
 }
 
 /** A line carries no tax either because the sale exempted it or because it is zero-rated. */
@@ -247,12 +280,44 @@ function documentId(kind: DocumentKind, reference: string, issuedAt: string): st
 }
 
 function footerNotes(context: DocumentContext): string[] {
-  const notes: string[] = [];
+  const notes: string[] = [...(context.notes ?? [])];
   if (context.company.taxRegistrationNumber) {
     const labels = context.labels ?? labelsFor(context.locale);
     notes.push(`${labels.taxRegistration}: ${context.company.taxRegistrationNumber}`);
   }
   return notes;
+}
+
+/**
+ * The payment block for a sale: one line per tender, then what was handed over
+ * and what came back.
+ *
+ * A customer who paid the exact total gets no tendered/change pair, because
+ * there is nothing to reconcile and two identical figures read as an error.
+ */
+function paymentLines(source: ReceiptSource, context: DocumentContext, labels: PrintLabels): PrintPaymentLine[] {
+  const money = (piasters: number): string => formatMoney(piasters, context.currencyCode, context.numerals);
+  const lines: PrintPaymentLine[] = [];
+  for (const payment of source.payments ?? []) {
+    lines.push({ key: 'method', label: payment.methodLabel, value: money(payment.amountPiasters) });
+  }
+  const tendered = source.tenderedPiasters;
+  const change = source.changePiasters ?? 0;
+  if (tendered !== undefined && (tendered !== source.grandTotalPiasters || change > 0)) {
+    lines.push({ key: 'tendered', label: labels.tendered, value: money(tendered) });
+  }
+  if (change > 0) lines.push({ key: 'change', label: labels.change, value: money(change) });
+  return lines;
+}
+
+/** The payment lines, as a spreadable document field, so an absent block stays absent. */
+function paymentBlock(
+  source: ReceiptSource,
+  context: DocumentContext,
+  labels: PrintLabels,
+): { payment?: readonly PrintPaymentLine[] } {
+  const lines = paymentLines(source, context, labels);
+  return lines.length > 0 ? { payment: lines } : {};
 }
 
 /**
@@ -290,6 +355,7 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
     issuedAt: source.createdAt,
     timeZone: context.timeZone,
     meta,
+    ...paymentBlock(source, context, labels),
     body: {
       type: 'items',
       items,
@@ -343,6 +409,7 @@ function invoiceDocumentUnchecked(
     issuedAt: source.createdAt,
     timeZone: context.timeZone,
     meta,
+    ...paymentBlock(source, context, labels),
     body: {
       type: 'items',
       items: source.lines.map((line) => ({

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyTemplateEdit,
   buildInvoiceDocument,
+  buildReceiptDocument,
   defaultTenantPrintTemplate,
   withInvoiceQr,
   type DocumentContext,
@@ -195,5 +196,44 @@ describe('the flow follows the tenant layout', () => {
     // centre line.
     const identity = blocks.find((block) => block.kind === 'text');
     expect(identity && 'align' in identity ? identity.align : '').toBe('end');
+  });
+});
+
+describe('the sections under the totals', () => {
+  const paid = {
+    ...source,
+    payments: [{ methodLabel: 'نقدي', amountPiasters: 3990 }],
+    tenderedPiasters: 5000,
+    changePiasters: 1010,
+  };
+
+  it('prints notes and payment as titled sections on a sheet, after the totals', () => {
+    const document = buildInvoiceDocument(paid, { ...context, notes: ['الاسترجاع خلال ١٤ يوماً.'] }, 'A4');
+    const blocks = buildFlow(document, { showSku: false, showTaxRegistration: true, footerLines: [] });
+    const kinds = blocks.map((block) => block.kind);
+    const totalsAt = kinds.lastIndexOf('totals');
+    const sections = blocks.filter((block) => block.kind === 'section');
+    expect(sections.map((block) => (block.kind === 'section' ? block.title : ''))).toEqual([
+      'ملاحظات',
+      'بيانات الدفع',
+    ]);
+    expect(kinds.indexOf('section')).toBeGreaterThan(totalsAt);
+  });
+
+  it('does not print the notes twice: the footer keeps only the tax number on a sheet', () => {
+    const document = buildInvoiceDocument(paid, { ...context, notes: ['الاسترجاع خلال ١٤ يوماً.'] }, 'A4');
+    const blocks = buildFlow(document, { showSku: false, showTaxRegistration: true, footerLines: [] });
+    const note = 'الاسترجاع خلال ١٤ يوماً.';
+    const occurrences = blocks.filter((block) =>
+      block.kind === 'text' ? block.text === note : block.kind === 'section' && (block.lines ?? []).includes(note),
+    );
+    expect(occurrences).toHaveLength(1);
+  });
+
+  it('keeps the notes in the footer on 80mm paper, where there is no room for a heading', () => {
+    const document = buildReceiptDocument(paid, { ...context, notes: ['الاسترجاع خلال ١٤ يوماً.'] });
+    const blocks = buildFlow(document, { showSku: false, showTaxRegistration: true, footerLines: [] });
+    expect(blocks.some((block) => block.kind === 'section')).toBe(false);
+    expect(blocks.some((block) => block.kind === 'text' && block.text === 'الاسترجاع خلال ١٤ يوماً.')).toBe(true);
   });
 });

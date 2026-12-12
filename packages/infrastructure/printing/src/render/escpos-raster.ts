@@ -215,6 +215,14 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
       case 'row':
         emitRow(block.label, block.value, block.emphasis, block.strong, block.scale ?? 1);
         break;
+      case 'section':
+        // A section is sheet matter (notes, payment details). Thermal paper never
+        // emits one, and printing the heading and its lines is the honest
+        // fallback if a caller ever does.
+        emitText(block.title, 'bold', block.align, 1);
+        for (const line of block.lines ?? []) emitText(line, 'small', block.align, 1);
+        for (const row of block.rows ?? []) emitRow(row.label, row.value, 'body', false, 1);
+        break;
       case 'rule':
         emitRule();
         break;

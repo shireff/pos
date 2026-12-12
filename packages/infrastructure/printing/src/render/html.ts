@@ -162,10 +162,13 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   // consume is the body: the items table and any block a template adds (a note, a
   // section heading). Dropping them would silently lose a field the shop added.
   const consumed = new Set<unknown>([...headerTexts, ...metaRows, titleBlock, totalsBlock, qrBlock, ...footerBlocks]);
+  // A section belongs under the totals, not in the items region: the reference
+  // sheet reads total, then notes, then payment (Printing.md §9.1).
+  const sectionBlocks = blocks.filter((block) => block.kind === 'section');
   const middleBlocks = blocks.filter(
     // A rule with nothing between it and the next band is a stray line: the bands
     // carry their own hairlines (Printing.md §9.1).
-    (block) => !consumed.has(block) && block.kind !== 'rule',
+    (block) => !consumed.has(block) && block.kind !== 'rule' && block.kind !== 'section',
   );
 
   const sheet = [
@@ -189,6 +192,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     '</div>',
     '<div class="bottom">',
     totalsBlock ? `<div class="totals">${renderBlock(totalsBlock, document, align, family)}</div>` : '',
+    sectionBlocks.map((block) => renderBlock(block, document, align, family)).join('\n'),
     qrBlock ? `<div class="code-box">${renderBlock(qrBlock, document, align, family)}</div>` : '',
     '<footer class="footer">',
     footerBlocks.map((block) => renderBlock(block, document, align, family)).join('\n'),
@@ -281,8 +285,20 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     display: grid; grid-template-columns: 1fr 1fr; column-gap: ${sp(10)};
     margin-top: ${sp(3)};
   }
-  .pairs .pair { padding: ${sp(1.6)} 0; border-bottom: 0.5pt solid ${HAIRLINE}; }
+  .pairs .pair { padding: ${sp(1.3)} 0; border-bottom: 0.5pt solid ${HAIRLINE}; }
   .pairs.single { grid-template-columns: 1fr; }
+
+  /* ── a section heading, with the reference's short accent under the word ─ */
+  .section-heading {
+    margin: ${sp(3.2)} 0 0;
+    font-size: calc(${(10.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
+    font-weight: 700; color: ${NAVY};
+  }
+  .section-heading > span {
+    display: inline-block; padding-bottom: ${sp(0.9)};
+    border-bottom: 1.6pt solid ${STRONG};
+  }
+  .section { break-inside: avoid; page-break-inside: avoid; }
 
   /* A label and its value at opposite edges of one line. The rule went missing in
      the rewrite, which printed "Subtotal223.50" with the two jammed together. */
@@ -298,8 +314,8 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   .spacer { height: ${sp(4)}; }
 
   /* ── items: light-filled head, hairline rows, nothing else ─────────────── */
-  table { width: 100%; border-collapse: collapse; margin: ${sp(3)} 0 0; }
-  th, td { padding: ${sp(1.7)} ${sp(1.6)}; vertical-align: baseline; }
+  table { width: 100%; border-collapse: collapse; margin: ${sp(2.4)} 0 0; }
+  th, td { padding: ${sp(1.35)} ${sp(1.6)}; vertical-align: baseline; }
   thead th {
     background: ${TINT}; color: ${NAVY};
     font-size: calc(${(8.4 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
@@ -312,8 +328,8 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   tr { break-inside: avoid; page-break-inside: avoid; }
 
   /* ── the money: subtotal line, then the navy bar ───────────────────────── */
-  .totals { break-inside: avoid; page-break-inside: avoid; margin-top: ${sp(3)}; }
-  .totals .row { padding: ${sp(1.4)} 0; }
+  .totals { break-inside: avoid; page-break-inside: avoid; margin-top: ${sp(2.2)}; }
+  .totals .row { padding: ${sp(1.1)} 0; }
   .totals .row.strong {
     background: ${STRONG}; color: #fff;
     display: flex; justify-content: space-between; width: 100%; box-sizing: border-box;
@@ -398,11 +414,13 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
       const emphasisClass =
         block.emphasis === 'title'
           ? 'title'
-          : block.emphasis === 'bold'
-            ? 'doc-title'
-            : block.emphasis === 'small'
-              ? 'small'
-              : '';
+          : block.emphasis === 'heading'
+            ? 'section-heading'
+            : block.emphasis === 'bold'
+              ? 'doc-title'
+              : block.emphasis === 'small'
+                ? 'small'
+                : '';
       // Every block that asks to be centred must carry the class, not just the
       // title: the branch line, the closing line and the licence line are centred
       // on the printed receipt and must be centred here too, or the same document
@@ -417,6 +435,24 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
       if (block.scale && block.scale !== 1) declarations.push(`--s:${block.scale}`);
       const style = declarations.length > 0 ? ` style="${declarations.join(';')}"` : '';
       return `<p class="${classes}"${style}>${escapeHtml(block.text)}</p>`;
+    }
+    case 'section': {
+      // The heading carries its own accent as an inline box, so the underline
+      // follows the word to whichever edge the document reads from.
+      const heading = `<p class="section-heading"><span>${escapeHtml(block.title)}</span></p>`;
+      const lines = (block.lines ?? [])
+        .map(
+          (line) =>
+            `<p class="small" style="text-align:${align === 'right' ? 'right' : 'left'}">${escapeHtml(line)}</p>`,
+        )
+        .join('');
+      const rows = (block.rows ?? [])
+        .map(
+          (row) =>
+            `<div class="row"><span class="label">${escapeHtml(row.label)}</span><span class="value">${escapeHtml(row.value)}</span></div>`,
+        )
+        .join('');
+      return `<div class="section">${heading}${lines}${rows}</div>`;
     }
     case 'row':
       return `<div class="row${block.strong ? ' strong' : ''}"${scaleStyle(block.scale)}><span class="label">${escapeHtml(block.label)}</span><span class="value">${escapeHtml(block.value)}</span></div>`;

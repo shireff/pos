@@ -141,6 +141,21 @@ export interface PrintMetaField {
   readonly value: string;
 }
 
+/**
+ * One line of the payment block: how the customer paid, and what came back.
+ *
+ * The facts belong to the sale, not to a renderer: a split tender has several
+ * methods, only cash may be over-tendered, and the change is what the cashier
+ * hands back. The value is already in the document's language and digits, so a
+ * receipt and a sheet printed from the same sale cannot disagree.
+ */
+export interface PrintPaymentLine {
+  /** What the line is, so a layout can hide or rename one: `method`, `tendered`, `change`. */
+  readonly key?: 'method' | 'tendered' | 'change' | 'other';
+  readonly label: string;
+  readonly value: string;
+}
+
 /** Everything below the totals. */
 export interface PrintFooter {
   /** Free-text notes (return policy, warranty). */
@@ -179,6 +194,12 @@ export interface PrintDocument {
   /** IANA timezone used to format `issuedAt` for print. */
   readonly timeZone: string;
   readonly meta: readonly PrintMetaField[];
+  /**
+   * How the customer paid, one line per tender plus any change. A sheet prints
+   * these under their own heading below the totals; the thermal receipt prints
+   * the same lines in its footer, where the paper has room for them.
+   */
+  readonly payment?: readonly PrintPaymentLine[];
   readonly body: PrintBody;
   readonly footer: PrintFooter;
   /**

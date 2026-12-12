@@ -544,3 +544,28 @@ margins: margins are what produced the void the owner objected to.
 When the basket is long enough to reach the bottom band, the items region stops
 growing and the document runs to a second page with the totals and the code on the
 last one. That is normal behaviour for a long invoice, not a failure.
+
+### 9.5 What sits between the money and the code
+
+The reference sheet reads: totals, then the shop's notes, then the payment
+details, then the code. The notes and the payment block are titled sections, in
+that order, and each one keeps its heading with its content when the sheet runs
+to a second page.
+
+- **Notes** come from `DocumentContext.notes`, in the document's own language:
+  return policy, warranty, delivery. The tax registration number is not a note;
+  it is its own field, so a tenant that reports cannot lose it while losing the
+  return policy.
+- **Payment details** come from the sale, not from the renderer. One line per
+  tender, then the amount handed over and the change, and neither of the last two
+  when the customer paid the exact total: two identical figures read as an error.
+  The model carries them as `PrintPaymentLine`, already in the document's
+  language and digits, so the receipt and the sheet cannot disagree.
+
+Both are one `section` block in the flow rather than a heading plus loose lines,
+which is what lets a renderer hold the heading and its content together across a
+page break.
+
+Thermal paper keeps the notes in the footer, where it already printed them: 48
+columns have no room for a heading, and the receipt is short enough that the
+customer reads to the end.

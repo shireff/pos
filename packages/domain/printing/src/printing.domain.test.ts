@@ -241,3 +241,48 @@ describe('totals reconcile', () => {
     expect(() => buildReceiptDocument(source, context)).toThrow(TotalsDoNotReconcileError);
   });
 });
+
+describe('the payment block', () => {
+  const sale = {
+    orderId: 'ORD-1',
+    lines: [{ name: 'خبز', qty: 1, unitPricePiasters: 3990, lineTotalPiasters: 3990 }],
+    subtotalPiasters: 3500,
+    taxPiasters: 490,
+    grandTotalPiasters: 3990,
+    createdAt: '2026-12-12T10:30:00+02:00',
+  };
+
+  it('carries one line per tender, then what was handed over and what came back', () => {
+    const document = buildInvoiceDocument(
+      {
+        ...sale,
+        payments: [{ methodLabel: 'نقدي', amountPiasters: 3990 }],
+        tenderedPiasters: 5000,
+        changePiasters: 1010,
+      },
+      context,
+      'A4',
+    );
+    expect(document.payment?.map((line) => line.key)).toEqual(['method', 'tendered', 'change']);
+    expect(document.payment?.[2]?.value).toContain('ج.م');
+  });
+
+  it('prints no tendered and change pair when the customer paid the exact total', () => {
+    const document = buildInvoiceDocument(
+      { ...sale, payments: [{ methodLabel: 'نقدي', amountPiasters: 3990 }], tenderedPiasters: 3990 },
+      context,
+      'A4',
+    );
+    expect(document.payment?.map((line) => line.key)).toEqual(['method']);
+  });
+
+  it('omits the block entirely when the sale recorded no tender', () => {
+    expect(buildInvoiceDocument(sale, context, 'A4').payment).toBeUndefined();
+  });
+
+  it('prints the shop notes the context carries, beside the tax number it already printed', () => {
+    const document = buildInvoiceDocument(sale, { ...context, notes: ['الاسترجاع خلال ١٤ يوماً.'] }, 'A4');
+    expect(document.footer.notes).toContain('الاسترجاع خلال ١٤ يوماً.');
+    expect(document.footer.notes.some((note) => note.includes('123-456-789'))).toBe(true);
+  });
+});

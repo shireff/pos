@@ -236,6 +236,12 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
       case 'row':
         pushRow(block.label, block.value, block.emphasis, block.strong, block.scale ?? 1);
         break;
+      case 'section':
+        // The same order the sheet uses: heading, then its lines, then its rows.
+        pushText(block.title, 'bold', block.align);
+        for (const line of block.lines ?? []) pushText(line, 'small', block.align);
+        for (const row of block.rows ?? []) pushRow(row.label, row.value, 'body');
+        break;
       case 'rule':
         items.push({ kind: 'rule', size: TYPE.body * settings.fontScale });
         break;
