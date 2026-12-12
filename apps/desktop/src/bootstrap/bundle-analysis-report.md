@@ -110,3 +110,33 @@ column, `git stash push -- apps/desktop` first and build the pre-split tree.
 separate Capacitor app with its own build, and the phase's Android baseline is still undefined
 (see `apps/backend/src/benchmark/hardware-profile.md` §2). Its audit should follow once the desktop
 chunking policy is settled, so both apps share one approach instead of two.
+
+---
+
+## 8. The shared-slice experiment: measured, not adopted
+
+Moving the ten duplicated domain slices from `apps/*/src/lib/store` into
+`packages/ui-components/src/store` (so both shells import one implementation)
+was attempted twice and measured twice. Both attempts cost the same initial
+payload, so the cost is the relocation itself, not the import style.
+
+| Variant | Initial JS (raw) | Initial JS (gzipped) | Route chunks |
+| --- | --- | --- | --- |
+| Tip 45fff43, slices in each shell | 491.48 kB | 145.61 kB | 10 |
+| Slices in shared package, shell files re-export them | +18.2 kB | +7.1 kB | 10 |
+| Slices in shared package, shells import the package subpath directly (no re-export layer) | +18.2 kB | +7.1 kB | 10 |
+
+Each route chunk was byte-identical across the three variants, and the POS
+register stayed in the entry chunk in all of them. The first hypothesis was
+that the package `exports` map gave one module two resolvable specifiers and
+the bundler kept both copies; the second variant removes the re-export layer
+entirely, and the delta did not move, so that hypothesis is wrong. The extra
+weight is the slices themselves ending up in the entry chunk in addition to
+being reachable from the lazy feature chunks once they cross the package
+boundary.
+
+Decision: the slices stay where they are for now. 18.2 kB raw / 7.1 kB gzip on
+the entry of a till that must open on a shop counter is not worth saving source
+duplication. The consolidation should happen when the screens move, because
+then the slice and its screen land in the same chunk and the duplication is not
+paid twice. Re-measure against this table at that point.
