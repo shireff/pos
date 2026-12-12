@@ -36,6 +36,12 @@ export interface StoredInvoice {
   readonly invoiceNumber: string;
   readonly uuid: string;
   readonly kind: 'standard' | 'simplified';
+  /** Invoice, credit note or debit note. Absent on documents written before notes existed. */
+  readonly documentType?: import('@packages/domain-e-invoicing').DocumentType;
+  /** The document this one corrects, for a credit or debit note. */
+  readonly billingReference?: { readonly invoiceNumber: string; readonly uuid: string };
+  /** The buyer as it stood on the sale, so a credit note can name them again. */
+  readonly buyer?: import('@packages/domain-e-invoicing').ZatcaParty;
   readonly invoiceCounterValue: number;
   readonly previousInvoiceHash: string;
   readonly issuedAt: string;

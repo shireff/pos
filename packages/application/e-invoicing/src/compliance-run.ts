@@ -19,6 +19,8 @@ import {
   complianceInvoiceInput,
   runLocalComplianceChecks,
   type ComplianceReport,
+  type DocumentType,
+  type InvoiceKind,
 } from '@packages/domain-e-invoicing';
 import { buildSignedInvoice } from '@packages/domain-e-invoicing';
 import { ZatcaError, type StoredCertificate, type ZatcaDeps } from './ports';
@@ -32,6 +34,15 @@ export interface ZatcaRunConfig {
 }
 
 export const DEFAULT_RUN_CONFIG: ZatcaRunConfig = { outboundEnabled: false, baseUrl: null };
+
+/**
+ * The invoice types this product declares on its CSRs: standard and simplified.
+ *
+ * It is one constant rather than a literal in two places, because the compliance
+ * pass has to send exactly the types the CSR promised. A unit that declares both
+ * and sends one gets no production certificate.
+ */
+export const DECLARED_INVOICE_TYPE_FLAGS = '1100';
 
 /** The evidence of one compliance call, recorded before it is reported on. */
 export interface ComplianceEvidence {
@@ -47,6 +58,7 @@ export interface ComplianceEvidence {
     readonly invoiceBase64: string;
     /** Only the kind: the token and the secret are never written down. */
     readonly credentials: 'compliance';
+    readonly label: string;
   };
   readonly response: {
     readonly status: number;
@@ -59,13 +71,52 @@ export interface ComplianceRecorder {
   record(evidence: ComplianceEvidence): Promise<string>;
 }
 
-export interface ComplianceRunResult {
+/** One document in the compliance pass. */
+export interface ComplianceDocumentResult {
+  readonly label: string;
+  readonly kind: InvoiceKind;
+  readonly documentType: DocumentType;
+  readonly uuid: string;
+  readonly invoiceCounterValue: number;
   readonly passed: boolean;
   readonly status: number;
   readonly errors: readonly { readonly code: string; readonly message: string }[];
   readonly warnings: readonly { readonly code: string; readonly message: string }[];
   readonly localChecks: ComplianceReport;
   readonly evidencePath: string;
+}
+
+export interface ComplianceRunResult {
+  readonly passed: boolean;
+  /** Every document the unit declared, in the order ZATCA expects them. */
+  readonly documents: readonly ComplianceDocumentResult[];
+  /** How many documents this unit owes ZATCA before a production CSID. */
+  readonly required: number;
+}
+
+/**
+ * Which documents a unit owes, from the invoice type flags on its CSR.
+ *
+ * Detailed Technical Guidelines v2, §3.3.4: a unit that declared the standard
+ * type (`1000`) submits three standard documents, one that declared the
+ * simplified type (`0100`) submits three simplified ones, and a unit that
+ * declared both (`1100`) submits all six. Getting this wrong is not a soft
+ * failure: ZATCA issues no production CSID until every declared type has been
+ * exercised.
+ */
+export function complianceDocumentPlan(flags: string): { kind: InvoiceKind; documentType: DocumentType; label: string }[] {
+  const standard = flags[0] === '1';
+  const simplified = flags[1] === '1';
+  const plan: { kind: InvoiceKind; documentType: DocumentType; label: string }[] = [];
+  for (const kind of ['standard', 'simplified'] as const) {
+    if (kind === 'standard' && !standard) continue;
+    if (kind === 'simplified' && !simplified) continue;
+    const name = kind === 'standard' ? 'Standard' : 'Simplified';
+    plan.push({ kind, documentType: 'invoice', label: `${name} tax invoice` });
+    plan.push({ kind, documentType: 'credit-note', label: `${name} credit note` });
+    plan.push({ kind, documentType: 'debit-note', label: `${name} debit note` });
+  }
+  return plan;
 }
 
 export class RunComplianceInvoice {
@@ -91,9 +142,11 @@ export class RunComplianceInvoice {
         'EINVOICING_COMPLIANCE_CSID_MISSING',
         [
           'This branch has no compliance certificate, which is the credential the compliance call needs.',
-          'Get it in this order: generate the certificate request on this screen, then open the Fatoora portal,',
-          'choose Onboard a new EGS unit for this VAT number, and copy the OTP it shows. Submitting that OTP',
-          'here exchanges the request for the compliance certificate. Nothing was sent to ZATCA.',
+          'To get it, in this order: on this screen press Generate the certificate request, and copy the request it shows.',
+          'Then sign in to the Fatoora portal (fatoora.zatca.gov.sa) with the tax account, open E-invoicing, choose',
+          'Onboard a new EGS unit, pick this branch and paste the request. The portal then shows a one-time code (OTP)',
+          'that is valid for about an hour. Bring that code back to this screen and enter it in the OTP step: it',
+          'exchanges the request for the compliance certificate. Nothing was sent to ZATCA.',
         ].join(' '),
         409,
       );
@@ -103,99 +156,142 @@ export class RunComplianceInvoice {
     if (!privateKeyPem) {
       throw new ZatcaError(
         'EINVOICING_KEY_MISSING',
-        'This branch has no stamping key, so the invoice cannot be signed. Generate the certificate request again: it creates the key pair and keeps the private key on the server.',
+        'This branch has no stamping key, so the document cannot be signed. Generate the certificate request again: it creates the key pair and keeps the private key on the server.',
         409,
       );
     }
 
-    const counter = settings.lastInvoiceCounter + 1;
-    const previousInvoiceHash =
-      (await this.deps.invoices.lastAcceptedHash(input.branchId)) ?? ZERO_PREVIOUS_INVOICE_HASH;
+    const plan = complianceDocumentPlan(DECLARED_INVOICE_TYPE_FLAGS);
     const now = this.deps.clock.now();
+    const material = this.deps.materials.describe(certificate, privateKeyPem);
+    const certificateVatNumber = this.deps.materials.vatNumberOf?.(certificate.certificateDerBase64) ?? null;
 
-    const invoiceInput = complianceInvoiceInput({
-      invoiceNumber: `COMPLIANCE-${now.getTime()}`,
-      uuid: this.deps.ids.next(),
-      issuedAt: now.toISOString(),
-      invoiceCounterValue: counter,
-      previousInvoiceHash,
-      seller: settings.seller,
-    });
-    const signed = buildSignedInvoice(invoiceInput, this.deps.materials.describe(certificate, privateKeyPem), this.deps.crypto);
+    // The chain starts where this branch's real chain starts, and each document
+    // in the pass points at the one before it, so the pass is a sequence rather
+    // than six unrelated documents.
+    let counter = settings.lastInvoiceCounter + 1;
+    let previousInvoiceHash =
+      (await this.deps.invoices.lastAcceptedHash(input.branchId)) ?? ZERO_PREVIOUS_INVOICE_HASH;
 
-    const report = runLocalComplianceChecks({
-      xml: signed.xml,
-      invoiceHash: signed.invoiceHash,
-      qr: signed.qr,
-      seller: settings.seller,
-      invoiceCounterValue: counter,
-      expectedCounter: counter,
-      previousInvoiceHash,
-      expectedPreviousInvoiceHash: previousInvoiceHash,
-      certificateVatNumber: this.deps.materials.vatNumberOf?.(certificate.certificateDerBase64) ?? null,
-      crypto: this.deps.crypto,
-    });
+    // The notes reference the invoice from this same pass: a credit note with no
+    // original is refused, and inventing a reference would test the wrong thing.
+    const original = { invoiceNumber: `COMPLIANCE-${now.getTime()}`, uuid: this.deps.ids.next() };
+    const results: ComplianceDocumentResult[] = [];
 
-    if (!report.passed) {
-      const failed = report.findings.filter((finding) => !finding.passed);
-      const skipped = report.notChecked.map((entry) => entry.id);
-      throw new ZatcaError(
-        'EINVOICING_COMPLIANCE_PRECHECK_FAILED',
-        [
-          'The local compliance checks did not pass, so nothing was sent.',
-          failed.length > 0 ? `Failed: ${failed.map((finding) => `${finding.id} (${finding.detail})`).join('; ')}.` : '',
-          skipped.length > 0 ? `Not checked: ${skipped.join(', ')}.` : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
-        422,
-      );
-    }
+    for (const [index, entry] of plan.entries()) {
+      const uuid = entry.documentType === 'invoice' ? original.uuid : this.deps.ids.next();
+      const invoiceNumber =
+        entry.documentType === 'invoice' ? original.invoiceNumber : `${original.invoiceNumber}-${entry.documentType === 'credit-note' ? 'CN' : 'DN'}-${index}`;
 
-    if (!this.config.outboundEnabled) {
-      throw new ZatcaError(
-        'EINVOICING_OUTBOUND_DISABLED',
-        [
-          'Sending to ZATCA is switched off in this configuration (ZATCA_OUTBOUND_ENABLED is empty), so nothing left this machine.',
-          'The invoice was built and passed all six local checks. Set ZATCA_OUTBOUND_ENABLED=true for the process that runs the',
-          'compliance call to let it out.',
-        ].join(' '),
-        503,
-      );
-    }
+      const input_ = complianceInvoiceInput({
+        invoiceNumber,
+        uuid,
+        issuedAt: now.toISOString(),
+        invoiceCounterValue: counter,
+        previousInvoiceHash,
+        seller: settings.seller,
+        kind: entry.kind,
+        documentType: entry.documentType,
+        billingReference: entry.documentType === 'invoice' ? undefined : original,
+        reason: entry.documentType === 'invoice' ? undefined : 'Compliance check sample',
+      });
+      const signed = buildSignedInvoice(input_, material, this.deps.crypto);
 
-    const response = await this.deps.gateway.checkCompliance(
-      { invoiceHash: signed.invoiceHash, uuid: invoiceInput.uuid, invoice: Buffer.from(signed.xml, 'utf8').toString('base64') },
-      { binarySecurityToken: certificate.binarySecurityToken, secret: certificate.secret },
-      settings.environment,
-    );
-
-    const errors = response.validationResults?.errorMessages ?? [];
-    const warnings = response.validationResults?.warningMessages ?? [];
-    const evidence: ComplianceEvidence = {
-      at: now.toISOString(),
-      companyId: input.companyId,
-      branchId: input.branchId,
-      environment: settings.environment,
-      endpoint: this.config.baseUrl ?? 'configured ZATCA base url',
-      localChecks: report,
-      request: {
+      const report = runLocalComplianceChecks({
+        xml: signed.xml,
         invoiceHash: signed.invoiceHash,
-        uuid: invoiceInput.uuid,
-        invoiceBase64: Buffer.from(signed.xml, 'utf8').toString('base64'),
-        credentials: 'compliance',
-      },
-      response: { status: response.status, body: response },
-    };
-    const evidencePath = this.recorder ? await this.recorder.record(evidence) : '(no recorder configured)';
+        qr: signed.qr,
+        seller: settings.seller,
+        invoiceCounterValue: counter,
+        expectedCounter: counter,
+        previousInvoiceHash,
+        expectedPreviousInvoiceHash: previousInvoiceHash,
+        certificateVatNumber,
+        crypto: this.deps.crypto,
+        documentType: entry.documentType,
+      });
+
+      if (!report.passed) {
+        const failed = report.findings.filter((finding) => !finding.passed);
+        const skipped = report.notChecked.map((skippedCheck) => skippedCheck.id);
+        throw new ZatcaError(
+          'EINVOICING_COMPLIANCE_PRECHECK_FAILED',
+          [
+            `The local compliance checks did not pass on the ${entry.label.toLowerCase()}, so nothing was sent.`,
+            failed.length > 0 ? `Failed: ${failed.map((finding) => `${finding.id} (${finding.detail})`).join('; ')}.` : '',
+            skipped.length > 0 ? `Not checked: ${skipped.join(', ')}.` : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          422,
+        );
+      }
+
+      if (!this.config.outboundEnabled) {
+        throw new ZatcaError(
+          'EINVOICING_OUTBOUND_DISABLED',
+          [
+            'Sending to ZATCA is switched off in this configuration (ZATCA_OUTBOUND_ENABLED is empty), so nothing left this machine.',
+            `The ${entry.label.toLowerCase()} was built and passed all six local checks. Set ZATCA_OUTBOUND_ENABLED=true for the`,
+            'process that runs the compliance call to let it out.',
+          ].join(' '),
+          503,
+        );
+      }
+
+      const payload = {
+        invoiceHash: signed.invoiceHash,
+        uuid,
+        invoice: Buffer.from(signed.xml, 'utf8').toString('base64'),
+      };
+      const response = await this.deps.gateway.checkCompliance(
+        payload,
+        { binarySecurityToken: certificate.binarySecurityToken, secret: certificate.secret },
+        settings.environment,
+      );
+
+      const errors = response.validationResults?.errorMessages ?? [];
+      const warnings = response.validationResults?.warningMessages ?? [];
+      const evidence: ComplianceEvidence = {
+        at: this.deps.clock.now().toISOString(),
+        companyId: input.companyId,
+        branchId: input.branchId,
+        environment: settings.environment,
+        endpoint: this.config.baseUrl ?? 'configured ZATCA base url',
+        localChecks: report,
+        request: {
+          invoiceHash: payload.invoiceHash,
+          uuid: payload.uuid,
+          invoiceBase64: payload.invoice,
+          credentials: 'compliance',
+          label: entry.label,
+        },
+        response: { status: response.status, body: response },
+      };
+      const evidencePath = this.recorder ? await this.recorder.record(evidence) : '(no recorder configured)';
+
+      results.push({
+        label: entry.label,
+        kind: entry.kind,
+        documentType: entry.documentType,
+        uuid,
+        invoiceCounterValue: counter,
+        passed: errors.length === 0,
+        status: response.status,
+        errors,
+        warnings,
+        localChecks: report,
+        evidencePath,
+      });
+
+      counter += 1;
+      previousInvoiceHash = signed.invoiceHash;
+    }
 
     return {
-      passed: errors.length === 0,
-      status: response.status,
-      errors,
-      warnings,
-      localChecks: report,
-      evidencePath,
+      passed: results.every((document) => document.passed),
+      documents: results,
+      required: plan.length,
     };
   }
 }

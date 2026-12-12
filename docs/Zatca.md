@@ -511,3 +511,24 @@ Nothing has been sent to Fatoora's simulation environment. The compliance
 invoice builds and passes all six local checks; the call itself has never been
 made, because it needs a compliance certificate from the portal on the taxpayer's
 own tax account.
+
+## 11. Credit and debit notes
+
+A return against an e-invoiced sale is a credit note, not a negative invoice:
+ZATCA reads the UBL type code (381 credit note, 383 debit note) and refuses a
+negative amount. `RecordCreditNoteForReturn` builds one with the sale path's
+builder, names the original by number and UUID in `cac:BillingReference`, and
+splits the refund into net and VAT instead of applying a rate to a rounded total.
+
+It is wired into `POST /api/v1/orders/[id]/returns` and never fails the return:
+the money has already gone back, so a branch with no certificate still takes
+returns and the outcome is reported in the response as `creditNote`.
+
+One credit note per return, keyed on the return id, so a retried request does not
+issue a second document. A return against a sale that was never e-invoiced
+records nothing and says so.
+
+The compliance pass now covers the six documents a unit declaring both invoice
+types owes: `complianceDocumentPlan('1100')` returns standard and simplified
+invoice, credit note and debit note, in that order, each with its own counter and
+its own link in the chain.

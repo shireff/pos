@@ -12,6 +12,7 @@ import {
   ListBranchSettings,
   ListBranchStatus,
   ListInvoices,
+  RecordCreditNoteForReturn,
   RecordInvoiceForSale,
   RequestComplianceCsid,
   RequestProductionCsid,
@@ -61,6 +62,8 @@ export interface EInvoicingDeps {
   runComplianceCheck: RunComplianceCheck;
   requestProductionCsid: RequestProductionCsid;
   recordInvoice: RecordInvoiceForSale;
+  /** A return against an e-invoiced sale becomes a credit note. */
+  recordCreditNote: RecordCreditNoteForReturn;
   /** The compliance invoice, built and checked locally, then sent if allowed. */
   runComplianceInvoice: RunComplianceInvoice;
   submitInvoice: SubmitInvoice;
@@ -138,6 +141,7 @@ function buildDeps(): EInvoicingDeps {
     runComplianceCheck: new RunComplianceCheck(core),
     requestProductionCsid: new RequestProductionCsid(core),
     recordInvoice: new RecordInvoiceForSale(core),
+    recordCreditNote: new RecordCreditNoteForReturn(core),
     runComplianceInvoice: new RunComplianceInvoice(
       core,
       { outboundEnabled, baseUrl: process.env.ZATCA_BASE_URL ?? null },

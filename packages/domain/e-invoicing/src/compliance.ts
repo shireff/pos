@@ -21,7 +21,7 @@
 import { invoiceHashOf, verifyInvoice } from './invoice';
 import { decodeQrPayload } from './qr';
 import type { InvoiceCrypto } from './signing';
-import type { ZatcaParty } from './types';
+import { DOCUMENT_TYPE_CODES, type DocumentType, type ZatcaParty } from './types';
 import { isValidVatNumber } from './vat';
 import {
   childOf,
@@ -133,6 +133,8 @@ export interface ComplianceCheckInput {
   /** VAT number in the subject of the certificate the invoice is stamped with. */
   readonly certificateVatNumber: string | null;
   readonly crypto: InvoiceCrypto;
+  /** Invoice, credit note or debit note; defaults to an invoice. */
+  readonly documentType?: import('./types').DocumentType;
 }
 
 export interface ComplianceFinding {
@@ -234,6 +236,7 @@ function checkSyntax(root: XmlElement | null): ComplianceFinding {
 
 function checkContentRules(root: XmlElement | null, input: ComplianceCheckInput): ComplianceFinding {
   if (!root) return finding('content-rules', false, 'No document to check.');
+  const expectedTypeCode = DOCUMENT_TYPE_CODES[input.documentType ?? 'invoice'];
   const problems: string[] = [];
 
   if (!isValidVatNumber(input.seller.vatNumber)) {
@@ -247,6 +250,13 @@ function checkContentRules(root: XmlElement | null, input: ComplianceCheckInput)
   }
   if (!typeElement || !/^\d{3}$/.test(textContent(typeElement) ?? '')) {
     problems.push('The invoice type code itself is missing or not a three-digit UBL code.');
+  } else if (textContent(typeElement) !== expectedTypeCode) {
+    problems.push(
+      `The document is a ${expectedTypeCode === '388' ? 'tax invoice' : expectedTypeCode === '381' ? 'credit note' : 'debit note'} but carries type code ${textContent(typeElement)}.`,
+    );
+  }
+  if (expectedTypeCode !== '388' && !childOf(root, 'cac:BillingReference')) {
+    problems.push('A credit or debit note has to reference the document it corrects (cac:BillingReference).');
   }
 
   if (counterValueOf(root) === null) problems.push('The invoice carries no counter value (BR-KSA-33).');
@@ -466,11 +476,34 @@ export function complianceInvoiceInput(facts: {
   readonly previousInvoiceHash: string;
   readonly seller: ZatcaParty;
   readonly kind?: 'standard' | 'simplified';
+  readonly documentType?: import('./types').DocumentType;
+  readonly billingReference?: { readonly invoiceNumber: string; readonly uuid: string };
+  readonly reason?: string;
 }): import('./types').ZatcaInvoiceInput {
   const net = 10000;
   const vat = 1500;
+  const kind = facts.kind ?? 'simplified';
   return {
-    kind: facts.kind ?? 'simplified',
+    kind,
+    // A standard invoice is cleared against a named VAT-registered buyer, so the
+    // compliance pass needs one. ZATCA's sandbox accepts dummy values here, and
+    // the buyer is labelled as a sample so nobody mistakes it for a real customer.
+    buyer:
+      kind === 'standard'
+        ? {
+            name: 'Compliance check buyer',
+            vatNumber: '399999999999993',
+            nationalAddress: {
+              buildingNumber: '1234',
+              streetName: 'King Fahd Road',
+              district: 'Al Olaya',
+              city: 'Riyadh',
+              postalCode: '12211',
+              additionalNumber: '5678',
+              countryCode: 'SA',
+            },
+          }
+        : undefined,
     invoiceNumber: facts.invoiceNumber,
     uuid: facts.uuid,
     issuedAt: facts.issuedAt,
@@ -498,5 +531,9 @@ export function complianceInvoiceInput(facts: {
       payableHalalas: net + vat,
     },
     paymentMeansCode: '10',
+    documentType: facts.documentType ?? 'invoice',
+    billingReference: facts.billingReference,
+    reason: facts.reason,
+    notes: facts.reason ? [facts.reason] : undefined,
   };
 }

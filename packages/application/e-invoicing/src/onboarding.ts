@@ -93,12 +93,41 @@ export class RequestComplianceCsid {
     const settings = await requireSettings(this.deps, input.companyId, input.branchId);
     requireStep(settings, ['csr-generated', 'compliance-issued', 'compliance-checked'], 'Issuing a compliance certificate');
     if (!/^\d{4,8}$/.test(input.otp)) {
-      throw new ZatcaError('EINVOICING_INVALID_OTP', 'The OTP from the Fatoora portal is a short numeric code.');
+      throw new ZatcaError(
+        'EINVOICING_INVALID_OTP',
+        [
+          'That is not the OTP. It is the short numeric code the Fatoora portal shows after you paste the certificate request:',
+          'sign in to fatoora.zatca.gov.sa with the tax account, open E-invoicing, choose Onboard a new EGS unit,',
+          'pick this branch, paste the request, and the portal shows a code that is valid for about an hour.',
+        ].join(' '),
+      );
     }
     const csr = await this.deps.keys.readCsr(input.branchId);
     if (!csr) throw new ZatcaError('EINVOICING_CSR_MISSING', 'Generate the CSR before asking for a certificate.', 409);
 
-    const issued = await this.deps.gateway.requestComplianceCsid(csr, input.otp, settings.environment);
+    let issued;
+    try {
+      issued = await this.deps.gateway.requestComplianceCsid(csr, input.otp, settings.environment);
+    } catch (error) {
+      // The failure a person actually hits here is a template mismatch, and the
+      // portal reports it as a generic refusal. Naming both templates is the only
+      // way they can connect the error they see to the cause.
+      const used = templateName(settings.environment);
+      const other = settings.environment === 'simulation' ? 'ZATCA-Code-Signing' : 'PREZATCA-Code-Signing';
+      throw new ZatcaError(
+        'EINVOICING_COMPLIANCE_CSID_REFUSED',
+        [
+          `The portal refused the request or the OTP. This branch is on ${settings.environment}, so the CSR was built with certificateTemplateName ${used};`,
+          `a CSR built with ${other} belongs to the other environment and is refused here with no useful error from the portal.`,
+          settings.environment === 'simulation'
+            ? 'The OTP must come from the Simulation portal (the Developer Portal sandbox), not from the live Fatoora portal.'
+            : 'The OTP must come from the live Fatoora portal on the tax account.',
+          'The code expires within about an hour: if it has, ask the portal for a new one.',
+          `The gateway said: ${error instanceof Error ? error.message : String(error)}`,
+        ].join(' '),
+        400,
+      );
+    }
     const certificate = await this.storeCertificate(input.branchId, 'compliance', issued);
     await this.deps.settings.save({
       ...settings,

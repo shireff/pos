@@ -21,6 +21,23 @@ export type ZatcaEnvironment = 'simulation' | 'production';
  */
 export type InvoiceKind = 'standard' | 'simplified';
 
+/**
+ * What the document is, as opposed to how it is cleared.
+ *
+ * A credit note is what a return against an e-invoiced sale becomes in the fiscal
+ * world, and a debit note is its mirror. They are separate documents with their
+ * own UBL type codes (381 and 383), not invoices with a negative amount: ZATCA
+ * reads the type code, and a negative invoice is rejected.
+ */
+export type DocumentType = 'invoice' | 'credit-note' | 'debit-note';
+
+/** The UBL type code for each document type: invoice, credit note, debit note. */
+export const DOCUMENT_TYPE_CODES: Readonly<Record<DocumentType, string>> = {
+  invoice: '388',
+  'credit-note': '381',
+  'debit-note': '383',
+};
+
 /** Certificate a tenant holds for one EGS unit. */
 export type CertificateKind = 'compliance' | 'production';
 
@@ -187,6 +204,10 @@ export interface ZatcaInvoiceInput {
   readonly notes?: readonly string[];
   /** Credit or debit note reference, when this document corrects another. */
   readonly billingReference?: { readonly invoiceNumber: string; readonly uuid: string };
+  /** Invoice, credit note or debit note. Defaults to an invoice. */
+  readonly documentType?: DocumentType;
+  /** Why the document exists, in the tenant's words; printed on notes. */
+  readonly reason?: string;
 }
 
 /** A signed invoice: the bytes ZATCA receives, plus what they commit to. */

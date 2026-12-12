@@ -6,6 +6,7 @@ import { getSalesRepos, resolveWarehouseId } from '../../../sales/sales.deps';
 import { ProcessReturnSchema } from '../../../sales/sales.schemas';
 import { serializeReturn } from '../../../sales/serialize';
 import { refundApprovalThresholdPiasters } from '../../../sales/sales.settings';
+import { getEInvoicingDeps } from '../../../../../../lib/e-invoicing-deps';
 
 export async function POST(
   request: NextRequest,
@@ -58,8 +59,33 @@ export async function POST(
       refundMethod: data.refundMethod,
     });
 
+    // The fiscal side of the return: a credit note against the original invoice.
+    // It never fails the return - the money has already gone back, and refusing
+    // to record the return because ZATCA could not be told would be the wrong
+    // trade. The outcome is reported so the invoice list can explain a gap.
+    const order = await repos.orderRepo.findById(id, companyId);
+    const creditNote = order
+      ? await getEInvoicingDeps()
+          .recordCreditNote.execute({
+            companyId,
+            branchId: order.branchId,
+            orderId: id,
+            returnId: returnEntity.id,
+            reason: returnEntity.reason,
+            issuedAt: new Date().toISOString(),
+            lines: returnEntity.lines.map((line) => ({
+              name: line.productName,
+              sku: line.sku,
+              quantity: line.quantity,
+              refundHalalas: line.refundAmountPiasters,
+              vatRate: 15,
+            })),
+          })
+          .catch(() => ({ recorded: false as const, reason: 'The credit note could not be recorded.' }))
+      : { recorded: false as const, reason: 'The order could not be read, so no credit note was recorded.' };
+
     return NextResponse.json(
-      { success: true, data: serializeReturn(returnEntity), autoApproved },
+      { success: true, data: serializeReturn(returnEntity), autoApproved, creditNote },
       { status: 201 },
     );
   } catch (error) {

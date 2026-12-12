@@ -98,6 +98,7 @@ export class RecordInvoiceForSale {
       invoiceNumber: input.invoiceNumber,
       uuid: invoiceInput.uuid,
       kind: settings.invoiceKind,
+      buyer: input.buyer,
       invoiceCounterValue: counter,
       previousInvoiceHash,
       issuedAt: input.issuedAt,
@@ -224,4 +225,158 @@ export function assertBranchConfigured(settings: ZatcaSettings | null): asserts 
   if (!settings || !settings.enabled) {
     throw new ZatcaError('EINVOICING_NOT_ENABLED', 'The ZATCA integration is not enabled for this branch.', 403);
   }
+}
+
+/** One line of a return, as the credit note needs it. */
+export interface ReturnCreditNoteLine {
+  readonly name: string;
+  readonly sku?: string | null;
+  readonly quantity: number;
+  /** The refund for this line, VAT included, in halalas. */
+  readonly refundHalalas: number;
+  readonly vatRate: number;
+}
+
+export interface ReturnCreditNoteInput {
+  readonly companyId: string;
+  readonly branchId: string;
+  /** The order the goods were bought on. */
+  readonly orderId: string;
+  /** The return itself; the credit note is idempotent on it, not on the order. */
+  readonly returnId: string;
+  readonly reason: string;
+  readonly lines: readonly ReturnCreditNoteLine[];
+  readonly issuedAt: string;
+}
+
+/**
+ * A return against an e-invoiced sale is a credit note.
+ *
+ * The fiscal world does not reverse an invoice with a negative invoice: it issues
+ * a credit note that names the original, and ZATCA matches the two by the
+ * original's number and UUID. Until this existed, a return produced nothing
+ * fiscal at all, which is the gap this closes.
+ *
+ * Like the sale path, it returns rather than throws when the branch cannot issue
+ * one: a shop with no certificate still takes returns, and the money still goes
+ * back. The reason is recorded so the invoice list can say why a return has no
+ * credit note.
+ */
+export class RecordCreditNoteForReturn {
+  public constructor(private readonly deps: ZatcaDeps) {}
+
+  public async execute(input: ReturnCreditNoteInput): Promise<RecordInvoiceOutcome> {
+    const settings = await this.deps.settings.findByBranch(input.companyId, input.branchId);
+    if (!settings || !settings.enabled) {
+      return { recorded: false, reason: 'The ZATCA integration is not enabled for this branch.' };
+    }
+    if (settings.onboarding !== 'production-issued' && settings.onboarding !== 'compliance-checked') {
+      return { recorded: false, reason: `This branch has not finished onboarding (${settings.onboarding}).` };
+    }
+
+    const original = await this.deps.invoices.findByOrder(input.orderId);
+    if (!original) {
+      return { recorded: false, reason: 'The sale this return is against was not e-invoiced, so there is nothing to credit.' };
+    }
+    if (original.kind === 'standard' && !original.buyer) {
+      return {
+        recorded: false,
+        reason:
+          'The original standard invoice was recorded without the buyer, and a standard credit note cannot be cleared without one.',
+      };
+    }
+
+    // One return, one credit note: a retried request must not issue a second.
+    const existing = await this.deps.invoices.findByOrder(input.returnId);
+    if (existing) {
+      return { recorded: true, invoiceId: existing.id, invoiceHash: existing.invoiceHash, qr: existing.qr };
+    }
+
+    const certificate = await this.deps.certificates.findActive(input.branchId);
+    if (!certificate) return { recorded: false, reason: 'This branch holds no certificate to stamp with.' };
+    const privateKeyPem = await this.deps.keys.read(input.branchId);
+    if (!privateKeyPem) return { recorded: false, reason: 'This branch has no stamping key.' };
+
+    const counter = await this.deps.invoices.allocateCounter(input.branchId);
+    const previousInvoiceHash = (await this.deps.invoices.lastAcceptedHash(input.branchId)) ?? ZERO_PREVIOUS_INVOICE_HASH;
+
+    // The refunds are what the customer got back, VAT included. The note splits
+    // them the same way the sale split its prices, so the VAT in the note is the
+    // VAT that was charged and not a rate applied to a rounded total.
+    const lines: ZatcaInvoiceLine[] = input.lines.map((line, index) => {
+      const net = vatExclusive(line.refundHalalas, line.vatRate);
+      return {
+        id: String(index + 1),
+        name: line.name,
+        sku: line.sku ?? undefined,
+        quantity: line.quantity,
+        unitPriceHalalas: Math.round(net / Math.max(line.quantity, 1)),
+        lineExtensionHalalas: net,
+        vatRate: line.vatRate,
+        vatHalalas: line.refundHalalas - net,
+        taxCategory: 'S',
+      };
+    });
+    const taxExclusiveHalalas = lines.reduce((sum, line) => sum + line.lineExtensionHalalas, 0);
+    const taxHalalas = lines.reduce((sum, line) => sum + line.vatHalalas, 0);
+
+    const invoiceInput: ZatcaInvoiceInput = {
+      kind: settings.invoiceKind,
+      invoiceNumber: `${original.invoiceNumber}-CN-${input.returnId.slice(-6)}`,
+      uuid: this.deps.ids.next(),
+      issuedAt: input.issuedAt,
+      timeZone: 'Asia/Riyadh',
+      invoiceCounterValue: counter,
+      previousInvoiceHash,
+      currencyCode: 'SAR',
+      seller: settings.seller,
+      // A standard credit note is cleared against the same named buyer as the
+      // sale it corrects, so the buyer comes from the stored invoice rather than
+      // from the return, which never carried one.
+      buyer: original.kind === 'standard' ? original.buyer : undefined,
+      lines,
+      totals: {
+        taxExclusiveHalalas,
+        taxHalalas,
+        taxInclusiveHalalas: taxExclusiveHalalas + taxHalalas,
+        payableHalalas: taxExclusiveHalalas + taxHalalas,
+      },
+      documentType: 'credit-note',
+      billingReference: { invoiceNumber: original.invoiceNumber, uuid: original.uuid },
+      reason: input.reason,
+      notes: [input.reason],
+    };
+
+    const signed = buildSignedInvoice(invoiceInput, this.deps.materials.describe(certificate, privateKeyPem), this.deps.crypto);
+    const now = this.deps.clock.now();
+    const record: StoredInvoice = {
+      id: this.deps.ids.next(),
+      companyId: input.companyId,
+      branchId: input.branchId,
+      orderId: input.returnId,
+      invoiceNumber: invoiceInput.invoiceNumber,
+      uuid: invoiceInput.uuid,
+      kind: settings.invoiceKind,
+      documentType: 'credit-note',
+      billingReference: { invoiceNumber: original.invoiceNumber, uuid: original.uuid },
+      invoiceCounterValue: counter,
+      previousInvoiceHash,
+      issuedAt: input.issuedAt,
+      xml: signed.xml,
+      invoiceHash: signed.invoiceHash,
+      qr: signed.qr,
+      state: 'queued',
+      attempts: 0,
+      nextAttemptAt: now.toISOString(),
+    };
+    await this.deps.invoices.create(record);
+    await this.deps.settings.save({ ...settings, lastInvoiceCounter: counter, updatedAt: now.toISOString() });
+    return { recorded: true, invoiceId: record.id, invoiceHash: signed.invoiceHash, qr: signed.qr };
+  }
+}
+
+/** The net part of a VAT-inclusive amount, rounded to the halala. */
+function vatExclusive(grossHalalas: number, vatRate: number): number {
+  const divisor = 1 + vatRate / 100;
+  return Math.round(grossHalalas / divisor);
 }

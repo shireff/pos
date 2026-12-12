@@ -14,7 +14,7 @@
  */
 import { formatHalalas } from './money';
 import type { NationalAddress, ZatcaInvoiceInput, ZatcaParty } from './types';
-import { ZATCA_LIMITS } from './types';
+import { DOCUMENT_TYPE_CODES, ZATCA_LIMITS } from './types';
 import { childText, textContent, type XmlElement, type XmlNode } from './xml';
 
 /** The namespaces every ZATCA document declares on its root element. */
@@ -192,6 +192,12 @@ export function assertTotalsBalance(input: ZatcaInvoiceInput): void {
 /** Builds the invoice document without a QR or a signature. */
 export function buildInvoiceDocument(input: ZatcaInvoiceInput): XmlElement {
   assertTotalsBalance(input);
+  const documentType = input.documentType ?? 'invoice';
+  if (documentType !== 'invoice' && !input.billingReference) {
+    throw new Error(
+      `A ${documentType.replace('-', ' ')} has to name the document it corrects: ZATCA matches it to the original by number and UUID.`,
+    );
+  }
   if (input.kind === 'standard' && !input.buyer) {
     throw new Error('A standard tax invoice needs the buyer: it is cleared against a named VAT-registered customer.');
   }
@@ -206,7 +212,7 @@ export function buildInvoiceDocument(input: ZatcaInvoiceInput): XmlElement {
     element('cbc:UUID', input.uuid),
     element('cbc:IssueDate', date),
     element('cbc:IssueTime', time),
-    element('cbc:InvoiceTypeCode', '388', { name: invoiceTypeName(input) }),
+    element('cbc:InvoiceTypeCode', DOCUMENT_TYPE_CODES[input.documentType ?? 'invoice'], { name: invoiceTypeName(input) }),
     ...(input.notes ?? []).map((note) => element('cbc:Note', note)),
     element('cbc:DocumentCurrencyCode', input.currencyCode),
     element('cbc:TaxCurrencyCode', input.currencyCode),

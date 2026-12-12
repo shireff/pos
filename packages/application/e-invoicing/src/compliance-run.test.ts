@@ -221,16 +221,27 @@ describe('RunComplianceInvoice', () => {
     });
 
     expect(result.passed).toBe(true);
-    expect(result.status).toBe(200);
-    expect(result.localChecks.passed).toBe(true);
-    expect(recorder.records).toHaveLength(1);
+    // A unit declaring both invoice types owes six documents, not one.
+    expect(result.required).toBe(6);
+    expect(result.documents).toHaveLength(6);
+    expect(result.documents.map((document) => document.label)).toEqual([
+      'Standard tax invoice',
+      'Standard credit note',
+      'Standard debit note',
+      'Simplified tax invoice',
+      'Simplified credit note',
+      'Simplified debit note',
+    ]);
+    expect(result.documents.every((document) => document.localChecks.passed)).toBe(true);
+    expect(result.documents[0].status).toBe(200);
+    expect(recorder.records).toHaveLength(6);
     const evidence = recorder.records[0];
     expect(evidence.request.uuid).toBe('8f0e1c1a-2b3d-4c5e-8f90-a1b2c3d4e5f6');
     expect(evidence.request.invoiceBase64.length).toBeGreaterThan(100);
     expect(evidence.response.status).toBe(200);
     expect(JSON.stringify(evidence)).not.toContain('secret-value');
     expect(sentPayload).toMatchObject({ uuid: '8f0e1c1a-2b3d-4c5e-8f90-a1b2c3d4e5f6' });
-    expect(result.evidencePath).toBe('/tmp/evidence-1.json');
+    expect(result.documents[0].evidencePath).toBe('/tmp/evidence-1.json');
   });
 
   it('reports a rejection from ZATCA as a result, with the reasons, rather than throwing', async () => {
@@ -246,6 +257,6 @@ describe('RunComplianceInvoice', () => {
       branchId: 'branch-1',
     });
     expect(result.passed).toBe(false);
-    expect(result.errors[0].code).toBe('XSD_VALIDATION_ERROR');
+    expect(result.documents[0].errors[0].code).toBe('XSD_VALIDATION_ERROR');
   });
 });
