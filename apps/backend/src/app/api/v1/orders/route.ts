@@ -7,6 +7,7 @@ import { handleApiError, ValidationError } from '../../../../lib/errors';
 import { getSalesRepos, resolveWarehouseId } from '../sales/sales.deps';
 import { CreateSaleSchema } from '../sales/sales.schemas';
 import { serializeOrder } from '../sales/serialize';
+import { getLicenseDeps } from '../../../../lib/license-deps';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -48,6 +49,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const data = parsed.data;
 
     const companyId = getCompanyId(request);
+
+    // Only an active license permits selling. A pending, suspended, expired or
+    // revoked one refuses the sale here rather than letting it through and
+    // reconciling later.
+    await getLicenseDeps().saleLicenseGuard.assertCanSell(companyId);
+
     const branchId = data.branchId;
     const cashierId = data.cashierId ?? getActorId(request);
     const repos = getSalesRepos();

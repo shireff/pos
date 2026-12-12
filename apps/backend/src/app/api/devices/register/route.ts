@@ -6,6 +6,7 @@ import { Device } from '@packages/domain-identity';
 import { getMongoDb } from '../../../../lib/cloud-db';
 import { getCompanyId } from '../../../../lib/auth';
 import { recordAuditEntry } from '../../../../lib/audit-log';
+import { getLicenseDeps } from '../../../../lib/license-deps';
 
 class MongoDeviceRepository {
   public async findByFingerprint(fingerprint: string, companyId: string): Promise<Device | null> {
@@ -94,6 +95,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // authorization source: taking it would let any caller bind a device to
     // another company's license (Security.md §6.1).
     const companyId = getCompanyId(request);
+
+    // A POS terminal is what the license's pointsOfSaleLimit counts. The check
+    // runs before the device row is written, so a refused terminal leaves no
+    // registration behind: over the limit, or a second terminal on a license
+    // that forbids one, is refused with a code the client can show.
+    await getLicenseDeps().posRegistrationGuard.assertCanRegister(
+      companyId,
+      parsed.data.deviceFingerprint,
+    );
 
     const result = await useCase.execute({
       companyId,
