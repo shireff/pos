@@ -198,6 +198,7 @@ export const PLATFORM_ENTRIES: readonly KnowledgeEntry[] = [
       'مش بيعمل بيع بسبب المخزون',
     ],
     keywords: ['stock_insufficient', 'insufficient', 'مخزون', 'كافي'],
+    identifiers: ['STOCK_INSUFFICIENT'],
     answer: text(
       'The requested quantity is not available in the selling warehouse for that variant, so the sale is refused rather than oversold; for a bundle the error names the component that is short. Check the stock projection for that warehouse, receive a pending purchase or transfer, or adjust stock with a reason if the count is wrong. Stock may be transiently negative after an offline sale until the matching restock syncs.',
       'الكمية المطلوبة غير متاحة في مخزن البيع للمتغير ده، فالبيع بيتم رفضه بدل ما يبيع زيادة؛ وفي حالة الباندل الخطأ بيحدد المكوّن الناقص. راجع رصيد المخزون في المخزن ده، أو استلم مشتريات أو تحويل معلّق، أو اعمل تسوية بسبب لو الجرد غلط. ممكن المخزون يبقى سالب مؤقتاً بعد بيع بدون إنترنت لحد ما حركة التوريد تتزامن.',
@@ -218,6 +219,7 @@ export const PLATFORM_ENTRIES: readonly KnowledgeEntry[] = [
       'الدور بتاعي مش بيسمح',
     ],
     keywords: ['permission_denied', 'forbidden', '403', 'صلاحية', 'مسموح'],
+    identifiers: ['PERMISSION_DENIED'],
     answer: text(
       'Your role does not hold the specific permission code the action needs, and the response names that exact code rather than a generic denial. Roles are per branch, so a permission you hold at one branch does not carry to another; ask the owner to grant the permission or assign the right role for that branch.',
       'الدور بتاعك مش معاه كود الصلاحية المطلوب للإجراء ده، والرد بيحدد الكود بالظبط مش رفض عام. الأدوار لكل فرع، فالصلاحية اللي عندك في فرع ما بتنتقلش لفرع تاني؛ اطلب من صاحب النشاط يمنح الصلاحية أو يسند الدور المناسب للفرع ده.',
@@ -238,6 +240,7 @@ export const PLATFORM_ENTRIES: readonly KnowledgeEntry[] = [
       'العمليه معلقة للموافقة',
     ],
     keywords: ['approval_required', 'approval', 'موافقة', 'معلقة'],
+    identifiers: ['APPROVAL_REQUIRED'],
     answer: text(
       'The action crossed a company-configured approval threshold, for example a refund, a large discount, a price change, an inventory adjustment or a purchase order, so it was submitted for approval instead of applied. The requester sees a submitted and pending approval state, and the approver is notified from the same event; the pending record does not take effect until it is approved.',
       'الإجراء تعدى حد الموافقة اللي الشركة بتحدده، زي استرجاع أو خصم كبير أو تغيير سعر أو تسوية مخزون أو أمر شراء، فاتسجل كطلب موافقة بدل ما يتنفذ. الطالب بيشوف حالة تم الإرسال وفي انتظار الموافقة، والموافق بيوصله تنبيه من نفس الحدث؛ والسجل المعلّق ما بيسريش قبل الموافقة.',
@@ -258,6 +261,7 @@ export const PLATFORM_ENTRIES: readonly KnowledgeEntry[] = [
       'قائمة التعارضات',
     ],
     keywords: ['sync_conflict', 'conflict', 'pending', 'تعارض', 'مراجعة'],
+    identifiers: ['SYNC_CONFLICT_PENDING'],
     answer: text(
       'Two devices changed the same field concurrently and neither had seen the other change, so the record is held for manual resolution instead of a silent last-write-wins pick. Open the conflict review queue, compare both values with their device, user and time, and choose or merge; the conflict also raised a High-priority notification to the owner or assigned admin.',
       'جهازين عدلوا نفس الحقل في نفس الوقت من غير ما أي واحد شاف تعديل التاني، فالسجل محتجز للحل اليدوي بدل ما يتم اختيار آخر كتابة بصمت. افتح قائمة مراجعة التعارضات، قارن القيمتين مع الجهاز والمستخدم والوقت، واختار أو ادمج؛ والتعارض كمان رفع تنبيه أولوية عالية لصاحب النشاط أو المسؤول.',

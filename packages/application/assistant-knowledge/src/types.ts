@@ -45,6 +45,12 @@ export interface KnowledgeEntry {
   readonly variants: readonly string[];
   /** Domain words that should pull this entry up even outside a full question. */
   readonly keywords: readonly string[];
+  /**
+   * Machine identifiers this topic owns, such as an error code. A query that
+   * contains one exactly wins outright: someone typing STOCK_INSUFFICIENT is
+   * naming the topic, not asking a question about it.
+   */
+  readonly identifiers?: readonly string[];
   readonly answer: BilingualText;
   /** Where the answer comes from: document and section. */
   readonly reference: string;

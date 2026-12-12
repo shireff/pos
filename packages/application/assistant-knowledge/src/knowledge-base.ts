@@ -34,6 +34,7 @@ interface IndexedEntry {
  */
 export class ProductKnowledgeBase {
   private readonly indexed: readonly IndexedEntry[];
+  private readonly identifiers: ReadonlyArray<{ identifier: string; entry: KnowledgeEntry }>;
   private readonly documentFrequency: ReadonlyMap<string, number>;
   private readonly totalDocuments: number;
   private readonly medianIdf: number;
@@ -43,6 +44,11 @@ export class ProductKnowledgeBase {
 
     this.indexed = entries.map((entry) => indexEntry(entry));
     this.totalDocuments = this.indexed.length;
+
+    // Longest first, so a specific code beats a shorter one that is a prefix.
+    this.identifiers = entries
+      .flatMap((entry) => (entry.identifiers ?? []).map((identifier) => ({ identifier, entry })))
+      .sort((a, b) => b.identifier.length - a.identifier.length);
 
     const documentFrequency = new Map<string, number>();
     for (const indexedEntry of this.indexed) {
@@ -108,6 +114,13 @@ export class ProductKnowledgeBase {
 
   /** Ranked matches, best first. Used by answer() and by the tests. */
   public search(question: string): KnowledgeMatch[] {
+    // Rule 1: an identifier the user typed wins outright. This is a match on
+    // what they meant, not a similarity guess, and it is checked before any
+    // phrase or token scoring so an exact code can never lose to a topic that
+    // happens to share its words.
+    const identifierMatches = this.matchIdentifiers(question);
+    if (identifierMatches.length > 0) return identifierMatches;
+
     const queryTokens = tokenize(question);
     if (queryTokens.length === 0) return [];
 
@@ -140,6 +153,25 @@ export class ProductKnowledgeBase {
     return matches
       .filter((match) => match.score > 0)
       .sort((a, b) => b.confidence - a.confidence || b.score - a.score);
+  }
+
+  /** Entries whose declared identifier appears in the question, best first. */
+  private matchIdentifiers(question: string): KnowledgeMatch[] {
+    const matched: KnowledgeMatch[] = [];
+
+    for (const { identifier, entry } of this.identifiers) {
+      if (!containsIdentifier(question, identifier)) continue;
+      if (matched.some((match) => match.entry.id === entry.id)) continue;
+
+      matched.push({
+        entry,
+        score: Number.POSITIVE_INFINITY,
+        confidence: MAX_CONFIDENCE,
+        matchedTokens: [identifier],
+      });
+    }
+
+    return matched;
   }
 
   public stats(): KnowledgeBaseStats {
@@ -188,6 +220,15 @@ function indexEntry(entry: KnowledgeEntry): IndexedEntry {
     .filter((phrase) => phrase.length > 0);
 
   return { entry, tokens, phrases };
+}
+
+/**
+ * True when the question contains `identifier` as a whole identifier, as typed.
+ * Case-sensitive on purpose: CONFLICT is a code, conflict is a word.
+ */
+function containsIdentifier(question: string, identifier: string): boolean {
+  const escaped = identifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}([^\\p{L}\\p{N}_]|$)`, 'u').test(question);
 }
 
 /** Punctuation-free form used for phrase comparison ("...working?" == "...working"). */

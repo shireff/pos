@@ -234,6 +234,8 @@ export const OPERATIONS_ENTRIES: readonly KnowledgeEntry[] = [
       'two devices edited the same product',
       'last write wins',
       'لو جهازين عدلوا نفس الحاجة',
+      'how do I resolve a sync conflict between two devices',
+      'ازاي احل تعارض مزامنة بين جهازين',
       'تعارض المزامنة',
       'مين اللي بيكسب في التعارض',
     ],
