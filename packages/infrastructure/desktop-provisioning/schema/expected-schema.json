@@ -1,0 +1,2495 @@
+{
+  "generatedFrom": [
+    "001_initial_schema",
+    "002_auth_schema",
+    "002b_subscription_schema",
+    "002c_platform_admin_schema",
+    "002d_platform_admin_schema_update",
+    "003_products_schema",
+    "004_categories_units_schema",
+    "005_hlc_sync_fields",
+    "005_inventory_schema",
+    "006_purchases_schema",
+    "007_sales_schema",
+    "008_customers_schema",
+    "009_suppliers_schema",
+    "010_discounts_taxes_price_changes_schema",
+    "010_payments_schema",
+    "012_sync_schema",
+    "013_reports_schema",
+    "014_notifications_schema",
+    "015_ai_schema",
+    "017_backup_queue_schema",
+    "018_ai_recommendations_schema",
+    "019_stock_items_warehouse_index",
+    "020_stock_movement_created_at_index",
+    "021_sync_inbox_backlog_index",
+    "022_stock_movement_occurred_at_property"
+  ],
+  "collections": [
+    {
+      "name": "_backup_manifests",
+      "fields": [
+        "_id",
+        "checksum",
+        "collections",
+        "company_id",
+        "created_at",
+        "deleted",
+        "deleted_at",
+        "encryption_key_id",
+        "remote_key",
+        "size",
+        "source",
+        "type",
+        "verified"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_created_at_-1",
+          "key": {
+            "company_id": 1,
+            "created_at": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_deleted_1",
+          "key": {
+            "company_id": 1,
+            "deleted": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "_backup_queue",
+      "fields": [
+        "_id",
+        "attempts",
+        "encrypted_data_base64",
+        "enqueued_at",
+        "metadata"
+      ],
+      "indexes": [
+        {
+          "name": "enqueued_at_1",
+          "key": {
+            "enqueued_at": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "ai_anomalies",
+      "fields": [
+        "_id",
+        "anomalyType",
+        "branchId",
+        "companyId",
+        "generatedAt",
+        "label",
+        "metricName",
+        "value",
+        "zScore"
+      ],
+      "indexes": [
+        {
+          "name": "companyId_1_anomalyType_1_generatedAt_-1",
+          "key": {
+            "companyId": 1,
+            "anomalyType": 1,
+            "generatedAt": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "companyId_1_branchId_1_generatedAt_-1",
+          "key": {
+            "companyId": 1,
+            "branchId": 1,
+            "generatedAt": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "ai_health_score_snapshots",
+      "fields": [
+        "_id",
+        "branchId",
+        "companyId",
+        "generatedAt",
+        "narrativeSummary",
+        "overallScore",
+        "source",
+        "subScores",
+        "topRecommendations"
+      ],
+      "indexes": [
+        {
+          "name": "companyId_1_branchId_1_generatedAt_-1",
+          "key": {
+            "companyId": 1,
+            "branchId": 1,
+            "generatedAt": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "companyId_1_generatedAt_-1",
+          "key": {
+            "companyId": 1,
+            "generatedAt": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "ai_insight_feedback",
+      "fields": [
+        "_id",
+        "accepted",
+        "actingUserId",
+        "insightId",
+        "modifiedValue",
+        "occurredAt"
+      ],
+      "indexes": [
+        {
+          "name": "actingUserId_1_occurredAt_-1",
+          "key": {
+            "actingUserId": 1,
+            "occurredAt": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "insightId_1_occurredAt_-1",
+          "key": {
+            "insightId": 1,
+            "occurredAt": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "ai_predictions",
+      "fields": [
+        "_id",
+        "branchId",
+        "companyId",
+        "deterministicUnit",
+        "deterministicValue",
+        "generatedAt",
+        "insightType",
+        "narrativeText",
+        "source",
+        "validUntil"
+      ],
+      "indexes": [
+        {
+          "name": "companyId_1_branchId_1_generatedAt_-1",
+          "key": {
+            "companyId": 1,
+            "branchId": 1,
+            "generatedAt": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "companyId_1_insightType_1_generatedAt_-1",
+          "key": {
+            "companyId": 1,
+            "insightType": 1,
+            "generatedAt": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "validUntil_1",
+          "key": {
+            "validUntil": 1
+          },
+          "options": {
+            "expireAfterSeconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "ai_recommendations",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "expires_at",
+        "generated_at",
+        "insight_type",
+        "narrative_text",
+        "payload",
+        "presented_at",
+        "resolved_at",
+        "source",
+        "state",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "ai_recommendations_company_expiry",
+          "key": {
+            "company_id": 1,
+            "expires_at": 1
+          },
+          "options": {
+            "name": "ai_recommendations_company_expiry"
+          }
+        },
+        {
+          "name": "ai_recommendations_company_state",
+          "key": {
+            "company_id": 1,
+            "state": 1
+          },
+          "options": {
+            "name": "ai_recommendations_company_state"
+          }
+        }
+      ]
+    },
+    {
+      "name": "applied_events_cache",
+      "fields": [
+        "_id",
+        "applied_at",
+        "company_id",
+        "device_id",
+        "event_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_device_id_1_event_id_1",
+          "key": {
+            "company_id": 1,
+            "device_id": 1,
+            "event_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "audit_entries",
+      "fields": [
+        "_id",
+        "action_code",
+        "actor_user_id",
+        "after_json",
+        "before_json",
+        "company_id",
+        "device_id",
+        "entity_id",
+        "entity_type",
+        "occurred_at"
+      ],
+      "indexes": []
+    },
+    {
+      "name": "batches",
+      "fields": [
+        "_id",
+        "batch_number",
+        "company_id",
+        "cost_price_piasters",
+        "created_at",
+        "expiry_date",
+        "is_deleted",
+        "manufacturing_date",
+        "product_id",
+        "quantity_remaining",
+        "sync_version",
+        "updated_at",
+        "variant_id",
+        "warehouse_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_batch_number_1",
+          "key": {
+            "company_id": 1,
+            "batch_number": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_product_id_1_variant_id_1_warehouse_id_1",
+          "key": {
+            "company_id": 1,
+            "product_id": 1,
+            "variant_id": 1,
+            "warehouse_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_warehouse_id_1_expiry_date_1",
+          "key": {
+            "company_id": 1,
+            "warehouse_id": 1,
+            "expiry_date": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "branches",
+      "fields": [
+        "_id",
+        "address",
+        "company_id",
+        "created_at",
+        "is_active",
+        "name",
+        "updated_at",
+        "working_hours_override"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_name_1",
+          "key": {
+            "company_id": 1,
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "bundle_components",
+      "fields": [
+        "_id",
+        "bundle_product_id",
+        "component_product_id",
+        "created_at",
+        "deduction_ratio",
+        "quantity",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "bundle_product_id_1",
+          "key": {
+            "bundle_product_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "component_product_id_1",
+          "key": {
+            "component_product_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "categories",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "is_deleted",
+        "level",
+        "name",
+        "parent_id",
+        "path",
+        "sort_order",
+        "sync_version",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_parent_id_1",
+          "key": {
+            "company_id": 1,
+            "parent_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_path_1",
+          "key": {
+            "company_id": 1,
+            "path": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "companies",
+      "fields": [
+        "_id",
+        "business_type",
+        "created_at",
+        "default_currency",
+        "default_language",
+        "eta_enabled",
+        "is_deleted",
+        "name",
+        "sync_version",
+        "timezone",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "name_1",
+          "key": {
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "coupon_usages",
+      "fields": [
+        "_id",
+        "company_id",
+        "coupon_id",
+        "created_at",
+        "order_id",
+        "used_at",
+        "used_by_user_id"
+      ],
+      "indexes": [
+        {
+          "name": "coupon_id_1_order_id_1",
+          "key": {
+            "coupon_id": 1,
+            "order_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "coupons",
+      "fields": [
+        "_id",
+        "amount",
+        "code",
+        "company_id",
+        "created_at",
+        "discount_type",
+        "expires_at",
+        "is_active",
+        "is_deleted",
+        "is_multi_use",
+        "scope_ids",
+        "scope_type",
+        "usage_limit"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_code_1",
+          "key": {
+            "company_id": 1,
+            "code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_expires_at_1",
+          "key": {
+            "company_id": 1,
+            "expires_at": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "credit_ledger_entries",
+      "fields": [
+        "_id",
+        "amount_piasters",
+        "company_id",
+        "created_at",
+        "customer_id",
+        "event_type",
+        "occurred_at",
+        "payment_method",
+        "reference_id",
+        "reference_number",
+        "reference_type"
+      ],
+      "indexes": [
+        {
+          "name": "customer_id_1_occurred_at_1",
+          "key": {
+            "customer_id": 1,
+            "occurred_at": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "customer_loyalty_snapshot",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "current_balance",
+        "customer_id",
+        "snapshot_date",
+        "tier",
+        "total_points_earned",
+        "total_points_redeemed",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_customer_id_1_snapshot_date_1",
+          "key": {
+            "company_id": 1,
+            "customer_id": 1,
+            "snapshot_date": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "customers",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "credit_limit_piasters",
+        "email",
+        "hlc_timestamp",
+        "is_active",
+        "loyalty_code",
+        "loyalty_tier_id",
+        "name",
+        "notes",
+        "phone",
+        "sync_version",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_loyalty_code_1",
+          "key": {
+            "company_id": 1,
+            "loyalty_code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_phone_1",
+          "key": {
+            "company_id": 1,
+            "phone": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "daily_sales_rollup",
+      "fields": [
+        "_id",
+        "branch_id",
+        "company_id",
+        "created_at",
+        "date",
+        "discount_amount_piasters",
+        "gross_revenue_piasters",
+        "tax_amount_piasters",
+        "transaction_count",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_date_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "date": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "devices",
+      "fields": [
+        "_id",
+        "company_id",
+        "device_fingerprint",
+        "device_type",
+        "is_revoked",
+        "last_seen_at",
+        "registered_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_device_fingerprint",
+          "key": {
+            "company_id": 1,
+            "device_fingerprint": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "company_device_fingerprint"
+          }
+        },
+        {
+          "name": "company_device_fingerprint",
+          "key": {
+            "company_id": 1,
+            "device_fingerprint": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "company_device_fingerprint"
+          }
+        }
+      ]
+    },
+    {
+      "name": "discount_rules",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "hlc_timestamp",
+        "is_active",
+        "is_exclusive",
+        "name",
+        "priority",
+        "rule_json",
+        "sync_version",
+        "type",
+        "updated_at",
+        "valid_from",
+        "valid_until"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_is_active_1_type_1",
+          "key": {
+            "company_id": 1,
+            "is_active": 1,
+            "type": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "employee_performance_snapshot",
+      "fields": [
+        "_id",
+        "branch_id",
+        "company_id",
+        "created_at",
+        "date",
+        "employee_id",
+        "orders_handled",
+        "return_rate",
+        "shift_session_id",
+        "total_returns_piasters",
+        "total_sales_piasters",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_employee_id_1_date_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "employee_id": 1,
+            "date": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "goods_receipt_discrepancies",
+      "fields": [
+        "_id",
+        "actual_quantity",
+        "created_at",
+        "expected_quantity",
+        "goods_receipt_id",
+        "notes",
+        "purchase_order_line_id",
+        "type"
+      ],
+      "indexes": [
+        {
+          "name": "goods_receipt_id_1",
+          "key": {
+            "goods_receipt_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "goods_receipt_lines",
+      "fields": [
+        "_id",
+        "created_at",
+        "discrepancy_notes",
+        "discrepancy_type",
+        "goods_receipt_id",
+        "product_id",
+        "purchase_order_line_id",
+        "received_quantity",
+        "updated_at",
+        "variant_id",
+        "warehouse_id"
+      ],
+      "indexes": [
+        {
+          "name": "goods_receipt_id_1",
+          "key": {
+            "goods_receipt_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "goods_receipts",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "hlc_timestamp",
+        "notes",
+        "purchase_order_id",
+        "received_at",
+        "received_by_user_id",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_purchase_order_id_1",
+          "key": {
+            "company_id": 1,
+            "purchase_order_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "purchase_order_id_1",
+          "key": {
+            "purchase_order_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "inventory_valuation_snapshot",
+      "fields": [
+        "_id",
+        "batch_id",
+        "company_id",
+        "cost_price_piasters",
+        "created_at",
+        "product_id",
+        "quantity_on_hand",
+        "snapshot_date",
+        "total_value_piasters",
+        "updated_at",
+        "variant_id",
+        "warehouse_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_warehouse_id_1_product_id_1_snapshot_date_1",
+          "key": {
+            "company_id": 1,
+            "warehouse_id": 1,
+            "product_id": 1,
+            "snapshot_date": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "license_keys",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "expires_at",
+        "is_used",
+        "key",
+        "plan_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_key_1",
+          "key": {
+            "company_id": 1,
+            "key": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_key_1",
+          "key": {
+            "company_id": 1,
+            "key": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "loyalty_accounts",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "customer_id",
+        "points_balance",
+        "tier_id",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_customer_id_1",
+          "key": {
+            "company_id": 1,
+            "customer_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "loyalty_events",
+      "fields": [
+        "_id",
+        "amount_points",
+        "company_id",
+        "created_at",
+        "customer_id",
+        "event_type",
+        "occurred_at",
+        "reference_id",
+        "reference_type"
+      ],
+      "indexes": [
+        {
+          "name": "customer_id_1_occurred_at_1",
+          "key": {
+            "customer_id": 1,
+            "occurred_at": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "monthly_sales_rollup",
+      "fields": [
+        "_id",
+        "branch_id",
+        "company_id",
+        "created_at",
+        "discount_amount_piasters",
+        "gross_revenue_piasters",
+        "month",
+        "tax_amount_piasters",
+        "transaction_count",
+        "updated_at",
+        "year"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_year_1_month_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "year": 1,
+            "month": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "notification_digests",
+      "fields": [
+        "_id",
+        "action_url",
+        "body_key",
+        "category_counts",
+        "company_id",
+        "created_at",
+        "frequency",
+        "is_read",
+        "notification_ids",
+        "period_end",
+        "period_start",
+        "recipient_user_id",
+        "title_key",
+        "vars"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_recipient_user_id_1_frequency_1_period_end_-1",
+          "key": {
+            "company_id": 1,
+            "recipient_user_id": 1,
+            "frequency": 1,
+            "period_end": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "notification_preferences",
+      "fields": [
+        "_id",
+        "category",
+        "channel",
+        "company_id",
+        "created_at",
+        "frequency",
+        "is_enabled",
+        "updated_at",
+        "user_id"
+      ],
+      "indexes": [
+        {
+          "name": "user_id_1_category_1_channel_1",
+          "key": {
+            "user_id": 1,
+            "category": 1,
+            "channel": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "notification_rate_limits",
+      "fields": [
+        "_id",
+        "category",
+        "count",
+        "created_at",
+        "last_key",
+        "last_key_at",
+        "user_id",
+        "window_ends_at",
+        "window_starts_at"
+      ],
+      "indexes": [
+        {
+          "name": "user_id_1_category_1_window_starts_at_1",
+          "key": {
+            "user_id": 1,
+            "category": 1,
+            "window_starts_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "window_ends_at_1",
+          "key": {
+            "window_ends_at": 1
+          },
+          "options": {
+            "expireAfterSeconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "fields": [
+        "_id",
+        "action_url",
+        "body",
+        "body_key",
+        "category",
+        "company_id",
+        "created_at",
+        "is_digested",
+        "is_dismissed",
+        "is_read",
+        "priority",
+        "recipient_user_id",
+        "reference_id",
+        "reference_type",
+        "title",
+        "title_key",
+        "trigger_code",
+        "updated_at",
+        "vars"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_recipient_user_id_1_created_at_-1",
+          "key": {
+            "company_id": 1,
+            "recipient_user_id": 1,
+            "created_at": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_recipient_user_id_1_is_read_1_created_at_-1",
+          "key": {
+            "company_id": 1,
+            "recipient_user_id": 1,
+            "is_read": 1,
+            "created_at": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "order_lines",
+      "fields": [
+        "_id",
+        "batch_id",
+        "cost_snapshot_piasters",
+        "created_at",
+        "discount_amount_piasters",
+        "order_id",
+        "product_variant_id",
+        "quantity",
+        "tax_amount_piasters",
+        "unit_price_piasters",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "order_id_1",
+          "key": {
+            "order_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "fields": [
+        "_id",
+        "branch_id",
+        "cashier_id",
+        "created_at",
+        "customer_id",
+        "discount_total",
+        "grand_total",
+        "is_deleted",
+        "status",
+        "subtotal",
+        "sync_version",
+        "tax_total",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "branch_id_1_created_at_-1",
+          "key": {
+            "branch_id": 1,
+            "created_at": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_branch_id_1_status_1_created_at_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "status": 1,
+            "created_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_client_txn_id_1",
+          "key": {
+            "company_id": 1,
+            "client_txn_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "payment_methods",
+      "fields": [
+        "_id",
+        "company_id",
+        "configuration",
+        "created_at",
+        "display_name_ar",
+        "display_name_en",
+        "is_enabled",
+        "tender_type",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_tender_type_1",
+          "key": {
+            "company_id": 1,
+            "tender_type": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "payment_provider_registry",
+      "fields": [
+        "_id",
+        "company_id",
+        "configuration_schema",
+        "created_at",
+        "is_active",
+        "provider_name",
+        "provider_type",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_provider_name_1",
+          "key": {
+            "company_id": 1,
+            "provider_name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "payment_transactions",
+      "fields": [
+        "_id",
+        "amount_piasters",
+        "company_id",
+        "created_at",
+        "external_reference",
+        "order_id",
+        "processed_at",
+        "provider_id",
+        "status",
+        "tender_type"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_created_at_1",
+          "key": {
+            "company_id": 1,
+            "created_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_tender_type_1_status_1",
+          "key": {
+            "company_id": 1,
+            "tender_type": 1,
+            "status": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "order_id_1",
+          "key": {
+            "order_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "payments",
+      "fields": [
+        "_id",
+        "amount_piasters",
+        "company_id",
+        "created_at",
+        "order_id",
+        "provider_reference",
+        "tender_type"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_created_at_1",
+          "key": {
+            "company_id": 1,
+            "created_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "order_id_1",
+          "key": {
+            "order_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "permissions",
+      "fields": [
+        "_id",
+        "action",
+        "code",
+        "company_id",
+        "created_at",
+        "description",
+        "is_deleted",
+        "is_system",
+        "module",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_code_1",
+          "key": {
+            "company_id": 1,
+            "code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_code_1",
+          "key": {
+            "company_id": 1,
+            "code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "platform_admin_actions",
+      "fields": [
+        "_id",
+        "action",
+        "admin_id",
+        "created_at",
+        "metadata_json",
+        "reason"
+      ],
+      "indexes": [
+        {
+          "name": "admin_id_1_created_at_-1",
+          "key": {
+            "admin_id": 1,
+            "created_at": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "admin_id_1_created_at_-1",
+          "key": {
+            "admin_id": 1,
+            "created_at": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "platform_admins",
+      "fields": [
+        "_id",
+        "created_at",
+        "email",
+        "failed_login_attempts",
+        "is_active",
+        "locked_until",
+        "mfa_secret",
+        "password_hash",
+        "role",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "email_1",
+          "key": {
+            "email": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "email_1",
+          "key": {
+            "email": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "price_changes",
+      "fields": [
+        "_id",
+        "approved_at",
+        "approved_by_user_id",
+        "company_id",
+        "created_at",
+        "new_price_piasters",
+        "notes",
+        "old_price_piasters",
+        "product_id",
+        "requested_at",
+        "requested_by_user_id",
+        "status",
+        "updated_at",
+        "variant_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_product_id_1_status_1",
+          "key": {
+            "company_id": 1,
+            "product_id": 1,
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "product_units",
+      "fields": [
+        "_id",
+        "abbreviation",
+        "conversion_factor_to_base",
+        "created_at",
+        "is_base_unit",
+        "product_id",
+        "unit_name",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "product_id_1_unit_name_1",
+          "key": {
+            "product_id": 1,
+            "unit_name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "product_variants",
+      "fields": [
+        "_id",
+        "additional_price_piasters",
+        "attributes_json",
+        "barcode",
+        "cost_piasters",
+        "created_at",
+        "is_deleted",
+        "name",
+        "price_piasters",
+        "product_id",
+        "sku",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "barcode_1",
+          "key": {
+            "barcode": 1
+          },
+          "options": {
+            "unique": true,
+            "sparse": true
+          }
+        },
+        {
+          "name": "product_id_1",
+          "key": {
+            "product_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "sku_1",
+          "key": {
+            "sku": 1
+          },
+          "options": {
+            "unique": true,
+            "sparse": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "fields": [
+        "_id",
+        "base_unit_id",
+        "category_id",
+        "company_id",
+        "created_at",
+        "is_bundle",
+        "is_deleted",
+        "is_serialized",
+        "name",
+        "requires_batch_tracking",
+        "sync_version",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "category_id_1",
+          "key": {
+            "category_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_barcode_1",
+          "key": {
+            "company_id": 1,
+            "barcode": 1
+          },
+          "options": {
+            "unique": true,
+            "sparse": true
+          }
+        },
+        {
+          "name": "company_id_1_sku_1",
+          "key": {
+            "company_id": 1,
+            "sku": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_status_1",
+          "key": {
+            "company_id": 1,
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "purchase_order_lines",
+      "fields": [
+        "_id",
+        "created_at",
+        "line_total_piasters",
+        "ordered_quantity",
+        "product_id",
+        "purchase_order_id",
+        "received_quantity",
+        "unit_id",
+        "unit_price_piasters",
+        "updated_at",
+        "variant_id"
+      ],
+      "indexes": [
+        {
+          "name": "purchase_order_id_1",
+          "key": {
+            "purchase_order_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "purchase_orders",
+      "fields": [
+        "_id",
+        "approved_by_user_id",
+        "branch_id",
+        "cancelled_reason",
+        "company_id",
+        "created_at",
+        "expected_delivery_date",
+        "hlc_timestamp",
+        "notes",
+        "reference_number",
+        "rejected_reason",
+        "requested_by_user_id",
+        "status",
+        "supplier_id",
+        "sync_version",
+        "total_amount_piasters",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_status_1_created_at_1",
+          "key": {
+            "company_id": 1,
+            "status": 1,
+            "created_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_supplier_id_1",
+          "key": {
+            "company_id": 1,
+            "supplier_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "return_lines",
+      "fields": [
+        "_id",
+        "batch_id",
+        "original_order_line_id",
+        "product_variant_id",
+        "quantity",
+        "refund_amount_piasters",
+        "return_id"
+      ],
+      "indexes": [
+        {
+          "name": "return_id_1",
+          "key": {
+            "return_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "returns",
+      "fields": [
+        "_id",
+        "approved_by_user_id",
+        "company_id",
+        "created_at",
+        "hlc_timestamp",
+        "original_order_id",
+        "reason",
+        "refund_amount_piasters",
+        "refund_method",
+        "returned_by_user_id",
+        "status",
+        "updated_at",
+        "voided_order_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_status_1_created_at_1",
+          "key": {
+            "company_id": 1,
+            "status": 1,
+            "created_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "original_order_id_1",
+          "key": {
+            "original_order_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "role_permissions",
+      "fields": [
+        "_id",
+        "created_at",
+        "permission_id",
+        "role_id"
+      ],
+      "indexes": [
+        {
+          "name": "role_id_1_permission_id_1",
+          "key": {
+            "role_id": 1,
+            "permission_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "roles",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "is_deleted",
+        "is_system_role",
+        "name",
+        "permission_ids",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_name_1",
+          "key": {
+            "company_id": 1,
+            "name": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_name_1",
+          "key": {
+            "company_id": 1,
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "shift_sessions",
+      "fields": [
+        "_id",
+        "branch_id",
+        "cashier_id",
+        "closed_at",
+        "closing_cash_piasters",
+        "company_id",
+        "created_at",
+        "hlc_timestamp",
+        "opened_at",
+        "opening_cash_piasters",
+        "status",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_cashier_id_1_status_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "cashier_id": 1,
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "stock_items",
+      "fields": [
+        "_id",
+        "batch_id",
+        "company_id",
+        "created_at",
+        "is_deleted",
+        "product_id",
+        "quantity_on_hand",
+        "reorder_point",
+        "reorder_quantity",
+        "reserved_quantity",
+        "sync_version",
+        "updated_at",
+        "updated_from_sequence",
+        "variant_id",
+        "warehouse_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_product_id_1",
+          "key": {
+            "company_id": 1,
+            "product_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_product_id_1_variant_id_1_warehouse_id_1",
+          "key": {
+            "company_id": 1,
+            "product_id": 1,
+            "variant_id": 1,
+            "warehouse_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_warehouse_id_1",
+          "key": {
+            "company_id": 1,
+            "warehouse_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "stock_items_warehouse_product",
+          "key": {
+            "warehouse_id": 1,
+            "product_id": 1,
+            "variant_id": 1
+          },
+          "options": {
+            "name": "stock_items_warehouse_product"
+          }
+        }
+      ]
+    },
+    {
+      "name": "stock_movement_events",
+      "fields": [
+        "_id",
+        "batch_id",
+        "causality_vector",
+        "event_type",
+        "occurred_at",
+        "originating_device_id",
+        "product_variant_id",
+        "quantity_delta",
+        "reference_id",
+        "reference_type",
+        "sequence_no",
+        "warehouse_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_product_id_1_warehouse_id_1",
+          "key": {
+            "company_id": 1,
+            "product_id": 1,
+            "warehouse_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_reference_type_1_reference_id_1",
+          "key": {
+            "company_id": 1,
+            "reference_type": 1,
+            "reference_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_warehouse_id_1_occurred_at_1",
+          "key": {
+            "company_id": 1,
+            "warehouse_id": 1,
+            "occurred_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "stock_movements_company_warehouse_created",
+          "key": {
+            "company_id": 1,
+            "warehouse_id": 1,
+            "created_at": 1
+          },
+          "options": {
+            "name": "stock_movements_company_warehouse_created"
+          }
+        },
+        {
+          "name": "warehouse_id_1_product_variant_id_1_sequence_no_1",
+          "key": {
+            "warehouse_id": 1,
+            "product_variant_id": 1,
+            "sequence_no": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "stock_transfer_lines",
+      "fields": [
+        "_id",
+        "batch_id",
+        "created_at",
+        "notes",
+        "product_id",
+        "quantity_received",
+        "quantity_requested",
+        "quantity_shipped",
+        "transfer_id",
+        "updated_at",
+        "variant_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "transfer_id_1",
+          "key": {
+            "transfer_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "stock_transfers",
+      "fields": [
+        "_id",
+        "approved_by_user_id",
+        "cancelled_at",
+        "company_id",
+        "created_at",
+        "from_warehouse_id",
+        "is_deleted",
+        "notes",
+        "received_at",
+        "requested_by_user_id",
+        "shipped_at",
+        "status",
+        "sync_version",
+        "to_warehouse_id",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_from_warehouse_id_1",
+          "key": {
+            "company_id": 1,
+            "from_warehouse_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_status_1_created_at_1",
+          "key": {
+            "company_id": 1,
+            "status": 1,
+            "created_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_to_warehouse_id_1",
+          "key": {
+            "company_id": 1,
+            "to_warehouse_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "subscription_plans",
+      "fields": [
+        "_id",
+        "annual_price_piasters",
+        "company_id",
+        "created_at",
+        "is_active",
+        "max_users",
+        "monthly_price_piasters",
+        "name",
+        "tier",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "code_1",
+          "key": {
+            "code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_tier_1",
+          "key": {
+            "company_id": 1,
+            "tier": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "subscriptions",
+      "fields": [
+        "_id",
+        "activated_at",
+        "company_id",
+        "created_at",
+        "plan_id",
+        "status",
+        "suspended_at",
+        "trial_ends_at",
+        "trial_started_at",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "trial_ends_at_1",
+          "key": {
+            "trial_ends_at": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "supplier_invoices",
+      "fields": [
+        "_id",
+        "attachment_url",
+        "company_id",
+        "created_at",
+        "hlc_timestamp",
+        "invoice_date",
+        "invoice_number",
+        "purchase_order_id",
+        "status",
+        "supplier_id",
+        "tax_amount_piasters",
+        "total_amount_piasters",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_purchase_order_id_1",
+          "key": {
+            "company_id": 1,
+            "purchase_order_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_supplier_id_1",
+          "key": {
+            "company_id": 1,
+            "supplier_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "supplier_ledger_entries",
+      "fields": [
+        "_id",
+        "amount_piasters",
+        "company_id",
+        "created_at",
+        "event_type",
+        "notes",
+        "occurred_at",
+        "reference_id",
+        "reference_type",
+        "supplier_id"
+      ],
+      "indexes": [
+        {
+          "name": "supplier_id_1_occurred_at_1",
+          "key": {
+            "supplier_id": 1,
+            "occurred_at": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "supplier_price_history",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "effective_date",
+        "product_id",
+        "purchase_order_id",
+        "recorded_at",
+        "supplier_id",
+        "unit_price_piasters",
+        "variant_id"
+      ],
+      "indexes": [
+        {
+          "name": "supplier_id_1_product_id_1_recorded_at_1",
+          "key": {
+            "supplier_id": 1,
+            "product_id": 1,
+            "recorded_at": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "suppliers",
+      "fields": [
+        "_id",
+        "address",
+        "company_id",
+        "contacts",
+        "created_at",
+        "currency",
+        "email",
+        "hlc_timestamp",
+        "is_active",
+        "name",
+        "payment_terms_days",
+        "phone",
+        "sync_version",
+        "tax_id",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_is_active_1",
+          "key": {
+            "company_id": 1,
+            "is_active": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "sync_conflicts",
+      "fields": [
+        "_id",
+        "audit_trail",
+        "company_id",
+        "created_at",
+        "entity_id",
+        "entity_type",
+        "field",
+        "local_hlc",
+        "local_value",
+        "remote_hlc",
+        "remote_value",
+        "resolved_at",
+        "resolved_by",
+        "status"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_entity_type_1_entity_id_1_status_1",
+          "key": {
+            "company_id": 1,
+            "entity_type": 1,
+            "entity_id": 1,
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "sync_inbox",
+      "fields": [
+        "_id",
+        "applied_at",
+        "company_id",
+        "event_id",
+        "event_type",
+        "hlc_timestamp",
+        "payload",
+        "received_at",
+        "source_device_id",
+        "status"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_device_id_1_status_1_received_at_1",
+          "key": {
+            "company_id": 1,
+            "device_id": 1,
+            "status": 1,
+            "received_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "event_id_1",
+          "key": {
+            "event_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "sync_inbox_company_source_device",
+          "key": {
+            "company_id": 1,
+            "source_device_id": 1,
+            "status": 1,
+            "received_at": 1
+          },
+          "options": {
+            "name": "sync_inbox_company_source_device"
+          }
+        },
+        {
+          "name": "sync_inbox_pending",
+          "key": {
+            "status": 1,
+            "received_at": 1
+          },
+          "options": {
+            "name": "sync_inbox_pending"
+          }
+        }
+      ]
+    },
+    {
+      "name": "sync_outbox",
+      "fields": [
+        "_id",
+        "aggregate_id",
+        "aggregate_type",
+        "created_at",
+        "device_id",
+        "event_payload_json",
+        "sent_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_device_id_1_status_1_created_at_1",
+          "key": {
+            "company_id": 1,
+            "device_id": 1,
+            "status": 1,
+            "created_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "event_id_1",
+          "key": {
+            "event_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "pending_outbox",
+          "key": {
+            "device_id": 1,
+            "sent_at": 1
+          },
+          "options": {
+            "sparse": true,
+            "name": "pending_outbox"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tax_rules",
+      "fields": [
+        "_id",
+        "applicable_to",
+        "company_id",
+        "created_at",
+        "hlc_timestamp",
+        "is_active",
+        "is_deleted",
+        "name",
+        "priority",
+        "rate_percent",
+        "scope_ids",
+        "sync_version",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_priority_1",
+          "key": {
+            "company_id": 1,
+            "priority": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "units",
+      "fields": [
+        "_id",
+        "abbreviation",
+        "company_id",
+        "conversion_factor_to_base",
+        "created_at",
+        "is_base_unit",
+        "is_deleted",
+        "name",
+        "sync_version",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_abbreviation_1",
+          "key": {
+            "company_id": 1,
+            "abbreviation": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "user_branch_roles",
+      "fields": [
+        "_id",
+        "branch_id",
+        "created_at",
+        "role_id",
+        "user_id"
+      ],
+      "indexes": [
+        {
+          "name": "user_id_1_branch_id_1",
+          "key": {
+            "user_id": 1,
+            "branch_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "user_id_1_branch_id_1_role_id_1",
+          "key": {
+            "user_id": 1,
+            "branch_id": 1,
+            "role_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "users",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "default_branch_id",
+        "email",
+        "is_active",
+        "is_deleted",
+        "name",
+        "password_hash",
+        "phone",
+        "sync_version",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_email_1",
+          "key": {
+            "company_id": 1,
+            "email": 1
+          },
+          "options": {
+            "unique": true,
+            "sparse": true
+          }
+        },
+        {
+          "name": "company_id_1_phone_1",
+          "key": {
+            "company_id": 1,
+            "phone": 1
+          },
+          "options": {
+            "sparse": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "warehouses",
+      "fields": [
+        "_id",
+        "address",
+        "company_id",
+        "created_at",
+        "is_active",
+        "name",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "branch_id_1",
+          "key": {
+            "branch_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_name_1",
+          "key": {
+            "company_id": 1,
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "name": "company_id_1_name_1",
+          "key": {
+            "company_id": 1,
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "collections": 73,
+    "indexes": 133
+  }
+}
