@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Db } from 'mongodb';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { orderMigrations } from './migration-registry';
 
 const MIGRATIONS_COLLECTION = '_migrations';
 
@@ -102,15 +103,19 @@ export class MigrationRunner {
   /**
    * Loads all migration files from migrationsDir using dynamic import() so
    * ES module files (in a "type":"module" package) load correctly.
-   * Files are sorted alphabetically to guarantee execution order.
+   * Files are ordered by MIGRATION_ORDER in ./migration-registry, which is the
+   * explicit version of the alphabetical order this used to rely on. Anything
+   * unregistered runs after the registered entries.
    */
   private async loadAvailableMigrations(): Promise<Migration[]> {
     if (!fs.existsSync(this.migrationsDir)) return [];
 
-    const files = fs
-      .readdirSync(this.migrationsDir)
-      .filter((f) => f.endsWith('.js') || f.endsWith('.ts'))
-      .sort();
+    const files = orderMigrations(
+      fs
+        .readdirSync(this.migrationsDir)
+        .filter((f) => f.endsWith('.js') || f.endsWith('.ts'))
+        .map((f) => f.replace(/\.[jt]s$/, '')),
+    ).map((name) => `${name}.ts`);
 
     const migrations: Migration[] = [];
 

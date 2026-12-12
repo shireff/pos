@@ -1,0 +1,133 @@
+/**
+ * The explicit migration order.
+ *
+ * The runner used to sort the migrations directory alphabetically and call that
+ * the order. That works until it does not: two files sharing a numeric prefix
+ * are then ordered by whatever the rest of the filename happens to sort as, and
+ * nobody ever chose that. This list is that decision, made once, in code.
+ *
+ * Rules for changing it:
+ *  - Never rename a file that has shipped. The filename is the applied-history
+ *    key in the `_migrations` collection; renaming makes a database that already
+ *    ran it believe it has not, and re-run it. Fix the order here instead.
+ *  - Append new migrations; do not insert them in the middle. Inserting changes
+ *    the order for a database that has not caught up yet.
+ *  - A duplicate number is only allowed if both entries are listed in
+ *    DUPLICATE_NUMBER_PAIRS with a reason, and migration-registry.test.ts fails
+ *    on any other duplicate.
+ */
+
+export interface MigrationOrderEntry {
+  /** Filename without the .ts/.js extension, as it appears on disk. */
+  readonly name: string;
+  /** Why this entry sits where it does, when that is not obvious. */
+  readonly note?: string;
+}
+
+/**
+ * Numeric prefixes that are deliberately shared by two files.
+ *
+ * Renaming either would make an already-migrated database re-run it, which is a
+ * data risk on a live POS, so the pair stays and the safety is recorded here
+ * instead. Both pairs are safe to run in either order because they touch
+ * disjoint collections:
+ *
+ *  - 005_hlc_sync_fields touches categories, units and sync_outbox.
+ *    005_inventory_schema touches warehouses, batches, stock_movement_events,
+ *    stock_items, stock_transfers and stock_transfer_lines. No overlap.
+ *  - 010_discounts_taxes_price_changes_schema touches discount_rules, coupons,
+ *    coupon_usages, tax_rules and price_changes. 010_payments_schema touches
+ *    payment_methods, payment_transactions and payment_provider_registry. No
+ *    overlap.
+ */
+export const DUPLICATE_NUMBER_PAIRS: ReadonlyArray<{
+  readonly prefix: string;
+  readonly names: readonly string[];
+  readonly reason: string;
+}> = [
+  {
+    prefix: '005',
+    names: ['005_hlc_sync_fields', '005_inventory_schema'],
+    reason:
+      'Disjoint collections: HLC fields for categories/units/sync_outbox versus the inventory schema. Order between them is irrelevant.',
+  },
+  {
+    prefix: '010',
+    names: ['010_discounts_taxes_price_changes_schema', '010_payments_schema'],
+    reason:
+      'Disjoint collections: discounts/coupons/taxes/price changes versus payments. Order between them is irrelevant.',
+  },
+];
+
+/**
+ * Applied order. Matches the alphabetical order the runner used before this list
+ * existed, so introducing it changes no behaviour for any existing database.
+ */
+export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
+  { name: '001_initial_schema' },
+  { name: '002_auth_schema' },
+  { name: '002b_subscription_schema' },
+  { name: '002c_platform_admin_schema' },
+  { name: '002d_platform_admin_schema_update' },
+  { name: '003_products_schema' },
+  { name: '004_categories_units_schema' },
+  {
+    name: '005_hlc_sync_fields',
+    note: 'Shares the 005 prefix with 005_inventory_schema; disjoint collections, see DUPLICATE_NUMBER_PAIRS.',
+  },
+  {
+    name: '005_inventory_schema',
+    note: 'Shares the 005 prefix with 005_hlc_sync_fields; disjoint collections, see DUPLICATE_NUMBER_PAIRS.',
+  },
+  { name: '006_purchases_schema' },
+  { name: '007_sales_schema' },
+  { name: '008_customers_schema' },
+  { name: '009_suppliers_schema' },
+  {
+    name: '010_discounts_taxes_price_changes_schema',
+    note: 'Shares the 010 prefix with 010_payments_schema; disjoint collections, see DUPLICATE_NUMBER_PAIRS.',
+  },
+  {
+    name: '010_payments_schema',
+    note: 'Shares the 010 prefix with 010_discounts_taxes_price_changes_schema; disjoint collections, see DUPLICATE_NUMBER_PAIRS.',
+  },
+  { name: '012_sync_schema', note: '011 is unused; the number is not reused, see the numbering gaps below.' },
+  { name: '013_reports_schema' },
+  { name: '014_notifications_schema' },
+  { name: '015_ai_schema' },
+  { name: '017_backup_queue_schema', note: '016 is unused; the number is not reused.' },
+];
+
+/**
+ * The ordering prefix of a migration name, e.g. "005" from "005_inventory_schema"
+ * or "002c" from "002c_platform_admin_schema".
+ *
+ * The trailing letter counts as part of the prefix: 002, 002b, 002c and 002d are
+ * four distinct migrations, not four files sharing the number 002.
+ */
+export function migrationPrefix(name: string): string {
+  const match = /^(\d+[a-z]?)/.exec(name);
+  return match ? match[1] : '';
+}
+
+/** Position of a migration in the applied order, or -1 when it is not registered. */
+export function migrationIndex(name: string): number {
+  return MIGRATION_ORDER.findIndex((entry) => entry.name === name);
+}
+
+/**
+ * Orders migration names by the registry. Anything unregistered sorts after the
+ * registered entries, alphabetically, so a newly added file still runs even
+ * before someone registers it; the test is what stops that from shipping
+ * silently.
+ */
+export function orderMigrations(names: readonly string[]): string[] {
+  return [...names].sort((a, b) => {
+    const indexA = migrationIndex(a);
+    const indexB = migrationIndex(b);
+    if (indexA === -1 && indexB === -1) return a.localeCompare(b);
+    if (indexA === -1) return 1;
+    if (indexB === -1) return -1;
+    return indexA - indexB;
+  });
+}
