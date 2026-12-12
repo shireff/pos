@@ -580,7 +580,6 @@ route returns them, nothing logs them, and the evidence file records that the
 compliance certificate was used and nothing about its value. The OTP is used once
 and never stored.
 
-<<<<<<< ours
 ### 12.3 The sandbox host
 
 ZATCA's Developer Portal Manual prints `gw-api-gov.gazt.gov.sa` for the sandbox.
@@ -591,7 +590,7 @@ was confirmed to exist rather than being a routing fault.
 
 The manual's name is kept in this note rather than in the constant, because a base
 URL that does not resolve fails in a way that looks like a rejected request.
-=======
+
 ### 12.4 The sandbox accepts one CSID per window
 
 Operational fact, learned the hard way: the developer-portal compliance endpoint
@@ -612,4 +611,3 @@ Two consequences for anyone testing here:
 
 Record the timestamp, the OTP and the body with every attempt, so a later reader
 can tell which of the two it was.
->>>>>>> theirs
