@@ -79,6 +79,10 @@ export interface EInvoicingDeps {
  * with each call rather than being fixed when the client is built.
  */
 const clients: Record<ZatcaEnvironment, ZatcaClient> = {
+  // Three gateways, three hosts. The sandbox is the developer portal (dummy OTP,
+  // canned certificates); simulation is the Fatoora Simulation portal, which is
+  // the one that proves an integration with real facility data.
+  sandbox: new ZatcaClient({ environment: 'sandbox' }),
   simulation: new ZatcaClient({ environment: 'simulation' }),
   production: new ZatcaClient({ environment: 'production' }),
 };

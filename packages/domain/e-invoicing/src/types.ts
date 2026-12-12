@@ -8,7 +8,54 @@
  */
 
 /** Which Fatoora environment an EGS unit is onboarded to. */
-export type ZatcaEnvironment = 'simulation' | 'production';
+/**
+ * The three ZATCA gateways, which are three different environments rather than
+ * two with a switch.
+ *
+ * - `sandbox` is the developer portal: canned certificates, a dummy OTP, and only
+ *   meant for early code.
+ * - `simulation` is the Fatoora Simulation Portal: a real OTP from the taxpayer's
+ *   own portal account, real facility data, no tax effect. This is the one that
+ *   proves an integration.
+ * - `production` is the live gateway.
+ *
+ * They are not interchangeable: each demands its own CSR certificate template,
+ * and a CSR made for one is refused by the others with a bare "Invalid Request".
+ */
+export type ZatcaEnvironment = 'sandbox' | 'simulation' | 'production';
+
+/**
+ * The certificate template name each gateway demands, in its CSR extension
+ * `1.3.6.1.4.1.311.20.2`, encoded as a PrintableString.
+ *
+ * Sources: ZATCA Fatoora Portal User Manual (production `ZATCA-Code-Signing`,
+ * Simulation Portal `PREZATCA-Code-Signing`); ZATCA developer-forum answer from
+ * ZATCA staff on the simulation/sandbox split, and every maintained implementation
+ * that has had to satisfy the gateways, for `TSTZATCA-Code-Signing` belonging to
+ * the developer sandbox rather than to simulation.
+ *
+ * The mapping is stated once here because it is the single most expensive thing
+ * to get wrong: the gateway answers `Invalid Request` before reading anything
+ * else in the CSR, so the error names neither the field nor the environment.
+ *
+ * One caveat on the sandbox row, so nobody "corrects" it later: the simulation
+ * and production rows rest on ZATCA's own manual and its staff's forum answers,
+ * while the sandbox row rests on ZATCA staff answers and the SDK's `-nonprod`
+ * flag rather than a published PDF. The developer portal does not validate the
+ * template at all, so a green sandbox run proves nothing about this row either
+ * way.
+ */
+export const CSR_TEMPLATE_NAMES: Readonly<Record<ZatcaEnvironment, string>> = {
+  sandbox: 'TSTZATCA-Code-Signing',
+  simulation: 'PREZATCA-Code-Signing',
+  production: 'ZATCA-Code-Signing',
+};
+
+/** Which environment a CSR template belongs to, for explaining a refusal. */
+export function environmentForTemplate(template: string): ZatcaEnvironment | null {
+  const entry = Object.entries(CSR_TEMPLATE_NAMES).find(([, value]) => value === template);
+  return entry ? (entry[0] as ZatcaEnvironment) : null;
+}
 
 /**
  * Which Fatoora transaction an invoice goes through.
@@ -123,6 +170,13 @@ export interface ZatcaSettings {
   readonly environment: ZatcaEnvironment;
   /** Default document type for this branch's sales. */
   readonly invoiceKind: InvoiceKind;
+  /**
+   * The invoice types the CSR declares: 1000 standard only, 0100 simplified only,
+   * 1100 both. ZATCA issues no production certificate until every declared type
+   * has been exercised in the compliance pass, so this decides how many sample
+   * documents onboarding owes.
+   */
+  readonly invoiceTypeFlags: string;
   /** EGS unit identity, in ZATCA's `1-…|2-…|3-…` form. Unique per branch. */
   readonly egsSerial: string;
   readonly seller: ZatcaParty;

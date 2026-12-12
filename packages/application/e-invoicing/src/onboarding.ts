@@ -10,6 +10,7 @@
  * the platform moves it to production, so nobody goes live by accident.
  */
 import {
+  CSR_TEMPLATE_NAMES,
   ZERO_PREVIOUS_INVOICE_HASH,
   buildCsr,
   buildSignedInvoice,
@@ -21,8 +22,16 @@ import {
 import { ZatcaError, type StoredCertificate, type ZatcaDeps } from './ports';
 
 /** The template name that separates the sandbox from production. */
+/**
+ * The template the gateway for this environment demands.
+ *
+ * Three environments, three values, and they are not interchangeable: the gateway
+ * answers a bare "Invalid Request" before reading anything else in the CSR when
+ * this is wrong. The mapping lives in the domain so a screen, a test and this
+ * builder cannot disagree about it.
+ */
 function templateName(environment: ZatcaSettings['environment']): CsrSubject['templateName'] {
-  return environment === 'production' ? 'ZATCA-Code-Signing' : 'PREZATCA-Code-Signing';
+  return CSR_TEMPLATE_NAMES[environment];
 }
 
 function csrSubject(settings: ZatcaSettings): CsrSubject {
@@ -40,7 +49,7 @@ function csrSubject(settings: ZatcaSettings): CsrSubject {
       : settings.branchName,
     businessCategory: 'Retail',
     // Tax invoice and simplified both supported.
-    invoiceTypeFlags: '1100',
+    invoiceTypeFlags: settings.invoiceTypeFlags,
     templateName: templateName(settings.environment),
   };
 }
@@ -113,15 +122,19 @@ export class RequestComplianceCsid {
       // portal reports it as a generic refusal. Naming both templates is the only
       // way they can connect the error they see to the cause.
       const used = templateName(settings.environment);
-      const other = settings.environment === 'simulation' ? 'ZATCA-Code-Signing' : 'PREZATCA-Code-Signing';
+      const mapping = Object.entries(CSR_TEMPLATE_NAMES)
+        .map(([environment, template]) => `${environment} uses ${template}`)
+        .join(', ');
       throw new ZatcaError(
         'EINVOICING_COMPLIANCE_CSID_REFUSED',
         [
-          `The portal refused the request or the OTP. This branch is on ${settings.environment}, so the CSR was built with certificateTemplateName ${used};`,
-          `a CSR built with ${other} belongs to the other environment and is refused here with no useful error from the portal.`,
+          `The portal refused the request or the OTP. This branch is on ${settings.environment}, so the CSR was built with certificateTemplateName ${used}.`,
+          `Each gateway demands its own template (${mapping}), and a CSR made for one is refused by the others with a bare "Invalid Request" that names neither the field nor the environment.`,
           settings.environment === 'simulation'
-            ? 'The OTP must come from the Simulation portal (the Developer Portal sandbox), not from the live Fatoora portal.'
-            : 'The OTP must come from the live Fatoora portal on the tax account.',
+            ? 'The OTP must come from the Fatoora Simulation portal on the tax account: it is the only environment that proves the integration with real facility data.'
+            : settings.environment === 'sandbox'
+              ? 'The developer sandbox takes a dummy OTP and is only for early code; use simulation to prove the integration.'
+              : 'The OTP must come from the live Fatoora portal on the tax account.',
           'The code expires within about an hour: if it has, ask the portal for a new one.',
           `The gateway said: ${error instanceof Error ? error.message : String(error)}`,
         ].join(' '),

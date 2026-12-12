@@ -21,8 +21,10 @@ import type { ZatcaEnvironment } from '@packages/domain-e-invoicing';
 
 /** Where each environment answers. */
 export const ZATCA_BASE_URLS: Readonly<Record<ZatcaEnvironment, string>> = {
-  production: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core',
+  // The developer portal answers on its own host, not under gw-fatoora.
+  sandbox: 'https://gw-api-gov.gazt.gov.sa/e-invoicing/developer-portal',
   simulation: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation',
+  production: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core',
 };
 
 /** The API version every call declares. V2 is the only accepted version. */

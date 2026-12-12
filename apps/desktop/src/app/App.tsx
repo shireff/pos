@@ -87,6 +87,12 @@ const UsersPage = lazy(() =>
   })),
 );
 
+const ZatcaSettingsPage = lazy(() =>
+  import('../features/settings/ZatcaSettingsPage').then((m) => ({
+    default: m.ZatcaSettingsPage,
+  })),
+);
+
 const BackupRestorePage = lazy(() =>
   import('../features/backup/BackupRestorePage').then((m) => ({
     default: m.BackupRestorePage,
@@ -122,7 +128,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'e-invoicing'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -447,6 +453,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              className={`top-nav__item${activeView === 'e-invoicing' ? ' active' : ''}`}
+              onClick={() => setActiveView('e-invoicing')}
+            >
+              <Icon name="receipt" size={16} /> E-invoicing
+            </button>
+            <button
+              type="button"
               className={`top-nav__item${activeView === 'license' ? ' active' : ''}`}
                 onClick={() => setActiveView('license')}
               >
@@ -479,7 +492,7 @@ export default function App() {
                 error={license.error}
               />
             </div>
-          ) : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
+          ) : activeView === 'e-invoicing' ? <ZatcaSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
             // The dashboard is the most a person may see, decided by the same
             // codes the API enforces rather than by a role list nothing filled.
             permissions.can('reports.all_branches')
@@ -488,6 +501,7 @@ export default function App() {
                 ? <BranchManagerDashboard isOffline={isOffline} />
                 : <CashierDashboard isOffline={isOffline} />
           ) : <PosScreen />}
+
           </Suspense>
 
           <HealthScreen {...status} />

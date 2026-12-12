@@ -37,6 +37,7 @@ const settings = {
   enabled: true,
   environment: 'simulation' as const,
   invoiceKind: 'simplified' as const,
+  invoiceTypeFlags: '1100',
   egsSerial: '1-SmartRetail-1.0-0001',
   seller,
   branchName: 'Ibshawy Branch',

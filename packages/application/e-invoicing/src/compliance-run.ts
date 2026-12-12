@@ -79,6 +79,8 @@ export interface ComplianceDocumentResult {
   readonly uuid: string;
   readonly invoiceCounterValue: number;
   readonly passed: boolean;
+  /** ZATCA's own word for the outcome: REPORTED, CLEARED, or null when it said neither. */
+  readonly disposition: string | null;
   readonly status: number;
   readonly errors: readonly { readonly code: string; readonly message: string }[];
   readonly warnings: readonly { readonly code: string; readonly message: string }[];
@@ -161,7 +163,10 @@ export class RunComplianceInvoice {
       );
     }
 
-    const plan = complianceDocumentPlan(DECLARED_INVOICE_TYPE_FLAGS);
+    // The pass has to cover exactly what this branch's CSR declared, not what the
+    // product declares in general: a unit that promised one type and sends three
+    // has not finished, and one that promised both and sends three is rejected.
+    const plan = complianceDocumentPlan(settings.invoiceTypeFlags);
     const now = this.deps.clock.now();
     const material = this.deps.materials.describe(certificate, privateKeyPem);
     const certificateVatNumber = this.deps.materials.vatNumberOf?.(certificate.certificateDerBase64) ?? null;
@@ -270,13 +275,20 @@ export class RunComplianceInvoice {
       };
       const evidencePath = this.recorder ? await this.recorder.record(evidence) : '(no recorder configured)';
 
+      // ZATCA reports a passing document as REPORTED (simplified) or CLEARED
+      // (standard). A 200 with errors is still a failure, and a 200 whose status
+      // says neither is treated as not passed rather than assumed good.
+      const disposition = response.reportingStatus?.status ?? response.clearanceStatus?.status ?? null;
+      const accepted = disposition === 'REPORTED' || disposition === 'CLEARED';
+
       results.push({
         label: entry.label,
         kind: entry.kind,
         documentType: entry.documentType,
         uuid,
         invoiceCounterValue: counter,
-        passed: errors.length === 0,
+        passed: errors.length === 0 && accepted,
+        disposition,
         status: response.status,
         errors,
         warnings,

@@ -159,6 +159,16 @@ export enum ApiEndpoints {
   BackupById = '/api/v1/backups/:id',
   BackupRestore = '/api/v1/backups/:id/restore',
   BackupVerify = '/api/v1/backups/:id/verify',
+
+  // ── E-invoicing (ZATCA) ──────────────────────────────────────
+  // The tenant's side of the integration. The platform's own endpoints (the
+  // enable switch, the per-branch list) are the master panel's and are not
+  // called from a shop's install.
+  EInvoicingSettings = '/api/v1/e-invoicing/settings',
+  EInvoicingOnboardingStep = '/api/v1/e-invoicing/onboarding/:step',
+  EInvoicingInvoices = '/api/v1/e-invoicing/invoices',
+  EInvoicingInvoiceSubmit = '/api/v1/e-invoicing/invoices/:id/submit',
+  EInvoicingSendUnsent = '/api/v1/e-invoicing/send-unsent',
 }
 
 export function buildEndpoint(

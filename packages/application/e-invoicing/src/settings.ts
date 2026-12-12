@@ -39,7 +39,14 @@ export interface BranchSettingsInput {
   };
 }
 
-const ENVIRONMENTS: readonly ZatcaEnvironment[] = ['simulation', 'production'];
+const ENVIRONMENTS: readonly ZatcaEnvironment[] = ['sandbox', 'simulation', 'production'];
+
+/**
+ * What a shop's CSR declares unless its licence says otherwise: standard and
+ * simplified. This product sells both, and a unit that declares one type and then
+ * needs the other has to re-onboard.
+ */
+export const DEFAULT_INVOICE_TYPE_FLAGS = '1100';
 
 /** Reads a branch's settings, or null when the platform never enabled it. */
 export class GetBranchSettings {
@@ -89,6 +96,7 @@ export class EnableForBranch {
       enabled: input.enabled,
       environment: input.environment ?? existing?.environment ?? 'simulation',
       invoiceKind: existing?.invoiceKind ?? 'simplified',
+      invoiceTypeFlags: existing?.invoiceTypeFlags ?? DEFAULT_INVOICE_TYPE_FLAGS,
       egsSerial: existing?.egsSerial ?? this.egsSerialFor(input.branchId),
       seller: input.seller,
       branchName: input.branchName,

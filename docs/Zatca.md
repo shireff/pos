@@ -532,3 +532,50 @@ The compliance pass now covers the six documents a unit declaring both invoice
 types owes: `complianceDocumentPlan('1100')` returns standard and simplified
 invoice, credit note and debit note, in that order, each with its own counter and
 its own link in the chain.
+
+## 12. Three environments, three CSR templates
+
+ZATCA runs three gateways, and they are not two with a switch. Each demands its
+own CSR certificate template in the extension `1.3.6.1.4.1.311.20.2`, encoded as
+a PrintableString, and a CSR made for one is refused by the others with a bare
+`Invalid Request` that names neither the field nor the environment.
+
+| Environment | Base URL | CSR template | OTP |
+|---|---|---|---|
+| `sandbox` (developer portal) | `https://gw-api-gov.gazt.gov.sa/e-invoicing/developer-portal` | `TSTZATCA-Code-Signing` | any value; early code only |
+| `simulation` (Fatoora Simulation) | `https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation` | `PREZATCA-Code-Signing` | real, from the taxpayer's portal, valid ~1 hour |
+| `production` | `https://gw-fatoora.zatca.gov.sa/e-invoicing/core` | `ZATCA-Code-Signing` | real, from the taxpayer's portal |
+
+The mapping is declared once, in `CSR_TEMPLATE_NAMES` in the domain, so the CSR
+builder, the refusal message and the tests cannot disagree about it.
+
+Sources: the ZATCA Fatoora Portal User Manual states `ZATCA-Code-Signing` for
+Fatoora and `PREZATCA-Code-Signing` for the Simulation Portal; the ZATCA developer
+forum answer from ZATCA staff, and every maintained implementation that has had to
+satisfy the gateways, put `TSTZATCA-Code-Signing` on the developer sandbox rather
+than on simulation. Simulation is the environment that proves an integration: it
+takes real facility data and a real OTP, and it carries no tax effect.
+
+### 12.1 What the CSR declares
+
+`invoiceTypeFlags` on the branch settings: `1000` standard only, `0100`
+simplified only, `1100` both. It defaults to `1100`, because this product sells
+both kinds and a unit that declares one and later needs the other has to
+re-onboard. The compliance pass reads the same field, so the number of sample
+documents always matches what was promised: three for one type, six for both.
+
+### 12.2 The onboarding calls
+
+```
+POST {base}/compliance              {"csr": "<base64 DER>"}   header OTP, Accept-Version: V2
+POST {base}/compliance/invoices     {"invoiceHash", "uuid", "invoice"}   Basic auth: token/secret
+POST {base}/production/csids        {"compliance_request_id"}            Basic auth: token/secret
+```
+
+A document passes when ZATCA returns `REPORTED` (simplified) or `CLEARED`
+(standard) with no errors. A 200 with no disposition is not treated as a pass.
+
+The token and the secret are stored per branch and never leave the server: no
+route returns them, nothing logs them, and the evidence file records that the
+compliance certificate was used and nothing about its value. The OTP is used once
+and never stored.

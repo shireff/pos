@@ -55,7 +55,7 @@ export interface CsrSubject {
   /** `1100` = tax invoice and simplified both supported. */
   readonly invoiceTypeFlags: string;
   /** Production uses `ZATCA-Code-Signing`; simulation uses `PREZATCA-Code-Signing`. */
-  readonly templateName: 'ZATCA-Code-Signing' | 'PREZATCA-Code-Signing';
+  readonly templateName: string;
 }
 
 /* ── DER writing ───────────────────────────────────────────────────────────── */

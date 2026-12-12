@@ -138,6 +138,9 @@ export interface ZatcaGateway {
       readonly errorMessages?: readonly { readonly code: string; readonly message: string }[];
       readonly warningMessages?: readonly { readonly code: string; readonly message: string }[];
     };
+    /** ZATCA's disposition for the document: REPORTED or CLEARED when it passed. */
+    readonly reportingStatus?: { readonly status?: string };
+    readonly clearanceStatus?: { readonly status?: string };
   }>;
   /** Reports a simplified invoice or clears a standard one. */
   submit(

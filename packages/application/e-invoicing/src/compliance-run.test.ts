@@ -57,6 +57,7 @@ const settings = {
   enabled: true,
   environment: 'simulation' as const,
   invoiceKind: 'simplified' as const,
+  invoiceTypeFlags: '1100',
   egsSerial: '1-SmartRetail-1.0-0001',
   seller: {
     name: 'Nady Market',
@@ -110,7 +111,11 @@ function deps(overrides: Partial<ZatcaDeps> = {}): ZatcaDeps {
     gateway: {
       requestComplianceCsid: async () => ({ requestId: 'r', binarySecurityToken: '', secret: '' }),
       requestProductionCsid: async () => ({ requestId: 'r', binarySecurityToken: '', secret: '' }),
-      checkCompliance: async () => ({ status: 200, validationResults: { errorMessages: [], warningMessages: [] } }),
+      checkCompliance: async () => ({
+        status: 200,
+        validationResults: { errorMessages: [], warningMessages: [] },
+        reportingStatus: { status: 'REPORTED' },
+      }),
       submit: async () => ({ status: 200 }),
     },
     clock: { now: () => new Date('2026-12-12T10:15:00.000Z') },
@@ -212,6 +217,7 @@ describe('RunComplianceInvoice', () => {
             errorMessages: [],
             warningMessages: [{ code: 'BR-KSA-W-1', message: 'A warning ZATCA would return.' }],
           },
+          reportingStatus: { status: 'REPORTED' },
         };
       },
     };
@@ -258,5 +264,43 @@ describe('RunComplianceInvoice', () => {
     });
     expect(result.passed).toBe(false);
     expect(result.documents[0].errors[0].code).toBe('XSD_VALIDATION_ERROR');
+  });
+});
+
+describe('the CSR template is chosen by environment', () => {
+  it('uses a different template for each of the three gateways', async () => {
+    const { CSR_TEMPLATE_NAMES, environmentForTemplate } = await import('@packages/domain-e-invoicing');
+    expect(CSR_TEMPLATE_NAMES.sandbox).toBe('TSTZATCA-Code-Signing');
+    expect(CSR_TEMPLATE_NAMES.simulation).toBe('PREZATCA-Code-Signing');
+    expect(CSR_TEMPLATE_NAMES.production).toBe('ZATCA-Code-Signing');
+    expect(new Set(Object.values(CSR_TEMPLATE_NAMES)).size).toBe(3);
+    expect(environmentForTemplate('PREZATCA-Code-Signing')).toBe('simulation');
+  });
+
+  it('plans three documents for one declared type and six for both', async () => {
+    const { complianceDocumentPlan } = await import('./compliance-run');
+    expect(complianceDocumentPlan('1000').map((entry) => entry.label)).toEqual([
+      'Standard tax invoice',
+      'Standard credit note',
+      'Standard debit note',
+    ]);
+    expect(complianceDocumentPlan('0100')).toHaveLength(3);
+    expect(complianceDocumentPlan('1100')).toHaveLength(6);
+  });
+});
+
+describe('a passing document needs ZATCA to say so', () => {
+  it('does not treat a 200 with no disposition as a pass', async () => {
+    const gateway = {
+      ...deps().gateway,
+      checkCompliance: async () => ({ status: 200, validationResults: { errorMessages: [], warningMessages: [] } }),
+    };
+    const result = await new RunComplianceInvoice(deps({ gateway }), { outboundEnabled: true, baseUrl: null }).execute({
+      companyId: 'company-1',
+      branchId: 'branch-1',
+    });
+    expect(result.documents[0].disposition).toBeNull();
+    expect(result.documents[0].passed).toBe(false);
+    expect(result.passed).toBe(false);
   });
 });
