@@ -37,9 +37,13 @@ export const up = async (db: Db): Promise<void> => {
     });
   }
 
-  const saudiCompanies = await db
+  // Read rather than distinct(): the schema-manifest generator runs these
+  // migrations against a stub driver that implements the cursor, not distinct.
+  const saudiRows = await db
     .collection<{ company_id?: string }>('zatca_settings')
-    .distinct('company_id');
+    .find({}, { projection: { company_id: 1 } })
+    .toArray();
+  const saudiCompanies = [...new Set(saudiRows.map((row) => row.company_id).filter(Boolean))];
   if (saudiCompanies.length > 0) {
     await db
       .collection('companies')

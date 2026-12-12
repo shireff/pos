@@ -49,7 +49,8 @@
     "051_line_item_snapshot_fields",
     "052_order_invoice_number",
     "053_customer_tax_identity",
-    "054_order_buyer_identity"
+    "054_order_buyer_identity",
+    "055_company_country_and_order_customer_name"
   ],
   "collections": [
     {
@@ -476,6 +477,7 @@
       "fields": [
         "_id",
         "business_type",
+        "country_code",
         "created_at",
         "default_currency",
         "default_language",
@@ -1239,6 +1241,7 @@
         "company_id",
         "created_at",
         "customer_id",
+        "customer_name",
         "discount_total",
         "grand_total",
         "hlc_timestamp",
