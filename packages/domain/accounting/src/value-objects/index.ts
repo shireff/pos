@@ -132,6 +132,8 @@ export type VoucherStatus = 'posted' | 'reversed';
 export type JournalSourceType =
   | 'sale'
   | 'sale_reversal'
+  /** The contra entry written because the document its original posted for was refused. */
+  | 'posting_reversal'
   | 'receipt_voucher'
   | 'payment_voucher'
   | 'shift_open'

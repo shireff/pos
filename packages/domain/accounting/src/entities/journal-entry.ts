@@ -159,7 +159,16 @@ export class JournalEntry {
    */
   public static reversalOf(
     original: JournalEntry,
-    input: { entryNumber: string; reason: string; occurredAt?: string; createdByUserId?: string | null; id?: string; now?: string },
+    input: {
+      entryNumber: string;
+      reason: string;
+      occurredAt?: string;
+      createdByUserId?: string | null;
+      id?: string;
+      now?: string;
+      /** What the contra entry is, so the book says why it exists. */
+      sourceType?: JournalSourceType;
+    },
   ): JournalEntry {
     if (original._reversedByEntryId !== null) {
       throw new AccountingError(
@@ -189,7 +198,7 @@ export class JournalEntry {
       entryNumber: input.entryNumber,
       occurredAt: input.occurredAt ?? new Date().toISOString(),
       memo: `عكس القيد ${original.entryNumber}: ${reason}`,
-      sourceType: 'sale_reversal',
+      sourceType: input.sourceType ?? 'sale_reversal',
       sourceId: original.sourceId,
       sourceReference: original.sourceReference,
       lines,

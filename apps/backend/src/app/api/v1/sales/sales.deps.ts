@@ -44,6 +44,7 @@ export function getSalesRepos(): SalesRepos {
     orderRepo: new LedgerPostingOrderRepository(
       new MongoOrderRepository(),
       getAccountingDeps().saleLedger,
+      getAccountingDeps().undoPosting,
     ),
     returnRepo: new MongoReturnRepository(),
     shiftRepo: new MongoShiftSessionRepository(),

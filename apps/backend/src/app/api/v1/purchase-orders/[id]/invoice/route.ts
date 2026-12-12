@@ -36,6 +36,7 @@ export async function POST(
       new MongoSupplierInvoiceRepository(),
       poRepo,
       getAccountingDeps().purchaseLedger,
+      getAccountingDeps().undoPosting,
     );
     const command = new RecordSupplierInvoiceCommand(repo);
     const invoice = await command.execute({

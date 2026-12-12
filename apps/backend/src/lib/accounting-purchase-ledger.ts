@@ -9,6 +9,7 @@ import type { SupplierLedgerEntry } from '@packages/domain-purchasing';
 import type {
   LedgerPostingResult,
   PurchaseLedgerPort,
+  UndoPosting,
   PurchasePostingInput,
   PurchaseReturnPostingInput,
   SupplierPaymentPostingInput,
@@ -103,6 +104,8 @@ export class LedgerPostingSupplierInvoiceRepository implements SupplierInvoiceRe
     private readonly inner: SupplierInvoiceRepository,
     private readonly purchaseOrders: PurchaseOrderRepository,
     private readonly ledger: PurchaseLedgerPort,
+    /** Undoes the posting when the invoice itself is refused. */
+    private readonly undo?: UndoPosting,
   ) {}
 
   async findById(id: string): Promise<SupplierInvoice | null> {
@@ -115,8 +118,31 @@ export class LedgerPostingSupplierInvoiceRepository implements SupplierInvoiceRe
 
   async save(invoice: SupplierInvoice): Promise<void> {
     const purchaseOrder = await this.purchaseOrders.findById(invoice.purchaseOrderId, invoice.companyId);
-    await this.ledger.postPurchase(invoiceToPurchasePosting(invoice, purchaseOrder));
-    await this.inner.save(invoice);
+    const posted = await this.ledger.postPurchase(invoiceToPurchasePosting(invoice, purchaseOrder));
+    try {
+      await this.inner.save(invoice);
+    } catch (error) {
+      await this.undoPosting(invoice.companyId, posted, `رفض حفظ فاتورة المورد ${invoice.invoiceNumber}`);
+      throw error;
+    }
+  }
+
+  /** The mirror image of posting first: no ledger line without its document. */
+  private async undoPosting(
+    companyId: string,
+    posted: LedgerPostingResult,
+    reason: string,
+  ): Promise<void> {
+    if (!posted.posted || !posted.entryId || !this.undo) return;
+    try {
+      await this.undo.execute({ companyId, entryId: posted.entryId, reason });
+    } catch (undoError) {
+      // The posting stands and the document does not exist. That is the one state
+      // nobody may be told about quietly.
+      throw new Error(
+        `The document was refused and its posting ${posted.entryId} could not be undone: ${(undoError as Error).message}`,
+      );
+    }
   }
 }
 
@@ -136,6 +162,8 @@ export class LedgerPostingSupplierLedgerRepository implements SupplierLedgerEntr
     private readonly taxPiasters: number,
     /** The branch the return belongs to, so the branch report shows it. */
     private readonly branchId: string | null = null,
+    /** Undoes the posting when the row itself is refused. */
+    private readonly undo?: UndoPosting,
   ) {}
 
   async findBySupplier(
@@ -152,15 +180,33 @@ export class LedgerPostingSupplierLedgerRepository implements SupplierLedgerEntr
   }
 
   async append(entry: SupplierLedgerEntry): Promise<void> {
+    let posted: LedgerPostingResult | null = null;
     if (entry.eventType === 'credit_note') {
-      await this.ledger.postPurchaseReturn(
+      posted = await this.ledger.postPurchaseReturn(
         creditNoteToReturnPosting(entry, this.taxPiasters, this.branchId),
       );
     }
     if (entry.eventType === 'payment') {
-      await this.ledger.postSupplierPayment(supplierPaymentToPosting(entry));
+      posted = await this.ledger.postSupplierPayment(supplierPaymentToPosting(entry));
     }
-    await this.inner.append(entry);
+    try {
+      await this.inner.append(entry);
+    } catch (error) {
+      if (posted?.posted && posted.entryId && this.undo) {
+        try {
+          await this.undo.execute({
+            companyId: entry.companyId,
+            entryId: posted.entryId,
+            reason: `رفض تسجيل حركة المورد ${entry.id}`,
+          });
+        } catch (undoError) {
+          throw new Error(
+            `The supplier row was refused and its posting ${posted.entryId} could not be undone: ${(undoError as Error).message}`,
+          );
+        }
+      }
+      throw error;
+    }
   }
 }
 

@@ -1,7 +1,7 @@
 import { piastersForQuantity } from '@packages/shared-kernel';
 import type { Order } from '@packages/domain-sales';
 import type { OrderFilter, OrderRepository } from '@packages/application-sales';
-import type { SaleLedgerPort, SalePostingResult } from '@packages/application-accounting';
+import type { SaleLedgerPort, SalePostingResult, UndoPosting } from '@packages/application-accounting';
 import type { SaleTenderType } from '@packages/domain-accounting';
 
 /**
@@ -57,6 +57,8 @@ export class LedgerPostingOrderRepository implements OrderRepository {
   constructor(
     private readonly inner: OrderRepository,
     private readonly ledger: SaleLedgerPort,
+    /** Undoes the posting when the order itself is refused. */
+    private readonly undo?: UndoPosting,
   ) {}
 
   async findById(id: string, companyId: string): Promise<Order | null> {
@@ -83,6 +85,31 @@ export class LedgerPostingOrderRepository implements OrderRepository {
       if (result.posted) {
         this.onPosted?.(order, result);
       }
+      try {
+        await this.inner.save(order);
+      } catch (error) {
+        // The order was refused after the books had taken it. A ledger line must not
+        // exist without its document, so the posting is undone before the refusal
+        // reaches the caller: the book nets to zero and the contra says why.
+        if (result.posted && result.entryId && this.undo) {
+          try {
+            await this.undo.execute({
+              companyId: order.companyId,
+              entryId: result.entryId,
+              reason: `رفض حفظ الطلب ${order.id}`,
+            });
+          } catch (undoError) {
+            // The posting stands and the order does not exist: say so loudly, because
+            // the caller has to know the book needs attention, not just that the sale
+            // failed.
+            throw new Error(
+              `The order was refused and its posting ${result.entryId} could not be undone: ${(undoError as Error).message}`,
+            );
+          }
+        }
+        throw error;
+      }
+      return;
     }
     await this.inner.save(order);
   }

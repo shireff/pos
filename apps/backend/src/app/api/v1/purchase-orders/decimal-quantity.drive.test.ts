@@ -62,7 +62,7 @@ describe('driving a weighed purchase', () => {
       movementRepo as never,
       stockItemRepo as never,
       // The item is not batch-tracked, so neither the reader nor the recorder is used.
-      { isBatchTracked: vi.fn().mockResolvedValue(false) } as never,
+      { requiresBatchTracking: vi.fn().mockResolvedValue(false) } as never,
       { record: vi.fn() } as never,
     );
     await command.execute({

@@ -18,6 +18,7 @@ import {
   PostLedgerEntry,
   PostPurchaseToLedger,
   PostSaleToLedger,
+  UndoPosting,
   ReverseVoucher,
   SeedChartOfAccounts,
   SYSTEM_CLOCK,
@@ -70,6 +71,8 @@ export interface AccountingDeps {
   saleLedger: SaleLedgerPort;
   purchaseLedger: PurchaseLedgerPort;
   postEntry: PostLedgerEntry;
+  /** Undoes a posting whose document was refused, so no ledger line stands alone. */
+  undoPosting: UndoPosting;
   seedChart: SeedChartOfAccounts;
   createAccount: CreateAccount;
   receiptVoucher: IssueReceiptVoucher;
@@ -98,6 +101,7 @@ function build(): AccountingDeps {
     saleLedger: new PostSaleToLedger(accounts, entries, SYSTEM_CLOCK),
     purchaseLedger: new PostPurchaseToLedger(accounts, entries, SYSTEM_CLOCK),
     postEntry: new PostLedgerEntry(entries, SYSTEM_CLOCK),
+    undoPosting: new UndoPosting(entries, SYSTEM_CLOCK),
     seedChart: new SeedChartOfAccounts(accounts, categories, auditPort, SYSTEM_CLOCK),
     createAccount: new CreateAccount(accounts, auditPort, SYSTEM_CLOCK),
     receiptVoucher: new IssueReceiptVoucher(accounts, entries, vouchers, numbers, categories, auditPort, SYSTEM_CLOCK),

@@ -45,6 +45,7 @@ export async function POST(
       getAccountingDeps().purchaseLedger,
       0,
       branchId,
+      getAccountingDeps().undoPosting,
     );
     const command = new RecordSupplierPaymentCommand(ledgerRepo, supplierRepo);
     const result = await command.execute({

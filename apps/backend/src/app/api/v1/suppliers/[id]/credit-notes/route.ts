@@ -36,6 +36,7 @@ export async function POST(
       getAccountingDeps().purchaseLedger,
       data.taxAmountPiasters ?? 0,
       data.branchId ?? getBranchId(request),
+      getAccountingDeps().undoPosting,
     );
     const command = new ApplySupplierCreditNoteCommand(ledgerRepo, supplierRepo);
     const result = await command.execute({

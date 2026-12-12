@@ -10,3 +10,4 @@ export * from './queries';
 export * from './use-cases/post-ledger-entry';
 export * from './use-cases/post-purchase';
 export type { SalePostingInput } from '@packages/domain-accounting';
+export * from './use-cases/undo-posting';
