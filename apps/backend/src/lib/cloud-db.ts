@@ -1,9 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { MongoConnection } from '@packages/infrastructure-mongodb/src/mongo-connection';
+import { DEFAULT_DATABASE_NAME } from '@packages/infrastructure-mongodb/src/database-name';
 import type { Db } from 'mongodb';
 
 const DEFAULT_MONGO_URI = 'mongodb://localhost:27017';
-const DEFAULT_MONGO_DB_NAME = 'smart_retail_os';
+const DEFAULT_MONGO_DB_NAME = DEFAULT_DATABASE_NAME;
 
 export function getMongoUri(): string {
   return process.env.MONGODB_URI?.trim() ?? DEFAULT_MONGO_URI;

@@ -1,4 +1,5 @@
 import { MongoClient } from 'mongodb';
+import { DEFAULT_DATABASE_NAME } from '../database-name';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -35,8 +36,9 @@ async function main() {
   const mongoUrl =
     process.env.MONGODB_URI ||
     process.env.MONGO_URL ||
-    'mongodb://localhost:27017/smart-retail-dev';
-  const dbName = process.env.MONGODB_DB_NAME || process.env.MONGO_DB_NAME || 'smart-retail-dev';
+    'mongodb://localhost:27017';
+  const dbName =
+    process.env.MONGODB_DB_NAME || process.env.MONGO_DB_NAME || DEFAULT_DATABASE_NAME;
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const seedsDir = path.resolve(__dirname, '../seeds');
 

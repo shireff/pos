@@ -1,14 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable no-console */
 import { MongoClient } from 'mongodb';
+import { DEFAULT_DATABASE_NAME } from '../database-name';
 
 async function main() {
   const cmd = process.argv[2] || 'up';
   const mongoUrl =
     process.env.MONGODB_URI ||
     process.env.MONGO_URL ||
-    'mongodb://localhost:27017/smart-retail-dev';
-  const dbName = process.env.MONGODB_DB_NAME || process.env.MONGO_DB_NAME || 'smart-retail-dev';
+    'mongodb://localhost:27017';
+  const dbName =
+    process.env.MONGODB_DB_NAME || process.env.MONGO_DB_NAME || DEFAULT_DATABASE_NAME;
 
   const client = new MongoClient(mongoUrl, { maxPoolSize: 5 });
   await client.connect();

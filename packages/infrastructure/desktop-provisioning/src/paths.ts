@@ -1,3 +1,4 @@
+import { DEFAULT_DATABASE_NAME } from '@packages/infrastructure-mongodb/src/database-name';
 import * as os from 'os';
 import * as path from 'path';
 import { ProvisioningError } from './errors';
@@ -19,7 +20,7 @@ export const CONFIG_FILE_NAME = 'desktop.json';
 export const STATE_FILE_NAME = 'provisioning-state.json';
 export const MASTER_KEY_FILE_NAME = 'master.key';
 export const DEFAULT_MONGO_PORT = 27017;
-export const DEFAULT_DB_NAME = 'smart_retail_os';
+export const DEFAULT_DB_NAME = DEFAULT_DATABASE_NAME;
 export const MONGO_SERVICE_NAME = 'SmartRetailOS-MongoDB';
 export const MONGO_SERVICE_DISPLAY_NAME = 'Smart Retail OS Database';
 

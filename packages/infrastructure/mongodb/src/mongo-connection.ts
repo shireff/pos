@@ -1,4 +1,5 @@
 import { MongoClient, Db } from 'mongodb';
+import { DEFAULT_DATABASE_NAME } from './database-name';
 import {
   getEncryptionStatus,
   initEncryption,
@@ -7,7 +8,7 @@ import {
 } from './encryption';
 
 const DEFAULT_LOCAL_URI = process.env.MONGODB_URI ?? 'mongodb://localhost:27017';
-const DEFAULT_DB_NAME = process.env.MONGODB_DB_NAME ?? 'pos';
+const DEFAULT_DB_NAME = process.env.MONGODB_DB_NAME ?? DEFAULT_DATABASE_NAME;
 
 /**
  * MongoConnection manages the singleton connection to the local embedded MongoDB instance.

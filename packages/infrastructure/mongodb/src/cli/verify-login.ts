@@ -4,6 +4,7 @@
  * Delete after use.
  */
 import { MongoClient } from 'mongodb';
+import { DEFAULT_DATABASE_NAME } from '../database-name';
 import crypto from 'crypto';
 
 const EMAIL = 'superadmin@pos.local';
@@ -23,7 +24,7 @@ function verifyPassword(input: string, stored: string): boolean {
 
 async function main() {
     const uri = process.env.MONGODB_URI ?? 'mongodb://localhost:27017';
-    const dbName = process.env.MONGODB_DB_NAME ?? 'pos';
+    const dbName = process.env.MONGODB_DB_NAME ?? DEFAULT_DATABASE_NAME;
     const client = new MongoClient(uri);
     await client.connect();
     const db = client.db(dbName);
