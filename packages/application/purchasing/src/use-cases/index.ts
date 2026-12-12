@@ -17,6 +17,8 @@ import {
   SupplierInvoiceRepository,
   StockMovementEventRepository,
   StockItemRepository,
+  BatchTrackingReaderPort,
+  BatchReceiptRecorderPort,
 } from '../ports';
 
 // ─── Create Purchase Order ────────────────────────────────────────────────────
@@ -214,6 +216,16 @@ export interface ReceiveGoodsLineInput {
   receivedQuantity: number;
   discrepancyType?: DiscrepancyType | null;
   discrepancyNotes?: string | null;
+  /**
+   * The lot this delivery belongs to, and when it expires.
+   *
+   * Required for a batch-tracked item and refused without: a pharmacy that
+   * receives medicine without its lot can never say which batch it sold, which is
+   * the whole reason the item was marked batch-tracked.
+   */
+  batchNumber?: string | null;
+  expiryDate?: string | null;
+  manufacturingDate?: string | null;
 }
 
 export interface ReceiveGoodsInput {
@@ -235,6 +247,10 @@ export class ReceiveGoodsCommand {
     private readonly receiptRepo: GoodsReceiptRepository,
     private readonly movementRepo: StockMovementEventRepository,
     private readonly stockItemRepo: StockItemRepository,
+    /** Whether this item has to be received as a lot. */
+    private readonly batchTracking: BatchTrackingReaderPort,
+    /** What makes the lot exist, so the expiry guard has something to read. */
+    private readonly batchRecorder: BatchReceiptRecorderPort,
   ) {}
 
   async execute(input: ReceiveGoodsInput): Promise<ReceiveGoodsResult> {
@@ -292,12 +308,42 @@ export class ReceiveGoodsCommand {
 
       // Emit inward stock movement (PURCHASE_RECEIPT) for Phase 05 inventory.
       if (receivedQty > 0) {
+        // The lot, when the item is sold in lots. Recorded before the movement so
+        // the movement can name it: a movement with no batch cannot be traced back
+        // to an expiry date, and the batch table would stay empty.
+        const batchNumber = lineInput.batchNumber?.trim() ?? '';
+        const tracked = await this.batchTracking.requiresBatchTracking(
+          input.companyId,
+          poLine.productId,
+        );
+        if (tracked && (!batchNumber || !lineInput.expiryDate)) {
+          throw new Error(
+            `batchNumber, expiryDate: item ${poLine.productId} is batch-tracked, so the receipt must name the lot and when it expires`,
+          );
+        }
+
+        let batchId: string | null = null;
+        if (batchNumber) {
+          const batch = await this.batchRecorder.recordReceipt({
+            companyId: input.companyId,
+            productId: poLine.productId,
+            variantId: poLine.variantId,
+            warehouseId: lineInput.warehouseId,
+            batchNumber,
+            expiryDate: lineInput.expiryDate ?? '',
+            manufacturingDate: lineInput.manufacturingDate ?? null,
+            quantity: receivedQty,
+            costPricePiasters: poLine.unitPricePiasters,
+          });
+          batchId = batch.batchId;
+        }
+
         const event = StockMovementEvent.record({
           companyId: input.companyId,
           warehouseId: lineInput.warehouseId,
           productId: poLine.productId,
           variantId: poLine.variantId,
-          batchId: null,
+          batchId,
           eventType: 'PURCHASE_RECEIPT',
           quantity: receivedQty,
           referenceType: 'PurchaseOrder',

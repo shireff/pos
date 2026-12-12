@@ -7,6 +7,7 @@ import {
 } from '@packages/domain-inventory';
 import { Int32, Long } from 'mongodb';
 import { getMongoDb } from '../src/mongo-connection';
+import { definedFields } from '../src/defined-fields';
 
 export class MongoStockMovementEventRepository {
   async append(event: StockMovementEvent): Promise<void> {
@@ -309,6 +310,36 @@ export class MongoBatchRepository {
     });
   }
 
+  /**
+   * The lot with this number, if the shop has already received it.
+   *
+   * A batch number is unique per company (the batches index says so), so a second
+   * delivery of the same lot adds to the quantity the first one left rather than
+   * creating a second row the expiry report would count twice.
+   */
+  async findByNumber(companyId: string, batchNumber: string): Promise<Batch | null> {
+    const db = await getMongoDb();
+    const doc = await db.collection<any>('batches').findOne({
+      company_id: companyId,
+      batch_number: batchNumber,
+      is_deleted: { $ne: true },
+    });
+    if (!doc) return null;
+    return Batch.reconstitute({
+      id: doc._id.toString(),
+      companyId: doc.company_id.toString(),
+      productId: doc.product_id.toString(),
+      variantId: doc.variant_id,
+      warehouseId: doc.warehouse_id.toString(),
+      batchNumber: doc.batch_number,
+      expiryDate: doc.expiry_date?.toISOString() ?? null,
+      manufacturingDate: doc.manufacturing_date?.toISOString() ?? null,
+      costPrice: doc.cost_price_piasters ?? 0,
+      quantityRemaining: doc.quantity_remaining ?? 0,
+      isDeleted: doc.is_deleted ?? false,
+    });
+  }
+
   async findByVariantAndWarehouse(
     productId: string,
     variantId: string | null,
@@ -403,7 +434,11 @@ export class MongoBatchRepository {
     await db.collection<any>('batches').updateOne(
       { _id: snap.id },
       {
-        $set: {
+        // A batch has no manufacturing date unless the supplier printed one, and
+        // the validator declares that field a date, not a date-or-null: writing
+        // null into it refused the whole document, which is the second reason no
+        // batch could ever be stored.
+        $set: definedFields({
           company_id: snap.companyId,
           product_id: snap.productId,
           variant_id: snap.variantId,
@@ -415,7 +450,7 @@ export class MongoBatchRepository {
           quantity_remaining: snap.quantityRemaining,
           is_deleted: snap.isDeleted ?? false,
           updated_at: new Date(),
-        },
+        }),
         $setOnInsert: {
           created_at: new Date(),
         },

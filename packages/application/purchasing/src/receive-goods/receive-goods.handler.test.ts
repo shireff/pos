@@ -40,10 +40,17 @@ const mockStockItemRepo = {
   findBelowReorderPoint: vi.fn(),
   save: vi.fn(),
 };
+const mockBatchTracking = {
+  requiresBatchTracking: vi.fn(),
+};
+const mockBatchRecorder = {
+  recordReceipt: vi.fn(),
+};
 
 describe('ReceiveGoodsCommand', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockBatchTracking.requiresBatchTracking.mockResolvedValue(false);
   });
 
   it('emits a PURCHASE_RECEIPT stock movement event per received line', async () => {
@@ -56,6 +63,8 @@ describe('ReceiveGoodsCommand', () => {
       mockReceiptRepo as any,
       mockMovementRepo as any,
       mockStockItemRepo as any,
+      mockBatchTracking as any,
+      mockBatchRecorder as any,
     );
 
     const result = await command.execute({
@@ -88,6 +97,8 @@ describe('ReceiveGoodsCommand', () => {
       mockReceiptRepo as any,
       mockMovementRepo as any,
       mockStockItemRepo as any,
+      mockBatchTracking as any,
+      mockBatchRecorder as any,
     );
 
     const result = await command.execute({
@@ -118,6 +129,8 @@ describe('ReceiveGoodsCommand', () => {
       mockReceiptRepo as any,
       mockMovementRepo as any,
       mockStockItemRepo as any,
+      mockBatchTracking as any,
+      mockBatchRecorder as any,
     );
 
     await command.execute({
@@ -129,5 +142,70 @@ describe('ReceiveGoodsCommand', () => {
 
     expect(mockMovementRepo.append).not.toHaveBeenCalled();
     expect(mockStockItemRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('refuses a batch-tracked item that arrives without its lot', async () => {
+    const po = buildApprovedPo(10);
+    mockPoRepo.findById.mockResolvedValue(po);
+    mockBatchTracking.requiresBatchTracking.mockResolvedValue(true);
+
+    const command = new ReceiveGoodsCommand(
+      mockPoRepo as any,
+      mockReceiptRepo as any,
+      mockMovementRepo as any,
+      mockStockItemRepo as any,
+      mockBatchTracking as any,
+      mockBatchRecorder as any,
+    );
+
+    await expect(
+      command.execute({
+        poId: po.id,
+        companyId: 'company-1',
+        receivedByUserId: 'receiver-1',
+        lines: [{ lineId: po.lines[0].id, warehouseId: 'wh-1', receivedQuantity: 10 }],
+      }),
+    ).rejects.toThrow(/batchNumber, expiryDate/);
+
+    expect(mockBatchRecorder.recordReceipt).not.toHaveBeenCalled();
+    expect(mockMovementRepo.append).not.toHaveBeenCalled();
+  });
+
+  it('records the lot and stamps the movement with it', async () => {
+    const po = buildApprovedPo(10);
+    mockPoRepo.findById.mockResolvedValue(po);
+    mockStockItemRepo.findByWarehouseAndProduct.mockResolvedValue(null);
+    mockBatchTracking.requiresBatchTracking.mockResolvedValue(true);
+    mockBatchRecorder.recordReceipt.mockResolvedValue({ batchId: 'batch-1' });
+
+    const command = new ReceiveGoodsCommand(
+      mockPoRepo as any,
+      mockReceiptRepo as any,
+      mockMovementRepo as any,
+      mockStockItemRepo as any,
+      mockBatchTracking as any,
+      mockBatchRecorder as any,
+    );
+
+    await command.execute({
+      poId: po.id,
+      companyId: 'company-1',
+      receivedByUserId: 'receiver-1',
+      lines: [
+        {
+          lineId: po.lines[0].id,
+          warehouseId: 'wh-1',
+          receivedQuantity: 10,
+          batchNumber: 'LOT-2026-01',
+          expiryDate: '2027-01-31T00:00:00.000Z',
+        },
+      ],
+    });
+
+    expect(mockBatchRecorder.recordReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({ batchNumber: 'LOT-2026-01', quantity: 10, warehouseId: 'wh-1' }),
+    );
+    const appended = mockMovementRepo.append.mock.calls[0][0] as StockMovementEvent;
+    expect(appended.batchId).toBe('batch-1');
   });
 });

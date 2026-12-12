@@ -342,3 +342,4 @@ export {
   type OpenInvoiceSummary,
   type OpenInvoiceTotals,
 } from './open-invoice';
+export * from './delivery-note.aggregate';

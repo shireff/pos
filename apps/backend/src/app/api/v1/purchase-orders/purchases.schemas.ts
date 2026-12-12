@@ -57,6 +57,11 @@ export const ReceiveGoodsSchema = z.object({
         .optional()
         .nullable(),
       discrepancyNotes: z.string().optional().nullable(),
+      // The lot a batch-tracked item arrived in. Required for such an item, and
+      // refused without it further down, where the product is known.
+      batchNumber: z.string().min(1).optional().nullable(),
+      expiryDate: z.string().min(1).optional().nullable(),
+      manufacturingDate: z.string().min(1).optional().nullable(),
     }),
   ).min(1),
 });

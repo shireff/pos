@@ -59,14 +59,29 @@ vi.mock('@packages/infrastructure-mongodb', () => {
     findByPurchaseOrder: async () => [],
     save: async () => {},
   }));
+  // The receive route records the lot a batch-tracked item arrives in.
+  const MongoBatchRepository = vi.fn().mockImplementation(() => ({
+    findById: async () => null,
+    findByNumber: async () => null,
+    findByVariantAndWarehouse: async () => [],
+    save: async () => {},
+  }));
   return {
     MongoPurchaseOrderRepository,
     MongoGoodsReceiptRepository,
     MongoStockMovementEventRepository,
     MongoStockItemRepository,
     MongoSupplierInvoiceRepository,
+    MongoBatchRepository,
   };
 });
+
+// The receive route asks the product whether the item is sold in lots.
+vi.mock('../../../../lib/mongo-catalog-repository', () => ({
+  MongoProductRepository: vi.fn().mockImplementation(() => ({
+    findById: async () => ({ requiresBatchTracking: false }),
+  })),
+}));
 
 const { POST, GET } = await import('./route');
 const { POST: approvePOST } = await import('./[id]/approve/route');
