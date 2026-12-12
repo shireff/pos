@@ -449,3 +449,35 @@ For each event: **Description**, **Producer** (Bounded Context/Command), **Consu
 ---
 
 _Event_Catalog.md — every event listed here must have a producer traceable to a named Command in Coding_Standards.md §4's naming convention and at least one consumer; an event with zero consumers should be flagged for removal rather than left speculative._
+
+## 12. Audit Action Code Index
+
+Generated from `packages/domain/audit/src/audit-action-codes.ts` by
+`scripts/generate-audit-catalog.mjs`. Every entry written to `audit_entries`
+carries one of these codes; a code with no entry here, or an entry with no code,
+fails `audit-action-codes.test.ts`.
+
+<!-- AUDIT-ACTION-CODES:START -->
+| Code | Category | Catalog event | What it records |
+|---|---|---|---|
+| `user.login` | Authentication | UserAuthenticated | A user signed in, online or with the offline PIN. |
+| `user.logout` | Authentication | UserAuthenticated | A user signed out and their refresh token was revoked. |
+| `user.login_failed` | Authentication | UserLoginFailed | A sign-in attempt failed. The credential is never recorded. |
+| `user.password_changed` | Authentication | UserAuthenticated | A user changed their password. |
+| `user.pin_changed` | Authentication | OfflinePinChanged | A user set or changed the offline PIN. The PIN is never recorded. |
+| `role.permission_changed` | Permissions and roles | PermissionRoleChanged | A role gained or lost a permission, or a user was assigned a role. |
+| `product.price_changed` | Catalog and pricing | ProductUpdated | A price change was requested, approved or rejected. |
+| `product.archived` | Catalog and pricing | ProductArchived | A product was archived. |
+| `stock.adjusted` | Inventory | StockMovementRecorded | Stock was adjusted by hand, with a reason. |
+| `order.voided` | Sales | OrderVoided | A completed order was voided. |
+| `return.approved` | Sales | ReturnApproved | A return was approved, restoring stock and reversing loyalty. |
+| `return.rejected` | Sales | ReturnRejected | A return was rejected. Stock and loyalty are untouched. |
+| `customer.merged` | CRM | CustomerMerged | Two customer records were merged into one. |
+| `discount.rule_changed` | Promotions | DiscountRuleCreated | A discount rule was created, updated or deactivated. |
+| `device.registered` | Devices | DeviceRegistered | A device was bound to the company licence. |
+| `device.revoked` | Devices | DeviceRevoked | A device was revoked and can no longer sync. |
+| `subscription.changed` | Subscription and licence | SubscriptionChanged | A subscription, plan or trial changed. |
+| `backup.triggered` | Backup | BackupTriggered | A backup was created. |
+| `backup.restored` | Backup | BackupRestored | A backup was restored over the live data. |
+| `sync.conflict_resolved` | Sync | SyncConflictResolved | A sync conflict was resolved by hand. |
+<!-- AUDIT-ACTION-CODES:END -->
