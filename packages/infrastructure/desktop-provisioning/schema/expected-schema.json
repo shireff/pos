@@ -41,7 +41,8 @@
     "043_print_template",
     "044_settings_and_sale_overrides_schema",
     "045_credit_ledger_due_date",
-    "046_quotes_schema"
+    "046_quotes_schema",
+    "047_refresh_token_tenant_slug"
   ],
   "collections": [
     {
@@ -1815,6 +1816,7 @@
         "device_id",
         "issued_at",
         "revoked_at",
+        "tenant_slug",
         "token_hash",
         "user_id"
       ],

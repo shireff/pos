@@ -184,6 +184,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '046_quotes_schema',
     note: 'Creates quotes with its own number series, so a quote is never part of the invoice series and never in a takings report.',
   },
+  {
+    name: '047_refresh_token_tenant_slug',
+    note: 'Declares refresh_tokens.tenant_slug, which the repository has always written; 024 forbade undeclared properties, so the first tenant sign-in failed validation.',
+  },
 ];
 
 /**
