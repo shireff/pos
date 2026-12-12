@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST } from './route';
+import { skipWithoutDatabase } from '../../../../test-support/database-gate';
 
 describe('POST /api/v1/products', () => {
-  it('creates a product from the request body', async () => {
+  it('creates a product from the request body', async (ctx) => {
+    await skipWithoutDatabase(ctx);
     const request = new NextRequest('http://localhost/api/v1/products', {
       method: 'POST',
       headers: {

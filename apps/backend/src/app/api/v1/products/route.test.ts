@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET } from './route';
+import { skipWithoutDatabase } from '../../../../test-support/database-gate';
 
 describe('GET /api/v1/products', () => {
-  it('returns a paginated product list with filters and sorting', async () => {
+  it('returns a paginated product list with filters and sorting', async (ctx) => {
+    await skipWithoutDatabase(ctx);
     const request = new NextRequest(
       'http://localhost/api/v1/products?status=active&search=coffee&sortBy=name&limit=2&offset=0',
       {

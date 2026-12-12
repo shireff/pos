@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST } from './route';
+import { skipWithoutDatabase } from '../../../../test-support/database-gate';
 
 describe('POST /api/auth/login', () => {
-  it('returns an access token and user payload for valid credentials', async () => {
+  it('returns an access token and user payload for valid credentials', async (ctx) => {
+    await skipWithoutDatabase(ctx);
     const request = new NextRequest('http://localhost/api/auth/login', {
       method: 'POST',
       headers: {
