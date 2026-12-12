@@ -36,6 +36,10 @@ import {
   type PlatformAdminActionRepository,
 } from '@packages/domain-platform-admin';
 import { InboxProcessor, classifyEvent } from '@packages/application-sync';
+import {
+  MongoAuditEntryRepository,
+  MongoPlatformAdminActionRepository,
+} from '@packages/infrastructure-mongodb/repositories/audit-append-only.repository';
 import type {
   ConflictStore,
   IdempotencyStore,
@@ -249,6 +253,24 @@ function appendOnlyGuards(): Map<string, Set<string>> {
 }
 
 describe('persistence layer rejects UPDATE and DELETE on append-only collections', () => {
+  it('audit_entries repository throws on UPDATE and on DELETE', async () => {
+    const repo = new MongoAuditEntryRepository();
+
+    await expect(repo.update('entry-1', { action_code: 'tampered' })).rejects.toThrow(
+      /append-only: UPDATE/,
+    );
+    await expect(repo.delete('entry-1')).rejects.toThrow(/append-only: DELETE/);
+  });
+
+  it('platform_admin_actions repository throws on UPDATE and on DELETE', async () => {
+    const repo = new MongoPlatformAdminActionRepository();
+
+    await expect(repo.update('action-1', { reason: 'rewritten' })).rejects.toThrow(
+      /append-only: UPDATE/,
+    );
+    await expect(repo.delete('action-1')).rejects.toThrow(/append-only: DELETE/);
+  });
+
   const guards = appendOnlyGuards();
 
   it('control: stock_movement_events is guarded (proves the scan finds real guards)', () => {
