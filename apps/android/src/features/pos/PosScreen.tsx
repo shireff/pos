@@ -10,7 +10,9 @@ import {
     type TenderType,
     type Order,
 } from '../../lib/store/salesSlice';
-import { DigitalReceiptModal, type DigitalReceiptLine, useT } from '@packages/ui-components';
+import { DigitalReceiptModal, useT } from '@packages/ui-components';
+import { buildReceiptDocument, resolvePrintSettings, type PrintDocument } from '@packages/domain-printing';
+import { printService } from '../../lib/printing';
 import { getReceiptPrinter, getCashDrawer, createCameraBarcodeScanner } from '../../lib/hardware';
 import { PrinterNotAvailableError } from '@packages/infrastructure-hardware';
 
@@ -70,8 +72,7 @@ export function PosScreen() {
     const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
     const [selectedCustomerName, setSelectedCustomerName] = useState('');
     const [showDigitalReceipt, setShowDigitalReceipt] = useState(false);
-    const [receiptLines, setReceiptLines] = useState<DigitalReceiptLine[]>([]);
-    const [receiptOrderId, setReceiptOrderId] = useState('');
+    const [receiptDocument, setReceiptDocument] = useState<PrintDocument | null>(null);
     const [drawerPrompt, setDrawerPrompt] = useState(false);
     const [scanning, setScanning] = useState(false);
     const barcodeRef = useRef<HTMLInputElement>(null);
@@ -157,37 +158,44 @@ export function PosScreen() {
         }
     }, []);
 
+    /**
+     * Prints the sale through the print service (Printing.md §1.3).
+     *
+     * Same document model as the desktop POS; on a phone the thermal path is
+     * usually unreachable, so the service falls back to a PDF and says why. The
+     * sale is never blocked by a printer.
+     */
     const printReceipt = async (order: Order) => {
-        const lines: DigitalReceiptLine[] = cart.map((i) => ({
-            name: i.name,
-            qty: i.quantity,
-            unitPricePiasters: i.unitPricePiasters,
-            lineTotalPiasters: i.unitPricePiasters * i.quantity - i.discountPiasters,
-        }));
-        setReceiptLines(lines);
-        setReceiptOrderId(order.id);
-
-        const printer = getReceiptPrinter();
-        try {
-            if (!(await printer.isAvailable())) {
-                setShowDigitalReceipt(true);
-                return;
-            }
-            const res = await printer.print({
+        const document = buildReceiptDocument(
+            {
                 orderId: order.id,
-                lines,
+                lines: cart.map((i) => ({
+                    name: i.name,
+                    qty: i.quantity,
+                    unitPricePiasters: i.unitPricePiasters,
+                    lineTotalPiasters: i.unitPricePiasters * i.quantity - i.discountPiasters,
+                })),
+                subtotalPiasters,
+                discountPiasters,
+                taxPiasters: 0,
                 grandTotalPiasters,
-                companyName: t('app.name'),
-                branchName: currentShift?.id ?? 'Branch',
-                cashierId: currentShift?.cashierId ?? 'cashier',
-            });
-            if (res.fallbackRequired) setShowDigitalReceipt(true);
-        } catch (err) {
-            if (err instanceof PrinterNotAvailableError) {
-                setShowDigitalReceipt(true);
-            } else {
-                throw err;
-            }
+                cashierId: currentShift?.cashierId,
+                createdAt: new Date().toISOString(),
+            },
+            {
+                company: { companyName: t('app.name'), branchName: currentShift?.id ?? t('pos.none') },
+                locale: 'ar',
+                numerals: 'arabic-indic',
+                currencyCode: 'EGP',
+                timeZone: 'Africa/Cairo',
+            },
+        );
+        setReceiptDocument(document);
+        try {
+            const outcome = await printService.print(document, resolvePrintSettings('receipt-80mm'));
+            if (outcome.delivered !== 'thermal' || outcome.fallbackReason) setShowDigitalReceipt(true);
+        } catch {
+            setShowDigitalReceipt(true);
         }
     };
 
@@ -406,15 +414,10 @@ export function PosScreen() {
             <DigitalReceiptModal
                 open={showDigitalReceipt}
                 onClose={() => setShowDigitalReceipt(false)}
-                orderId={receiptOrderId}
-                companyName={t('app.name')}
-                branchName={currentShift?.id ?? t('pos.none')}
-                cashierId={currentShift?.cashierId ?? t('common.none')}
-                lines={receiptLines}
-                subtotalPiasters={subtotalPiasters}
-                discountPiasters={discountPiasters}
-                taxPiasters={0}
-                grandTotalPiasters={grandTotalPiasters}
+                document={receiptDocument}
+                settings={resolvePrintSettings('receipt-80mm')}
+                onPrint={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'))}
+                onDownloadPdf={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'), { preference: 'pdf' })}
             />
         </div>
     );

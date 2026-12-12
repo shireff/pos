@@ -10,9 +10,10 @@ import {
     type TenderType,
     type Order,
 } from '../../lib/store/salesSlice';
-import { useT, DigitalReceiptModal, type DigitalReceiptLine } from '@packages/ui-components';
-import { getReceiptPrinter, getCashDrawer } from '../../lib/hardware';
-import { PrinterNotAvailableError } from '@packages/infrastructure-hardware';
+import { useT, DigitalReceiptModal } from '@packages/ui-components';
+import { getCashDrawer } from '../../lib/hardware';
+import { buildReceiptDocument, resolvePrintSettings, type PrintDocument } from '@packages/domain-printing';
+import { printService } from '../../lib/printing';
 
 interface CartItem {
     key: string;
@@ -65,8 +66,7 @@ export function PosRegisterPage() {
     const [showShiftClose, setShowShiftClose] = useState(false);
     const [closingCash, setClosingCash] = useState('');
     const [showDigitalReceipt, setShowDigitalReceipt] = useState(false);
-    const [receiptLines, setReceiptLines] = useState<DigitalReceiptLine[]>([]);
-    const [receiptOrderId, setReceiptOrderId] = useState('');
+    const [receiptDocument, setReceiptDocument] = useState<PrintDocument | null>(null);
     const [drawerPrompt, setDrawerPrompt] = useState(false);
     const [customerSearch, setCustomerSearch] = useState('');
     const [customerResults, setCustomerResults] = useState<Array<{ id: string; name: string; phone: string }>>([]);
@@ -159,38 +159,53 @@ export function PosRegisterPage() {
         }
     }, []);
 
+    /**
+     * Prints the sale through the print service (Printing.md §1.3).
+     *
+     * The screen builds the document — what the receipt says — and the service
+     * decides how it reaches paper. A printer failure never blocks the sale: the
+     * service falls back to a PDF and reports why, and the digital receipt stays
+     * on screen.
+     */
     const printReceipt = async (order: Order) => {
-        const lines: DigitalReceiptLine[] = cart.map((i) => ({
+        const lines = cart.map((i) => ({
             name: i.name,
             qty: i.quantity,
             unitPricePiasters: i.unitPricePiasters,
             lineTotalPiasters: i.unitPricePiasters * i.quantity - i.discountPiasters,
         }));
-        setReceiptLines(lines);
-        setReceiptOrderId(order.id);
-
-        const printer = getReceiptPrinter();
-        try {
-            if (!(await printer.isAvailable())) {
-                setShowDigitalReceipt(true);
-                return;
-            }
-            const res = await printer.print({
+        const document = buildReceiptDocument(
+            {
                 orderId: order.id,
                 lines,
+                subtotalPiasters,
+                discountPiasters,
+                taxPiasters: 0,
                 grandTotalPiasters,
-                companyName: 'Smart Retail OS',
-                branchName: currentShift?.id ?? 'Branch',
-                cashierId: currentShift?.cashierId ?? 'cashier',
-            });
-            if (res.fallbackRequired) setShowDigitalReceipt(true);
-        } catch (err) {
-            if (err instanceof PrinterNotAvailableError) {
-                // Sale already completed — fall back to on-screen receipt.
-                setShowDigitalReceipt(true);
-            } else {
-                throw err;
-            }
+                cashierId: currentShift?.cashierId,
+                createdAt: new Date().toISOString(),
+            },
+            {
+                company: {
+                    companyName: 'Smart Retail OS',
+                    branchName: currentShift?.id ?? 'Branch',
+                },
+                locale: 'ar',
+                numerals: 'arabic-indic',
+                currencyCode: 'EGP',
+                timeZone: 'Africa/Cairo',
+            },
+        );
+        setReceiptDocument(document);
+
+        const settings = resolvePrintSettings('receipt-80mm');
+        try {
+            const outcome = await printService.print(document, settings);
+            // The printer path is only silent when it worked; anything else keeps
+            // the digital receipt on screen with the reason attached.
+            if (outcome.delivered !== 'thermal' || outcome.fallbackReason) setShowDigitalReceipt(true);
+        } catch {
+            setShowDigitalReceipt(true);
         }
     };
 
@@ -491,15 +506,10 @@ export function PosRegisterPage() {
             <DigitalReceiptModal
                 open={showDigitalReceipt}
                 onClose={() => setShowDigitalReceipt(false)}
-                orderId={receiptOrderId}
-                companyName="Smart Retail OS"
-                branchName={currentShift?.id ?? 'Branch'}
-                cashierId={currentShift?.cashierId ?? 'cashier'}
-                lines={receiptLines}
-                subtotalPiasters={subtotalPiasters}
-                discountPiasters={discountPiasters}
-                taxPiasters={0}
-                grandTotalPiasters={grandTotalPiasters}
+                document={receiptDocument}
+                settings={resolvePrintSettings('receipt-80mm')}
+                onPrint={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'))}
+                onDownloadPdf={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'), { preference: 'pdf' })}
             />
         </div>
     );

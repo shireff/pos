@@ -9,10 +9,13 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@packages/application-printing": "*",
+    "@packages/domain-printing": "*",
     "@packages/infrastructure-backup": "*",
     "@packages/infrastructure-desktop-provisioning": "*",
     "@packages/infrastructure-hardware": "*",
     "@packages/infrastructure-mongodb": "*",
+    "@packages/infrastructure-printing": "*",
     "@packages/shared-kernel": "*",
     "@packages/ui-components": "*",
     "@reduxjs/toolkit": "^1.9.5",

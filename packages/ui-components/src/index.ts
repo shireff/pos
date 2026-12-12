@@ -66,7 +66,7 @@ export { CustomerSearchSheet } from './customers/CustomerSearchSheet';
 export type { CustomerSearchSheetProps, CustomerSearchResult } from './customers/CustomerSearchSheet';
 
 export { DigitalReceiptModal } from './pos/DigitalReceiptModal';
-export type { DigitalReceiptModalProps, DigitalReceiptLine } from './pos/DigitalReceiptModal';
+export type { DigitalReceiptModalProps } from './pos/DigitalReceiptModal';
 
 /* Sync (offline multi-device) components */
 export { SyncStatusIndicator } from './sync/SyncStatusIndicator';

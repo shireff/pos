@@ -1,82 +1,80 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Modal, useToast } from '../components/ui';
 import { useT } from '../i18n';
-
-export interface DigitalReceiptLine {
-  name: string;
-  qty: number;
-  unitPricePiasters: number;
-  lineTotalPiasters: number;
-}
+import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
+import { buildFlow, totalCellText, type FlowBlock } from '@packages/infrastructure-printing';
+import type { PrintOutcome } from '@packages/infrastructure-printing';
 
 export interface DigitalReceiptModalProps {
   open: boolean;
   onClose: () => void;
-  orderId: string;
-  companyName: string;
-  branchName: string;
-  cashierId: string;
-  lines: DigitalReceiptLine[];
-  subtotalPiasters: number;
-  discountPiasters?: number;
-  taxPiasters?: number;
-  grandTotalPiasters: number;
-}
-
-function formatEgp(piasters: number): string {
-  return (piasters / 100).toFixed(2);
+  /** The document to show. The same instance the printer would have printed. */
+  document: PrintDocument | null;
+  settings: PrintSettings;
+  /** Sends the document to the printer again; resolves with what happened. */
+  onPrint: (document: PrintDocument) => Promise<PrintOutcome>;
+  /** Saves the document as a PDF the shop can print from the OS. */
+  onDownloadPdf: (document: PrintDocument) => Promise<PrintOutcome>;
 }
 
 /**
- * DigitalReceiptModal is the screen fallback shown when a physical receipt
- * printer is unavailable or rejects a job (Hardware.md §2). The sale has
- * already completed; this surface only displays the receipt, optionally
- * allowing the cashier to copy it. No peripheral is required.
+ * DigitalReceiptModal is the on-screen view of a printable document
+ * (Hardware.md §2, Printing.md §1.3).
+ *
+ * It renders the document flow rather than its own receipt markup, so the screen
+ * and the paper cannot disagree about what the receipt says. The actions here
+ * call the print service; the modal itself never touches a printer, a font or a
+ * byte stream.
  */
 export function DigitalReceiptModal({
   open,
   onClose,
-  orderId,
-  companyName,
-  branchName,
-  cashierId,
-  lines,
-  subtotalPiasters,
-  discountPiasters = 0,
-  taxPiasters = 0,
-  grandTotalPiasters,
-}: DigitalReceiptModalProps): React.ReactElement {
+  document,
+  settings,
+  onPrint,
+  onDownloadPdf,
+}: DigitalReceiptModalProps): React.ReactElement | null {
   const t = useT();
   const { push } = useToast();
+  const [busy, setBusy] = useState(false);
 
-  const handleCopy = async () => {
-    const text = buildReceiptText();
+  if (!document) return null;
+
+  const blocks = buildFlow(document, {
+    showSku: settings.showSku,
+    showTaxRegistration: settings.showTaxRegistration,
+    footerLines: settings.footerLines,
+  });
+
+  const report = (outcome: PrintOutcome): void => {
+    if (outcome.delivered === 'thermal') {
+      push({ type: 'success', msg: t('pos.receipt.printed') });
+      return;
+    }
+    if (outcome.fileName) {
+      // Never silent: say which file was saved and why the printer was skipped.
+      push({ type: 'info', msg: `${t('pos.receipt.pdfReady')} ${outcome.fileName}` });
+      if (outcome.fallbackReason) push({ type: 'warning', msg: outcome.fallbackReason });
+      return;
+    }
+    push({ type: 'success', msg: t('pos.receipt.printed') });
+  };
+
+  const run = async (action: () => Promise<PrintOutcome>): Promise<void> => {
+    setBusy(true);
     try {
-      await navigator.clipboard.writeText(text);
-      push({ type: 'success', msg: t('pos.receipt.copy') });
-    } catch {
-      push({ type: 'error', msg: t('toast.error') });
+      report(await action());
+    } catch (error) {
+      push({ type: 'error', msg: (error as Error).message });
+    } finally {
+      setBusy(false);
     }
   };
 
-  const buildReceiptText = (): string =>
-    [
-      companyName,
-      branchName,
-      `${t('pos.receipt.order')}: ${orderId}`,
-      ...lines.map((l) => `  ${l.qty} x ${formatEgp(l.unitPricePiasters)} = ${formatEgp(l.lineTotalPiasters)}`),
-      `${t('pos.receipt.total')}: ${formatEgp(grandTotalPiasters)}`,
-    ].join('\n');
-
-  const handleSendSms = () => push({ type: 'info', msg: t('pos.receipt.smsSent') });
-  const handleSendEmail = () => push({ type: 'info', msg: t('pos.receipt.emailSent') });
-
-  const handlePrintPdf = () => {
-    // The receipt card below is the print target; trigger the browser's
-    // print-to-PDF dialog. No peripheral is required.
+  const handleCopy = async (): Promise<void> => {
     try {
-      window.print();
-      push({ type: 'success', msg: t('pos.receipt.pdfReady') });
+      await navigator.clipboard.writeText(blocks.map(blockText).join('\n'));
+      push({ type: 'success', msg: t('pos.receipt.copy') });
     } catch {
       push({ type: 'error', msg: t('toast.error') });
     }
@@ -92,14 +90,16 @@ export function DigitalReceiptModal({
           <button type="button" className="btn btn-ghost" onClick={handleCopy}>
             {t('pos.receipt.copy')}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={handleSendSms}>
-            {t('pos.receipt.sendSms')}
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={handleSendEmail}>
-            {t('pos.receipt.sendEmail')}
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={handlePrintPdf}>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => onPrint(document))}>
             {t('pos.receipt.printPdf')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={() => void run(() => onDownloadPdf(document))}
+          >
+            {t('pos.receipt.downloadPdf')}
           </button>
           <button type="button" className="btn btn-primary" onClick={onClose}>
             {t('pos.receipt.close')}
@@ -107,50 +107,100 @@ export function DigitalReceiptModal({
         </>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+      <div dir={document.direction} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
         <p className="section-label">{t('pos.receipt.printerUnavailable')}</p>
         <div className="card" style={{ padding: 'var(--space-3)' }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <strong>{companyName}</strong>
-          </div>
-          <div className="section-label">{branchName}</div>
-          <div className="section-label">
-            {t('pos.receipt.order')}: {orderId}
-          </div>
-          <div className="section-label">
-            {t('pos.receipt.cashier')}: {cashierId}
-          </div>
-          <hr style={{ border: 0, borderTop: '1px dashed var(--color-border)', margin: 'var(--space-2) 0' }} />
-          <ul style={{ margin: 0, paddingInlineStart: 'var(--space-4)' }}>
-            {lines.map((l, i) => (
-              <li key={i}>
-                {l.name} — {l.qty} x {formatEgp(l.unitPricePiasters)} = {formatEgp(l.lineTotalPiasters)}
-              </li>
-            ))}
-          </ul>
-          <hr style={{ border: 0, borderTop: '1px dashed var(--color-border)', margin: 'var(--space-2) 0' }} />
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span>{t('pos.receipt.subtotal')}</span>
-            <span className="num">{formatEgp(subtotalPiasters)} EGP</span>
-          </div>
-          {discountPiasters > 0 && (
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span>{t('pos.receipt.discount')}</span>
-              <span className="num">−{formatEgp(discountPiasters)} EGP</span>
-            </div>
-          )}
-          {taxPiasters > 0 && (
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span>{t('pos.receipt.tax')}</span>
-              <span className="num">{formatEgp(taxPiasters)} EGP</span>
-            </div>
-          )}
-          <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700 }}>
-            <span>{t('pos.receipt.total')}</span>
-            <span className="num">{formatEgp(grandTotalPiasters)} EGP</span>
-          </div>
+          {blocks.map((block, index) => (
+            <div key={index}>{renderBlock(block, document)}</div>
+          ))}
         </div>
       </div>
     </Modal>
   );
+}
+
+/** Renders one flow block as plain rows, matching what the printer produces. */
+function renderBlock(block: FlowBlock, document: PrintDocument): React.ReactNode {
+  switch (block.kind) {
+    case 'text':
+      return (
+        <div
+          className={block.emphasis === 'title' ? 'strong' : block.emphasis === 'small' ? 'section-label' : ''}
+          style={{ textAlign: block.align === 'center' ? 'center' : block.align === 'end' ? 'right' : 'left' }}
+        >
+          {block.text}
+        </div>
+      );
+    case 'row':
+      return (
+        <div className="row" style={{ justifyContent: 'space-between', fontWeight: block.strong ? 700 : undefined }}>
+          <span>{block.label}</span>
+          <span className="num">{block.value}</span>
+        </div>
+      );
+    case 'rule':
+      return <hr style={{ border: 0, borderTop: '1px dashed var(--color-border)', margin: 'var(--space-2) 0' }} />;
+    case 'spacer':
+      return <div style={{ height: 'var(--space-2)' }} />;
+    case 'totals':
+      return (
+        <>
+          {block.rows.map((total, index) => (
+            <div
+              key={index}
+              className="row"
+              style={{ justifyContent: 'space-between', fontWeight: total.kind === 'grand-total' ? 700 : undefined }}
+            >
+              <span>{total.label}</span>
+              <span className="num">{totalCellText(total, document)}</span>
+            </div>
+          ))}
+        </>
+      );
+    case 'table':
+      return (
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          {block.showHeader && (
+            <thead>
+              <tr>
+                {block.columns.map((column) => (
+                  <th key={column.key} style={{ textAlign: column.align === 'end' ? 'end' : 'start' }}>
+                    {column.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {block.rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {block.columns.map((column) => (
+                  <td key={column.key} style={{ textAlign: column.align === 'end' ? 'end' : 'start' }}>
+                    {row[column.key] ?? ''}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+  }
+}
+
+/** One line of text for the copy-to-clipboard action. */
+function blockText(block: FlowBlock): string {
+  switch (block.kind) {
+    case 'text':
+      return block.text;
+    case 'row':
+      return `${block.label} ${block.value}`;
+    case 'rule':
+      return '--------------------------------';
+    case 'spacer':
+      return '';
+    case 'totals':
+      return block.rows.map((total) => `${total.label} ${total.valuePiasters / 100}`).join('\n');
+    case 'table':
+      return block.rows.map((row) => block.columns.map((column) => row[column.key] ?? '').join('\t')).join('\n');
+  }
 }

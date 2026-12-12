@@ -15,6 +15,8 @@ import {
   fetchCashFlow,
 } from '../../lib/store/reportsSlice';
 import { Icon, useT, type IconName } from '@packages/ui-components';
+import { buildReportDocument, resolvePrintSettings } from '@packages/domain-printing';
+import { printService } from '../../lib/printing';
 
 type ReportTab = 'daily-sales' | 'shift-summary' | 'pnl' | 'inventory-valuation' | 'stock-movements' | 'branch-comparison' | 'employee-performance' | 'customer-loyalty' | 'tax' | 'supplier-performance' | 'store-health' | 'cash-flow';
 
@@ -79,6 +81,36 @@ export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): Rea
   };
 
   const handleExport = async (format: 'csv' | 'json' | 'pdf') => {
+    if (format === 'pdf') {
+      // The printable report is built from the same data the screen shows, and
+      // goes through the print service like every other document (Printing.md
+      // §1.3). Previously this asked the backend for a PDF, which returned HTML
+      // bytes under a PDF content type.
+      const data = getReportData();
+      const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : data ? [data] : [];
+      const keys = rows.length > 0 ? Object.keys(rows[0]) : [];
+      const document = buildReportDocument(
+        {
+          reportId: `${tab}-${companyId}`,
+          title: t(`reports.${tab.replace(/-/g, '_')}`) || tab,
+          period: `${new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)} → ${new Date().toISOString().slice(0, 10)}`,
+          columns: keys.map((key) => ({ key, label: key, weight: 1 })),
+          rows: rows.map((row) => ({
+            cells: Object.fromEntries(keys.map((key) => [key, row[key] === null || row[key] === undefined ? '' : String(row[key])])),
+          })),
+          generatedAt: new Date().toISOString(),
+        },
+        {
+          company: { companyName: 'Smart Retail OS', branchName: companyId },
+          locale: 'ar',
+          numerals: 'arabic-indic',
+          currencyCode: 'EGP',
+          timeZone: 'Africa/Cairo',
+        },
+      );
+      await printService.print(document, resolvePrintSettings('report'), { preference: 'pdf' });
+      return;
+    }
     try {
       const response = await fetch(`/api/v1/reports/${tab}/export?format=${format}&companyId=${encodeURIComponent(companyId)}`);
       if (!response.ok) return;
