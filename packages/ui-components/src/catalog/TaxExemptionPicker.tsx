@@ -56,7 +56,21 @@ export function TaxExemptionPicker({
   const locked = !enabled || disabled;
 
   return (
-    <section className="card" style={{ padding: 'var(--space-4)', display: 'grid', gap: 'var(--space-3)' }}>
+    // minWidth: 0 on the grid and on every child: a grid item defaults to
+    // min-width:auto, so the native select — which sizes itself to its longest
+    // option — pushed the whole card past the viewport edge and clipped the
+    // statutory text. Found by rendering it, not by reading the markup.
+    <section
+      className="card"
+      style={{
+        padding: 'var(--space-4)',
+        display: 'grid',
+        gap: 'var(--space-3)',
+        minWidth: 0,
+        maxWidth: '100%',
+        overflowWrap: 'anywhere',
+      }}
+    >
       <header>
         <h3 style={{ margin: 0 }}>{t('taxExemption.title')}</h3>
         <p className="muted" style={{ margin: 0 }}>
@@ -65,7 +79,15 @@ export function TaxExemptionPicker({
       </header>
 
       {!enabled && (
-        <div role="status" className="notice notice-info">
+        <div
+          role="status"
+          className="notice notice-info"
+          style={{
+            background: 'var(--color-surface-muted, #f3f4f6)',
+            borderRadius: 'var(--radius-md, 8px)',
+            padding: 'var(--space-3)',
+          }}
+        >
           <strong>{t('taxExemption.off')}</strong>
           <p style={{ margin: 0 }}>{t('taxExemption.offHint')}</p>
         </div>
@@ -74,6 +96,7 @@ export function TaxExemptionPicker({
       <label htmlFor="tax-exemption-entry">{t('taxExemption.pick')}</label>
       <select
         id="tax-exemption-entry"
+        style={{ width: '100%', minWidth: 0, maxWidth: '100%' }}
         value={preview ?? ''}
         disabled={locked}
         onChange={(event) => {
@@ -104,7 +127,10 @@ export function TaxExemptionPicker({
       </select>
 
       {selected && (
-        <div className="card" style={{ padding: 'var(--space-3)', display: 'grid', gap: 'var(--space-2)' }}>
+        <div
+          className="card"
+          style={{ padding: 'var(--space-3)', display: 'grid', gap: 'var(--space-2)', minWidth: 0 }}
+        >
           <div>
             <strong>{t('taxExemption.reference')}: </strong>
             <span dir="rtl">{selected.reference.provision}</span>
@@ -126,7 +152,16 @@ export function TaxExemptionPicker({
             <p dir="rtl" style={{ margin: 0 }}>{selected.officialTextAr}</p>
           </div>
           {selected.noteAr && (
-            <div role="note" className="notice notice-warning">
+            <div
+            role="note"
+            className="notice notice-warning"
+            style={{
+              background: 'var(--color-warning-soft)',
+              color: 'var(--color-warning-on)',
+              borderRadius: 'var(--radius-md, 8px)',
+              padding: 'var(--space-2)',
+            }}
+          >
               <strong>{t('taxExemption.note')}: </strong>
               <span dir="rtl">{selected.noteAr}</span>
             </div>
@@ -139,7 +174,18 @@ export function TaxExemptionPicker({
       )}
 
       {/* The warning is permanent and part of the control. */}
-      <div role="alert" className="notice notice-warning" style={{ borderInlineStartWidth: 4 }}>
+      <div
+        role="alert"
+        className="notice notice-warning"
+        style={{
+          minWidth: 0,
+          background: 'var(--color-warning-soft)',
+          color: 'var(--color-warning-on)',
+          borderInlineStart: '4px solid var(--color-warning)',
+          borderRadius: 'var(--radius-md, 8px)',
+          padding: 'var(--space-3)',
+        }}
+      >
         <strong>{t('taxExemption.warning.title')}</strong>
         <p style={{ margin: 'var(--space-1) 0 0' }}>{t('taxExemption.warning.body')}</p>
         <p className="muted" style={{ margin: 'var(--space-1) 0 0' }}>

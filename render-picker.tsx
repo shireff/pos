@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import fs from 'node:fs';
 import { LocaleProvider } from './packages/ui-components/src/i18n/index.tsx';
 import { TaxExemptionPicker } from './packages/ui-components/src/catalog/TaxExemptionPicker.tsx';
-import { EGYPT_EXEMPTIONS } from './packages/domain-tax/src/exemptions/index.ts';
+import { EGYPT_EXEMPTIONS } from './packages/domain/tax/src/exemptions/index.ts';
 
 const css = fs
   .readdirSync('./packages/ui-components/src/styles')
