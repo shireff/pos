@@ -10,10 +10,17 @@ import {
     type TenderType,
     type Order,
 } from '../../store/salesSlice';
-import { useT } from '../../i18n';
+import { useLocale, useT } from '../../i18n';
 import { DigitalReceiptModal } from '../../pos/DigitalReceiptModal';
 import { useTenantDisplayName } from '../../tenant';
-import { buildReceiptDocument, resolvePrintSettings, type PrintDocument } from '@packages/domain-printing';
+import {
+    checkInvoiceTotals,
+    resolvePrintSettings,
+    tryBuildReceiptDocument,
+    type PrintDocument,
+    type PrintLocale,
+    type TotalsProblem,
+} from '@packages/domain-printing';
 import { useHardware, getPrintService } from '../../platform';
 
 interface CartItem {
@@ -72,6 +79,8 @@ export function PosScreen() {
     const [showDigitalReceipt, setShowDigitalReceipt] = useState(false);
     const [receiptDocument, setReceiptDocument] = useState<PrintDocument | null>(null);
     const [drawerPrompt, setDrawerPrompt] = useState(false);
+    // Why the sale cannot be printed, in the cashier's words (Printing.md §1.4).
+    const [totalsProblem, setTotalsProblem] = useState<TotalsProblem | null>(null);
     const [customerSearch, setCustomerSearch] = useState('');
     const [customerResults, setCustomerResults] = useState<Array<{ id: string; name: string; phone: string }>>([]);
     const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -79,6 +88,7 @@ export function PosScreen() {
 
     const barcodeRef = useRef<HTMLInputElement>(null);
     const t = useT();
+    const { locale } = useLocale();
     const hardware = useHardware();
     // One print service for the whole app, composed by the shell's bootstrap.
     const printService = getPrintService();
@@ -201,6 +211,17 @@ export function PosScreen() {
      * service falls back to a PDF and reports why, and the digital receipt stays
      * on screen.
      */
+    /**
+     * The figures this screen is about to print. One function, so the check, the
+     * document and the paper cannot disagree about what the sale is.
+     */
+    const saleFigures = {
+        subtotalPiasters,
+        discountPiasters,
+        taxPiasters: 0,
+        grandTotalPiasters,
+    };
+
     const printReceipt = async (order: Order) => {
         const lines = cart.map((i) => ({
             name: i.name,
@@ -208,14 +229,11 @@ export function PosScreen() {
             unitPricePiasters: i.unitPricePiasters,
             lineTotalPiasters: i.unitPricePiasters * i.quantity - i.discountPiasters,
         }));
-        const document = buildReceiptDocument(
+        const built = tryBuildReceiptDocument(
             {
                 orderId: order.id,
                 lines,
-                subtotalPiasters,
-                discountPiasters,
-                taxPiasters: 0,
-                grandTotalPiasters,
+                ...saleFigures,
                 cashierId: currentShift?.cashierId,
                 createdAt: new Date().toISOString(),
             },
@@ -230,11 +248,20 @@ export function PosScreen() {
                 timeZone: 'Africa/Cairo',
             },
         );
-        setReceiptDocument(document);
+        if (!built.ok) {
+            // Nothing has been rendered, sent or printed, and the sale is already
+            // recorded: say what is wrong in words the cashier can act on and
+            // keep the sale recoverable instead of throwing (Printing.md §1.4).
+            setTotalsProblem(built.problem);
+            setShowDigitalReceipt(false);
+            return;
+        }
+        setTotalsProblem(null);
+        setReceiptDocument(built.document);
 
         const settings = resolvePrintSettings('receipt-80mm');
         try {
-            const outcome = await printService.print(document, settings);
+            const outcome = await printService.print(built.document, settings);
             // The printer path is only silent when it worked; anything else keeps
             // the digital receipt on screen with the reason attached.
             if (outcome.delivered !== 'thermal' || outcome.fallbackReason) setShowDigitalReceipt(true);
@@ -255,6 +282,15 @@ export function PosScreen() {
 
     const handleCompleteSale = async () => {
         if (cart.length === 0) return;
+        // Pre-flight before anything is written: a sale whose figures do not agree
+        // must never reach the point where the paper is refused, so the check runs
+        // here as well as in the builder (Printing.md §1.4).
+        setTotalsProblem(null);
+        const preflight = checkInvoiceTotals(saleFigures);
+        if (!preflight.ok) {
+            setTotalsProblem(preflight.problem);
+            return;
+        }
         const effectivePayments = payments.length
             ? payments
             : [{ tenderType: 'cash' as TenderType, amountPiasters: grandTotalPiasters }];
@@ -496,6 +532,15 @@ export function PosScreen() {
                     {drawerPrompt && (
                         <div className="error-banner" role="status">
                             {t('pos.pleaseOpenDrawer')}
+                        </div>
+                    )}
+
+                    {totalsProblem && (
+                        // The domain writes both languages; the screen shows the one
+                        // the cashier is working in and the next step with it.
+                        <div className="error-banner" role="alert" data-problem-code={totalsProblem.code}>
+                            <div>{totalsProblem.message[locale as PrintLocale]}</div>
+                            <div>{totalsProblem.action[locale as PrintLocale]}</div>
                         </div>
                     )}
                 </aside>

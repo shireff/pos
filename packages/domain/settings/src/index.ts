@@ -73,6 +73,23 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     descriptionEn:
       'Lets a product be marked as not subject to VAT, with the schedule entry that exempts it. Turned on by the tenant owner once the platform has allowed it.',
   },
+  {
+    // The ZATCA integration carries a cost the platform carries, so the switch is
+    // the platform's and the tenant's configuration lives under it. The tenant's
+    // configuration is per branch (docs/Zatca.md §0), which is why this resolves
+    // to the branch layer rather than the company one.
+    key: 'zatca.e_invoicing.enabled',
+    overridableTo: 'branch',
+    type: 'boolean',
+    defaultValue: false,
+    platformGate: true,
+    labelAr: 'الفاتورة الإلكترونية (هيئة الزكاة والضريبة والجمارك)',
+    labelEn: 'ZATCA e-invoicing',
+    descriptionAr:
+      'يربط الفرع بمنصة فاتورة التابعة لهيئة الزكاة والضريبة والجمارك: الرقم الضريبي والعنوان الوطني، والشهادة، وإرسال الفواتير. تُفعَّل من المنصة لأنها تُحتسب تكلفة، ولا يستطيع العميل تفعيلها بنفسه.',
+    descriptionEn:
+      'Connects the branch to ZATCA Fatoora: VAT number and national address, the certificate, and invoice submission. Enabled by the platform because it carries a cost, and a tenant cannot enable it itself.',
+  },
 ];
 
 /** The declared definition for a key, or null when the key is not a setting. */
