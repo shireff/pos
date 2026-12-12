@@ -23,7 +23,17 @@ export class PosRegistrationGuard {
 
   public async assertCanRegister(companyId: string, deviceFingerprint: string): Promise<License | null> {
     const now = this.clock.now();
-    const license = await this.licenses.findActiveByCompany(companyId);
+    const [active, all] = await Promise.all([
+      this.licenses.findActiveByCompany(companyId),
+      this.licenses.findByCompany(companyId),
+    ]);
+    // The governing license: the one in force, else the newest one the company
+    // has (a pending request already carries its limits).
+    const license = active ?? all[0] ?? null;
+
+    // A company with no license registers freely: registering a terminal sells
+    // nothing, and a shop that cannot register cannot ask for a license either.
+    // The limit below still applies to whatever license it does have.
     const [activePosTerminals, isExistingTerminal] = await Promise.all([
       this.terminals.countActiveTerminals(companyId),
       this.terminals.hasTerminal(companyId, deviceFingerprint),

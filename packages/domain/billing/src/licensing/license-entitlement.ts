@@ -50,31 +50,35 @@ export interface PosRegistrationDecision {
 }
 
 /**
- * Checked where a POS terminal registers. A company over its limit, or one whose
- * license forbids a second terminal, is refused with a code the client can act
- * on — never silently allowed.
+ * Checked where a POS terminal registers.
+ *
+ * Registration is not gated on the license being active. A shop that cannot
+ * register a terminal cannot get far enough to ask for a license either, and
+ * registering one sells nothing: selling is what the license gates, and
+ * `evaluateSellAccess` stays strict about it.
+ *
+ * What registration does enforce is the limit, whenever a license exists to carry
+ * one: over `pointsOfSaleLimit`, or a second terminal on a license that forbids
+ * one, is refused with a code the client can act on — never silently allowed.
  */
 export function evaluatePosRegistration(ctx: PosRegistrationContext): PosRegistrationDecision {
   const asOf = ctx.asOf ?? new Date();
-  const sell = evaluateSellAccess(ctx.license, asOf);
-  if (!sell.allowed || !ctx.license) {
-    return { allowed: false, status: sell.status, code: sell.code };
-  }
+  const status = ctx.license ? ctx.license.statusAt(asOf) : 'none';
+
+  if (!ctx.license) return { allowed: true, status, code: null };
 
   // Re-registering a terminal that already exists never consumes another seat.
-  if (ctx.isExistingTerminal) {
-    return { allowed: true, status: sell.status, code: null };
-  }
+  if (ctx.isExistingTerminal) return { allowed: true, status, code: null };
 
   if (!ctx.license.allowMultiplePos && ctx.activePosTerminals >= 1) {
-    return { allowed: false, status: sell.status, code: 'LICENSE_MULTIPLE_POS_NOT_ALLOWED' };
+    return { allowed: false, status, code: 'LICENSE_MULTIPLE_POS_NOT_ALLOWED' };
   }
 
   if (ctx.activePosTerminals >= ctx.license.pointsOfSaleLimit) {
-    return { allowed: false, status: sell.status, code: 'LICENSE_POS_LIMIT_EXCEEDED' };
+    return { allowed: false, status, code: 'LICENSE_POS_LIMIT_EXCEEDED' };
   }
 
-  return { allowed: true, status: sell.status, code: null };
+  return { allowed: true, status, code: null };
 }
 
 /** The product's own name, used only when a tenant has no name of its own. */

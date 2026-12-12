@@ -173,11 +173,17 @@ describe('license enforcement', () => {
     expect(decision.allowed).toBe(true);
   });
 
-  it('refuses registration entirely when the license is not active', () => {
+  it('registers freely with no license: selling is what the license gates', () => {
+    expect(
+      evaluatePosRegistration({ license: null, activePosTerminals: 7, isExistingTerminal: false, asOf: NOW }),
+    ).toMatchObject({ allowed: true, code: null, status: 'none' });
+  });
+
+  it('still applies the limit of a license that is not active', () => {
     const expired = activeLicense({ validTo: new Date('2026-01-01T00:00:00.000Z') });
     expect(
-      evaluatePosRegistration({ license: expired, activePosTerminals: 0, isExistingTerminal: false, asOf: NOW }),
-    ).toMatchObject({ allowed: false, code: 'LICENSE_NOT_ACTIVE', status: 'expired' });
+      evaluatePosRegistration({ license: expired, activePosTerminals: 1, isExistingTerminal: false, asOf: NOW }),
+    ).toMatchObject({ allowed: false, code: 'LICENSE_MULTIPLE_POS_NOT_ALLOWED', status: 'expired' });
   });
 });
 
