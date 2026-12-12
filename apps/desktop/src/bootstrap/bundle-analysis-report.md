@@ -1,0 +1,112 @@
+# Desktop Bundle Analysis — Phase 19
+
+Initial bundle size for the Tauri desktop app, measured before and after route-level code
+splitting, with what each change bought and what is still outstanding.
+
+**Measured on:** the development sandbox (1 vCPU, 1.9 GiB RAM), `vite build` in `apps/desktop`,
+Node v22.24.0, vite 5.4.21. Sizes are the build's own report, not an estimate. They are
+reproducible with the command in §5 on any machine; only the build time would differ.
+
+---
+
+## 1. What changed
+
+`apps/desktop/src/app/App.tsx` imported every feature page eagerly, so the whole application —
+catalog, purchasing, customers, suppliers, discounts, pricing, reports, notifications, settings,
+platform admin — was in the initial chunk before a cashier could ring up a sale.
+
+Now:
+
+- **The POS register stays eager.** `PosRegisterPage` is the cashier's whole job, and the phase
+  requires that the POS route never waits on a chunk fetch.
+- **Every other route is `React.lazy` + `Suspense`**, with a `RouteSkeleton` fallback
+  (`apps/desktop/src/app/route-skeleton.tsx`, styled from the design tokens in
+  `styles/components.css`, no inline styles, announced with `role="status"`).
+- Each feature barrel is imported once per route, so vite emits one chunk per feature group.
+
+---
+
+## 2. Before / after
+
+**Before** (single entry chunk, everything eager):
+
+| Asset | Size | gzip |
+| --- | --- | --- |
+| `index-*.js` | 602.60 kB | 166.24 kB |
+| `index-*.css` | 52.14 kB | 8.89 kB |
+| `tauri-*.js` | 0.61 kB | 0.37 kB |
+
+**After** (entry + 10 split route chunks):
+
+| Asset | Size | gzip | Loaded |
+| --- | --- | --- | --- |
+| `index-*.js` (entry: React, app shell, POS, design system) | 475.86 kB | 141.25 kB | at startup |
+| `index-*.css` | 49.74 kB | 8.63 kB | at startup |
+| `CatalogPage-*.js` | 22.02 kB | 5.78 kB | on first visit |
+| `PurchasingPage-*.js` | 19.53 kB | 4.99 kB | on first visit |
+| `SupplierListPage-*.js` | 15.42 kB | 3.34 kB | on first visit |
+| `CustomerListPage-*.js` | 15.16 kB | 3.80 kB | on first visit |
+| `BackupRestorePage-*.js` | 10.30 kB | 2.99 kB | on first visit |
+| `PlatformAdminPanel-*.js` | 7.74 kB | 2.00 kB | on first visit |
+| reports group `index-*.js` | 15.36 kB | 3.41 kB | on first visit |
+| discounts group `index-*.js` | 11.04 kB | 2.51 kB | on first visit |
+| pricing group `index-*.js` | 9.21 kB | 2.27 kB | on first visit |
+| `NotificationsPage-*.js` | 2.21 kB | 0.83 kB | on first visit |
+| `NotificationPreferencesPage-*.js` | 2.70 kB | 1.09 kB | on first visit |
+| shared `StatusBadge-*.js`, `format-*.js`, `tauri-*.js` | 0.35–0.97 kB | 0.25–0.39 kB | with the chunk that needs them |
+
+**Initial JavaScript: 602.60 kB → 475.86 kB (−126.74 kB, −21.0%). Gzipped: 166.24 kB → 141.25 kB
+(−25.0 kB, −15.0%).** CSS also splits: the catalog stylesheet (2.40 kB) now loads with the catalog
+route.
+
+The entry chunk is still 475.86 kB because React, React DOM, Redux Toolkit and the shared
+`@packages/ui-components` design system are genuinely needed to render the shell and the POS
+screen. Route splitting removes the feature pages from the startup payload; it cannot remove the
+framework.
+
+---
+
+## 3. Against the phase's targets
+
+| Target | Status |
+| --- | --- |
+| All non-POS routes lazy-loaded, POS eager | Done |
+| No single chunk exceeds 500 kB gzipped | Met — largest is 141.25 kB gzipped |
+| Initial bundle reduction ≥ 30% vs baseline | **Not met** — 21.0% raw, 15.0% gzipped. Route splitting alone cannot reach 30%; see §4 |
+| Vendor chunk separated from feature chunks | Not done here — see §4 |
+| Unused icon sets tree-shaken | Not done — see §4 |
+| Locale data limited to ar-EG and en-US | Not done — see §4 |
+
+---
+
+## 4. What is left, and why it is not in this change
+
+- **Vendor chunk split (react, react-dom, redux).** `manualChunks` would move those modules into a
+  named chunk, but the browser still downloads them at startup, so the startup payload would not
+  shrink — it improves cache reuse across releases, not first load. Worth doing together with the
+  Android build so both apps share one chunking policy, and worth measuring as a separate change.
+- **Icon tree-shaking and locale data.** Both live under `packages/ui-components` and its i18n
+  layer, which another lane is actively working in. They are untouched here by instruction, and
+  they are the most likely source of the remaining gap to the 30% target: the design system is the
+  largest single contributor to the entry chunk.
+- **`secureStorage` is imported both statically and dynamically** (`lib/api/client.ts` and
+  `lib/store/authSlice.ts`), so vite warns that it cannot be moved into its own chunk. Not changed
+  here: it is one of the security lane's files.
+
+---
+
+## 5. Reproducing
+
+```
+cd apps/desktop && npx vite build
+```
+
+The command prints one line per emitted asset with raw and gzip sizes. To reproduce the "before"
+column, `git stash push -- apps/desktop` first and build the pre-split tree.
+
+## 6. Android
+
+`apps/android` has the same eager-import shape in `src/app/App.tsx` and was not changed: it is a
+separate Capacitor app with its own build, and the phase's Android baseline is still undefined
+(see `apps/backend/src/benchmark/hardware-profile.md` §2). Its audit should follow once the desktop
+chunking policy is settled, so both apps share one approach instead of two.

@@ -928,3 +928,44 @@
   cursor: pointer;
   font-size: var(--font-size-sm);
 }
+
+/* Lazy route fallback (apps/desktop/src/app/route-skeleton.tsx).
+   Shown while a split route chunk loads; token-driven, no inline styles. */
+.route-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  animation: route-skeleton-fade 240ms ease-in;
+}
+
+.route-skeleton__bar {
+  display: block;
+  height: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised, var(--color-surface));
+  opacity: 0.6;
+}
+
+.route-skeleton__bar--title {
+  height: var(--space-6);
+  width: 40%;
+}
+
+.route-skeleton__bar--short {
+  width: 60%;
+}
+
+.route-skeleton__label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+@keyframes route-skeleton-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-skeleton { animation: none; }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   AuthShell,
   HealthScreen,
@@ -11,18 +11,71 @@ import {
   Field,
   NotificationBell,
 } from '@packages/ui-components';
-import { CatalogPage } from '../features/catalog/CatalogPage';
-import { PurchasingPage } from '../features/purchasing/PurchasingPage';
-import { CustomerListPage } from '../features/customers/CustomerListPage';
-import { SupplierListPage } from '../features/suppliers/SupplierListPage';
+import { RouteSkeleton } from './route-skeleton';
+// The POS register is the cashier's whole job: it stays in the initial bundle so a
+// sale never waits on a chunk fetch. Every other route is split and loaded on
+// first visit (plan/phase-19-performance-optimization, "Lazy Loading").
 import { PosRegisterPage } from '../features/pos/PosRegisterPage';
-import { PlatformAdminPanel } from '../features/admin/PlatformAdminPanel';
-import { DiscountRuleBuilderPage, CouponManagementPage, DiscountsPage } from '../features/discounts';
-import { TaxRuleEditorPage, PriceChangePage, PricingPage } from '../features/pricing';
-import { OwnerDashboard, BranchManagerDashboard, CashierDashboard } from '../features/reports';
-import { NotificationsPage } from '../features/notifications/NotificationsPage';
-import { NotificationPreferencesPage } from '../features/notifications/NotificationPreferencesPage';
-import { BackupRestorePage } from '../features/settings/BackupRestorePage';
+
+const CatalogPage = lazy(() =>
+  import('../features/catalog/CatalogPage').then((m) => ({ default: m.CatalogPage })),
+);
+const PurchasingPage = lazy(() =>
+  import('../features/purchasing/PurchasingPage').then((m) => ({ default: m.PurchasingPage })),
+);
+const CustomerListPage = lazy(() =>
+  import('../features/customers/CustomerListPage').then((m) => ({ default: m.CustomerListPage })),
+);
+const SupplierListPage = lazy(() =>
+  import('../features/suppliers/SupplierListPage').then((m) => ({ default: m.SupplierListPage })),
+);
+const PlatformAdminPanel = lazy(() =>
+  import('../features/admin/PlatformAdminPanel').then((m) => ({
+    default: m.PlatformAdminPanel,
+  })),
+);
+const DiscountsPage = lazy(() =>
+  import('../features/discounts').then((m) => ({ default: m.DiscountsPage })),
+);
+const DiscountRuleBuilderPage = lazy(() =>
+  import('../features/discounts').then((m) => ({ default: m.DiscountRuleBuilderPage })),
+);
+const CouponManagementPage = lazy(() =>
+  import('../features/discounts').then((m) => ({ default: m.CouponManagementPage })),
+);
+const PricingPage = lazy(() =>
+  import('../features/pricing').then((m) => ({ default: m.PricingPage })),
+);
+const TaxRuleEditorPage = lazy(() =>
+  import('../features/pricing').then((m) => ({ default: m.TaxRuleEditorPage })),
+);
+const PriceChangePage = lazy(() =>
+  import('../features/pricing').then((m) => ({ default: m.PriceChangePage })),
+);
+const OwnerDashboard = lazy(() =>
+  import('../features/reports').then((m) => ({ default: m.OwnerDashboard })),
+);
+const BranchManagerDashboard = lazy(() =>
+  import('../features/reports').then((m) => ({ default: m.BranchManagerDashboard })),
+);
+const CashierDashboard = lazy(() =>
+  import('../features/reports').then((m) => ({ default: m.CashierDashboard })),
+);
+const NotificationsPage = lazy(() =>
+  import('../features/notifications/NotificationsPage').then((m) => ({
+    default: m.NotificationsPage,
+  })),
+);
+const NotificationPreferencesPage = lazy(() =>
+  import('../features/notifications/NotificationPreferencesPage').then((m) => ({
+    default: m.NotificationPreferencesPage,
+  })),
+);
+const BackupRestorePage = lazy(() =>
+  import('../features/settings/BackupRestorePage').then((m) => ({
+    default: m.BackupRestorePage,
+  })),
+);
 import { notificationsApi } from '../lib/api/notifications';
 import { bootstrapDesktop } from '../bootstrap/desktop-bridge';
 import { checkSelfLock, logger, getApiErrorMessage } from '@packages/shared-kernel';
@@ -435,12 +488,14 @@ export default function App() {
                 />
               </div>
           </nav>
+          <Suspense fallback={<RouteSkeleton />}>
           {activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> :           activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'reports' ? (() => {
             const roles = auth.branchRoles ?? [];
             if (roles.includes('reports.all_branches')) return <OwnerDashboard isOffline={isOffline} />;
             if (roles.includes('reports.view.inventory')) return <BranchManagerDashboard isOffline={isOffline} />;
             return <CashierDashboard isOffline={isOffline} />;
           })() : <PosRegisterPage />}
+          </Suspense>
 
           <HealthScreen {...status} />
         </>
