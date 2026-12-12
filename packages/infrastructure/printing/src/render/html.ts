@@ -68,10 +68,21 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     footerLines: settings.footerLines,
   });
 
+  // A5 carries the same document on less paper, so its type is scaled down
+  // rather than allowed to spill: at A4 sizes a twelve-line invoice runs to a
+  // second page whose only content is the footer.
+  const paperScale = document.paper === 'A5' ? 0.86 : 1;
+
   const rows: string[] = [];
-  for (const block of blocks) {
-    rows.push(renderBlock(block, document, align, family));
+  // The totals and the footer are kept together. Without this the browser is
+  // free to break between them and print a page holding nothing but the closing
+  // line, which is the page a tax inspector sees.
+  const keepFrom = blocks.reduce((last, block, index) => (block.kind === 'totals' ? index : last), -1);
+  for (let index = 0; index < blocks.length; index++) {
+    if (index === keepFrom) rows.push('<div class="keep">');
+    rows.push(renderBlock(blocks[index], document, align, family));
   }
+  if (keepFrom >= 0) rows.push('</div>');
 
   const regularSrc = `data:font/ttf;base64,${toBase64(options.fontBytes)}`;
   const boldSrc = `data:font/ttf;base64,${toBase64(options.boldFontBytes)}`;
@@ -104,7 +115,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     background: #fff;
     color: #000;
     font-family: '${family}';
-    font-size: ${(10.5 * settings.fontScale).toFixed(2)}pt;
+    font-size: ${(10.5 * settings.fontScale * paperScale).toFixed(2)}pt;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
   }
@@ -112,10 +123,12 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   @media print { body { padding: 0; } }
   .doc { direction: ${direction}; text-align: ${align}; }
   .center { text-align: center; }
-  .title { font-size: ${(18 * settings.fontScale).toFixed(2)}pt; font-weight: 700; margin: 0; }
-  .branch { font-size: ${(11.5 * settings.fontScale).toFixed(2)}pt; margin: 0; }
-  .small { font-size: ${(8.5 * settings.fontScale).toFixed(2)}pt; margin: 0; }
-  .doc-title { font-size: ${(11.5 * settings.fontScale).toFixed(2)}pt; font-weight: 700; margin: 0; }
+  .title { font-size: ${(18 * settings.fontScale * paperScale).toFixed(2)}pt; font-weight: 700; margin: 0; }
+  .branch { font-size: ${(11.5 * settings.fontScale * paperScale).toFixed(2)}pt; margin: 0; }
+  .small { font-size: ${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt; margin: 0; }
+  .doc-title { font-size: ${(11.5 * settings.fontScale * paperScale).toFixed(2)}pt; font-weight: 700; margin: 0; }
+  /* Totals and footer travel together; a footer alone on a page is a defect. */
+  .keep { break-inside: avoid; page-break-inside: avoid; }
   .row { display: flex; justify-content: space-between; gap: 8mm; }
   .row > .label { font-weight: inherit; }
   .row > .value { font-variant-numeric: tabular-nums; }
@@ -141,16 +154,24 @@ ${rows.join('\n')}
 function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _family: string): string {
   switch (block.kind) {
     case 'text': {
-      const className =
+      const emphasisClass =
         block.emphasis === 'title'
-          ? 'title center'
+          ? 'title'
           : block.emphasis === 'bold'
-            ? 'doc-title center'
+            ? 'doc-title'
             : block.emphasis === 'small'
               ? 'small'
               : '';
-      const style = block.align === 'center' ? '' : ` style="text-align:${block.align === 'end' ? (align === 'right' ? 'right' : 'left') : align === 'right' ? 'left' : 'right'}"`;
-      return `<p class="${className}"${block.align === 'center' ? '' : style}>${escapeHtml(block.text)}</p>`;
+      // Every block that asks to be centred must carry the class, not just the
+      // title: the branch line, the closing line and the licence line are centred
+      // on the printed receipt and must be centred here too, or the same document
+      // looks different depending on which path printed it.
+      const classes = [emphasisClass, block.align === 'center' ? 'center' : ''].filter(Boolean).join(' ');
+      const style =
+        block.align === 'center'
+          ? ''
+          : ` style="text-align:${block.align === 'end' ? (align === 'right' ? 'right' : 'left') : align === 'right' ? 'left' : 'right'}"`;
+      return `<p class="${classes}"${style}>${escapeHtml(block.text)}</p>`;
     }
     case 'row':
       return `<div class="row${block.strong ? ' strong' : ''}"><span class="label">${escapeHtml(block.label)}</span><span class="value">${escapeHtml(block.value)}</span></div>`;

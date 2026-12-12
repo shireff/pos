@@ -105,3 +105,39 @@ describe('toBase64', () => {
     expect(toBase64(new Uint8Array([]))).toBe('');
   });
 });
+
+describe('renderHtml page breaking', () => {
+  it('keeps the totals and the footer in one unbreakable group', () => {
+    // A footer printed alone on a second page is the defect this guards: the
+    // group forces the browser to move the totals with the footer instead.
+    const document = invoice('ar');
+    const html = renderHtml(document, {
+      settings: resolvePrintSettings('invoice-a4'),
+      fontBytes: new Uint8Array([0]),
+      boldFontBytes: new Uint8Array([0]),
+    });
+    expect(html).toContain('<div class="keep">');
+    expect(html).toContain('break-inside: avoid');
+    // The group opens at the totals block and closes at the end of the document.
+    expect(html.indexOf('<div class="keep">')).toBeLessThan(html.indexOf('</div>\n</body>'));
+  });
+
+  it('scales type down for A5 so a normal invoice fits on one page', () => {
+    const settings = resolvePrintSettings('invoice-a5');
+    const a4 = renderHtml(invoice('ar'), { settings, fontBytes: new Uint8Array([0]), boldFontBytes: new Uint8Array([0]) });
+    const a5Document = buildInvoiceDocument(
+      {
+        orderId: 'ORD-1',
+        lines: [{ name: 'حليب', qty: 1, unitPricePiasters: 100, lineTotalPiasters: 100 }],
+        subtotalPiasters: 100,
+        grandTotalPiasters: 100,
+        createdAt: '2026-12-12T10:30:00+02:00',
+      },
+      { company, locale: 'ar', numerals: 'arabic-indic', currencyCode: 'EGP', timeZone: 'Africa/Cairo' },
+      'A5',
+    );
+    const a5 = renderHtml(a5Document, { settings, fontBytes: new Uint8Array([0]), boldFontBytes: new Uint8Array([0]) });
+    expect(a4).toContain('font-size: 10.50pt');
+    expect(a5).toContain('font-size: 9.03pt');
+  });
+});
