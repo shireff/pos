@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  This file is the layout of one printed document for one shop.
+  Open it in any text editor, change it, and save it back where it was: the
+  program uses it the next time it prints. If it cannot be read, the standard
+  layout that ships with the program is used instead and the shop is told.
+
+  Each <block> is a part of the document, in the order it prints:
+    identity  the shop's own details      title  the document heading
+    meta      order number, date, cashier items  the lines being sold
+    totals    the money                   fiscal-qr  the tax QR code
+    footer    notes, closing line, licence line
+
+  Each <field> is one line, row or column inside its block:
+    visible="false"   remove it (a few fields are protected and cannot go)
+    text="..."        the words it prints, instead of the standard ones
+    scale="1.6"       how large, from 0.6 to 2 (1 is normal)
+    bold="true"       print it heavier
+
+  Changing the order of the <block> elements changes the order on paper.
+  Attributes a newer version adds are ignored by an older one, so a file edited
+  today keeps working after an upgrade.
+-->
+<print-template version="1.0" document="report" composition="centred" shipped="1.0.0" revision="0">
+  <block id="identity" visible="true">
+    <field id="identity-company-name" visible="true" />
+    <field id="identity-branch-name" visible="true" />
+    <field id="identity-branch-address" visible="true" />
+    <field id="identity-phone" visible="true" />
+  </block>
+  <block id="title" visible="true">
+    <field id="title-document" visible="true" />
+  </block>
+  <block id="meta" visible="true">
+    <field id="meta-order" visible="true" />
+    <field id="meta-date" visible="true" />
+    <field id="meta-cashier" visible="true" />
+  </block>
+  <block id="items" visible="true">
+    <field id="item-name" visible="true" />
+    <field id="item-qty" visible="true" />
+    <field id="item-unit-price" visible="true" />
+    <field id="item-line-total" visible="true" />
+    <field id="item-sku" visible="true" />
+  </block>
+  <block id="totals" visible="true">
+    <field id="total-subtotal" visible="true" />
+    <field id="total-discount" visible="true" />
+    <field id="total-taxable-base" visible="true" />
+    <field id="total-tax" visible="true" />
+    <field id="total-grand-total" visible="true" />
+    <field id="total-other" visible="true" />
+  </block>
+  <block id="fiscal-qr" visible="true">
+    <field id="fiscal-qr" visible="true" />
+  </block>
+  <block id="footer" visible="true">
+    <field id="footer-tax-registration" visible="true" />
+    <field id="footer-notes" visible="true" />
+    <field id="footer-closing" visible="true" />
+    <field id="footer-license" visible="true" />
+  </block>
+</print-template>
