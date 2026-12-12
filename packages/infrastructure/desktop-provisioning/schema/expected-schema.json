@@ -43,8 +43,8 @@
     "045_credit_ledger_due_date",
     "046_quotes_schema",
     "047_refresh_token_tenant_slug",
-    "051_line_item_snapshot_fields",
-    "049_product_localized_name"
+    "049_product_localized_name",
+    "051_line_item_snapshot_fields"
   ],
   "collections": [
     {

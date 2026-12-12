@@ -189,12 +189,12 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     note: 'Declares refresh_tokens.tenant_slug, which the repository has always written; 024 forbade undeclared properties, so the first tenant sign-in failed validation.',
   },
   {
-    name: '051_line_item_snapshot_fields',
-    note: 'Declares order_lines/return_lines product_name and sku, which 042 backfills and the sale writes; 007 refused undeclared properties, so every sale failed on its lines.',
-  },
-  {
     name: '049_product_localized_name',
     note: 'products.name accepts the localized { ar, en } object the catalog writes, and product_type is declared; 003 declared name as a string and refused undeclared fields, so creating a product failed.',
+  },
+  {
+    name: '051_line_item_snapshot_fields',
+    note: 'Declares order_lines/return_lines product_name and sku, which 042 backfills and the sale writes; 007 refused undeclared properties, so every sale failed on its lines.',
   },
 ];
 
