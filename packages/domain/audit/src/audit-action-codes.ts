@@ -91,6 +91,12 @@ export const AUDIT_ACTION_CODES = [
     event: 'ProductArchived',
     description: 'A product was archived.',
   },
+  {
+    code: 'catalog.menu_imported',
+    category: 'Catalog and pricing',
+    event: 'ProductUpdated',
+    description: 'A menu sheet was imported: who imported it and how many rows were created, updated or skipped.',
+  },
 
   // ── Inventory ────────────────────────────────────────────────────────────
   {

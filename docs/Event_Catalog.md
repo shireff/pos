@@ -471,6 +471,7 @@ fails `audit-action-codes.test.ts`.
 | `settings.receipt_changed` | Catalog and pricing | SettingsChanged | The receipt font or size of this tenant was changed by its Owner. |
 | `product.price_changed` | Catalog and pricing | ProductUpdated | A price change was requested, approved or rejected. |
 | `product.archived` | Catalog and pricing | ProductArchived | A product was archived. |
+| `catalog.menu_imported` | Catalog and pricing | ProductUpdated | A menu sheet was imported: who imported it and how many rows were created, updated or skipped. |
 | `stock.adjusted` | Inventory | StockMovementRecorded | Stock was adjusted by hand, with a reason. |
 | `order.voided` | Sales | OrderVoided | A completed order was voided. |
 | `return.approved` | Sales | ReturnApproved | A return was approved, restoring stock and reversing loyalty. |

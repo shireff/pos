@@ -33,6 +33,7 @@
     "@packages/infrastructure-desktop-provisioning": "*",
     "@packages/infrastructure-mongodb": "*",
     "@packages/infrastructure-notifications": "*",
+    "@packages/infrastructure-spreadsheet": "*",
     "@packages/infrastructure-sync": "*",
     "@packages/shared-kernel": "*",
     "@supabase/supabase-js": "^2.43.4",
