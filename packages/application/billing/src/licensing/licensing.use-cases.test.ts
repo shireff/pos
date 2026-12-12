@@ -25,6 +25,7 @@ function memoryRepo(seed: License[] = []): LicenseRepository & { rows: License[]
 
   return {
     rows,
+    recordDelivery: async () => undefined,
     findById: async (id) => {
       const found = rows.find((l) => l.id === id);
       return found ? copy(found) : null;
