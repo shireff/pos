@@ -25,6 +25,12 @@ export interface CompanyProps {
   defaultLanguage: 'ar' | 'en';
   timezone: string; // IANA e.g. 'Africa/Cairo'
   etaEnabled: boolean;
+  /**
+   * VAT registration number from the tenant's settings. Printed on invoices and
+   * carried in the ZATCA QR (Printing.md §5), so it lives with the tenant rather
+   * than being passed in by whichever screen happens to print.
+   */
+  vatNumber?: string | null;
   logoUrl: string | null;
   isDeleted: boolean;
   createdAt: string;
@@ -40,6 +46,7 @@ export class Company {
   private _defaultLanguage: 'ar' | 'en';
   private _timezone: string;
   private _etaEnabled: boolean;
+  private _vatNumber: string | null;
   private _logoUrl: string | null;
   private _isDeleted: boolean;
   public readonly createdAt: string;
@@ -53,6 +60,7 @@ export class Company {
     this._defaultLanguage = props.defaultLanguage;
     this._timezone = props.timezone;
     this._etaEnabled = props.etaEnabled;
+    this._vatNumber = props.vatNumber ?? null;
     this._logoUrl = props.logoUrl;
     this._isDeleted = props.isDeleted;
     this.createdAt = props.createdAt;
@@ -93,6 +101,18 @@ export class Company {
   }
   public get etaEnabled(): boolean {
     return this._etaEnabled;
+  }
+
+  /** VAT registration number, or null when the tenant has not recorded one. */
+  public get vatNumber(): string | null {
+    return this._vatNumber;
+  }
+
+  /** Records the tenant's VAT registration number, or clears it with null. */
+  public setVatNumber(vatNumber: string | null): void {
+    const trimmed = vatNumber?.trim() ?? '';
+    this._vatNumber = trimmed === '' ? null : trimmed;
+    this._updatedAt = new Date().toISOString();
   }
   public get logoUrl(): string | null {
     return this._logoUrl;

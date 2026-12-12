@@ -13,6 +13,7 @@
  */
 import {
   buildFooter,
+  assertTotalsReconcile,
   buildTotals,
   directionForLocale,
   paperForKind,
@@ -32,6 +33,8 @@ import {
 export interface PrintLabels {
   readonly subtotal: string;
   readonly discount: string;
+  /** The amount the tax rate is applied to: subtotal minus discount. */
+  readonly taxableBase: string;
   readonly tax: string;
   readonly grandTotal: string;
   readonly order: string;
@@ -53,6 +56,7 @@ export interface PrintLabels {
 export const AR_PRINT_LABELS: PrintLabels = {
   subtotal: 'المجموع',
   discount: 'الخصم',
+  taxableBase: 'الوعاء الخاضع للضريبة',
   tax: 'الضريبة',
   grandTotal: 'الإجمالي',
   order: 'رقم الطلب',
@@ -74,6 +78,7 @@ export const AR_PRINT_LABELS: PrintLabels = {
 export const EN_PRINT_LABELS: PrintLabels = {
   subtotal: 'Subtotal',
   discount: 'Discount',
+  taxableBase: 'Taxable amount',
   tax: 'Tax',
   grandTotal: 'TOTAL',
   order: 'Order',
@@ -150,6 +155,14 @@ function footerNotes(context: DocumentContext): string[] {
  */
 export function buildReceiptDocument(source: ReceiptSource, context: DocumentContext): PrintDocument {
   const labels = context.labels ?? labelsFor(context.locale);
+  // A tax invoice that does not add up is worse than a refused one: check the
+  // four figures against each other before anything is laid out.
+  assertTotalsReconcile({
+    subtotalPiasters: source.subtotalPiasters,
+    discountPiasters: source.discountPiasters,
+    taxPiasters: source.taxPiasters,
+    grandTotalPiasters: source.grandTotalPiasters,
+  });
   const items: PrintLineItem[] = source.lines.map((line) => ({
     name: line.name,
     qty: line.qty,
@@ -183,6 +196,7 @@ export function buildReceiptDocument(source: ReceiptSource, context: DocumentCon
       totals: buildTotals({
         subtotalPiasters: source.subtotalPiasters,
         discountPiasters: source.discountPiasters,
+        taxableBasePiasters: source.subtotalPiasters - (source.discountPiasters ?? 0),
         taxPiasters: source.taxPiasters,
         grandTotalPiasters: source.grandTotalPiasters,
         labels,
@@ -207,6 +221,14 @@ export function buildInvoiceDocument(
   paper: 'A4' | 'A5' = 'A4',
 ): PrintDocument {
   const labels = context.labels ?? labelsFor(context.locale);
+  // A tax invoice that does not add up is worse than a refused one: check the
+  // four figures against each other before anything is laid out.
+  assertTotalsReconcile({
+    subtotalPiasters: source.subtotalPiasters,
+    discountPiasters: source.discountPiasters,
+    taxPiasters: source.taxPiasters,
+    grandTotalPiasters: source.grandTotalPiasters,
+  });
   const kind: DocumentKind = paper === 'A4' ? 'invoice-a4' : 'invoice-a5';
   const meta: PrintMetaField[] = [{ label: labels.order, value: source.orderId }, { label: labels.date, value: '' }];
   if (source.cashierId) meta.push({ label: labels.cashier, value: source.cashierId });
@@ -237,6 +259,7 @@ export function buildInvoiceDocument(
       totals: buildTotals({
         subtotalPiasters: source.subtotalPiasters,
         discountPiasters: source.discountPiasters,
+        taxableBasePiasters: source.subtotalPiasters - (source.discountPiasters ?? 0),
         taxPiasters: source.taxPiasters,
         grandTotalPiasters: source.grandTotalPiasters,
         labels,

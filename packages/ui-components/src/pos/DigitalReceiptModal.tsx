@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, useToast } from '../components/ui';
 import { useT } from '../i18n';
 import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
-import { buildFlow, totalCellText, type FlowBlock } from '@packages/infrastructure-printing';
+import { buildFlow, encodeQrMatrix, totalCellText, type FlowBlock } from '@packages/infrastructure-printing';
 import type { PrintOutcome } from '@packages/infrastructure-printing';
 import { useTenantDisplayName } from '../tenant/TenantBrandProvider';
 
@@ -150,6 +150,8 @@ function renderBlock(block: FlowBlock, document: PrintDocument): React.ReactNode
       return <hr style={{ border: 0, borderTop: '1px dashed var(--color-border)', margin: 'var(--space-2) 0' }} />;
     case 'spacer':
       return <div style={{ height: 'var(--space-2)' }} />;
+    case 'qr':
+      return renderQr(block.payload, block.caption);
     case 'totals':
       return (
         <>
@@ -195,6 +197,42 @@ function renderBlock(block: FlowBlock, document: PrintDocument): React.ReactNode
   }
 }
 
+/**
+ * Draws the fiscal QR in the preview.
+ *
+ * The cashier checks the code here before handing the paper over, so the preview
+ * shows the same payload the printer will draw — same encoder, same string.
+ */
+function renderQr(payload: string, caption?: string): React.ReactNode {
+  const matrix = encodeQrMatrix(payload);
+  const quiet = 4;
+  const total = matrix.moduleCount + quiet * 2;
+  const modules: React.ReactNode[] = [];
+  for (let row = 0; row < matrix.moduleCount; row++) {
+    for (let column = 0; column < matrix.moduleCount; column++) {
+      if (!matrix.isDark(row, column)) continue;
+      modules.push(<rect key={`${row}-${column}`} x={column + quiet} y={row + quiet} width={1} height={1} />);
+    }
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-1)' }}>
+      <svg
+        role="img"
+        aria-label={caption ?? 'QR'}
+        viewBox={`0 0 ${total} ${total}`}
+        width={132}
+        height={132}
+        shapeRendering="crispEdges"
+        style={{ background: '#fff' }}
+      >
+        <rect width={total} height={total} fill="#fff" />
+        <g fill="#000">{modules}</g>
+      </svg>
+      {caption ? <span className="section-label">{caption}</span> : null}
+    </div>
+  );
+}
+
 /** One line of text for the copy-to-clipboard action. */
 function blockText(block: FlowBlock): string {
   switch (block.kind) {
@@ -208,6 +246,8 @@ function blockText(block: FlowBlock): string {
       return '';
     case 'totals':
       return block.rows.map((total) => `${total.label} ${total.valuePiasters / 100}`).join('\n');
+    case 'qr':
+      return block.caption ?? '';
     case 'table':
       return block.rows.map((row) => block.columns.map((column) => row[column.key] ?? '').join('\t')).join('\n');
   }

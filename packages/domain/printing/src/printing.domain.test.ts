@@ -5,8 +5,19 @@
  * mistake here reaches every output at once.
  */
 import { describe, expect, it } from 'vitest';
-import { buildReceiptDocument, buildReportDocument, labelsFor } from './builders';
-import { buildTotals, directionForLocale, formatAmount, formatDocumentDateTime, paperForKind, toArabicIndicDigits } from './document';
+import { buildInvoiceDocument, buildReceiptDocument, buildReportDocument, labelsFor } from './builders';
+import {
+  assertTotalsReconcile,
+  buildTotals,
+  directionForLocale,
+  expectedGrandTotalPiasters,
+  formatAmount,
+  formatDocumentDateTime,
+  paperForKind,
+  toArabicIndicDigits,
+  TotalsDoNotReconcileError,
+} from './document';
+import type { PrintTotalRow } from './document';
 
 const company = { companyName: 'متجر الشرق', branchName: 'فرع القاهرة', taxRegistrationNumber: '123-456-789' };
 const context = { company, locale: 'ar' as const, numerals: 'arabic-indic' as const, currencyCode: 'ج.م', timeZone: 'Africa/Cairo' };
@@ -45,7 +56,7 @@ describe('formatDocumentDateTime', () => {
 });
 
 describe('buildTotals', () => {
-  const labels = { subtotal: 'المجموع', discount: 'الخصم', tax: 'الضريبة', grandTotal: 'الإجمالي' };
+  const labels = { subtotal: 'المجموع', discount: 'الخصم', taxableBase: 'الوعاء الخاضع للضريبة', tax: 'الضريبة', grandTotal: 'الإجمالي' };
 
   it('orders the rows and puts the grand total last', () => {
     const rows = buildTotals({ subtotalPiasters: 1000, discountPiasters: 100, taxPiasters: 90, grandTotalPiasters: 990, labels });
@@ -58,9 +69,34 @@ describe('buildTotals', () => {
     expect(rows.map((row) => row.kind)).toEqual(['subtotal', 'grand-total']);
   });
 
-  it('marks a deduction so the renderer can sign it', () => {
-    const rows = buildTotals({ subtotalPiasters: 1000, discountPiasters: 100, grandTotalPiasters: 900, labels });
-    expect(rows.find((row) => row.kind === 'discount')?.isDeduction).toBe(true);
+  it('prints the taxable amount the rate was applied to when a discount exists', () => {
+    const rows = buildTotals({
+      subtotalPiasters: 7750,
+      discountPiasters: 250,
+      taxableBasePiasters: 7500,
+      taxPiasters: 750,
+      grandTotalPiasters: 8250,
+      labels,
+    });
+    expect(rows.map((row) => [row.kind, row.valuePiasters])).toEqual([
+      ['subtotal', 7750],
+      ['discount', 250],
+      ['taxable-base', 7500],
+      ['tax', 750],
+      ['grand-total', 8250],
+    ]);
+  });
+
+  it('omits the taxable amount when there is no discount, because it is the subtotal', () => {
+    const rows = buildTotals({ subtotalPiasters: 1000, taxPiasters: 140, taxableBasePiasters: 1000, grandTotalPiasters: 1140, labels });
+    expect(rows.map((row) => row.kind)).toEqual(['subtotal', 'tax', 'grand-total']);
+  });
+
+  it('prints a deduction as a positive figure, with no sign for bidi to move', () => {
+    const rows = buildTotals({ subtotalPiasters: 1000, discountPiasters: 100, taxableBasePiasters: 900, taxPiasters: 90, grandTotalPiasters: 990, labels });
+    const discount = rows.find((row) => row.kind === 'discount');
+    expect(discount?.valuePiasters).toBe(100);
+    expect(Object.keys(discount ?? {})).not.toContain('isDeduction');
   });
 });
 
@@ -114,5 +150,84 @@ describe('document shape', () => {
     );
     expect(document.body.type).toBe('table');
     if (document.body.type === 'table') expect(document.body.rows[0].day).toBe('الأحد');
+  });
+});
+
+describe('totals reconcile', () => {
+  // The reference sale the rendered samples are made from. All four figures are
+  // asserted together: a test on the grand total alone would have passed a
+  // document whose discount and tax were inconsistent with each other.
+  const reference = {
+    subtotalPiasters: 7750,
+    discountPiasters: 250,
+    taxPiasters: 750,
+    grandTotalPiasters: 8250,
+  };
+
+  it('states the order of operations: discount off the subtotal, tax on the discounted amount', () => {
+    expect(expectedGrandTotalPiasters(reference)).toBe(7750 - 250 + 750);
+    expect(expectedGrandTotalPiasters(reference)).toBe(8250);
+  });
+
+  it('accepts the reference sale and every document built from it', () => {
+    expect(() => assertTotalsReconcile(reference)).not.toThrow();
+    const context = {
+      company: { companyName: 'متجر الشرق', branchName: 'فرع', branchAddress: 'عنوان', phone: '010' },
+      locale: 'ar' as const,
+      numerals: 'arabic-indic' as const,
+      currencyCode: 'ج.م',
+      timeZone: 'Africa/Cairo',
+    };
+    const source = {
+      orderId: 'ORD-2026-0042',
+      lines: [{ name: 'حليب طازج', qty: 2, unitPricePiasters: 1500, lineTotalPiasters: 3000 }],
+      ...reference,
+      createdAt: '2026-12-12T10:30:00+02:00',
+    };
+    const rows = buildReceiptDocument(source, context).body as unknown as { totals: PrintTotalRow[] };
+    const printed = rows.totals.map((row) => [row.kind, row.valuePiasters]);
+    expect(printed).toEqual([
+      ['subtotal', 7750],
+      ['discount', 250],
+      ['taxable-base', 7500],
+      ['tax', 750],
+      ['grand-total', 8250],
+    ]);
+  });
+
+  it('holds at the standard Egyptian rate of 14% as well as the sample rate', () => {
+    // 7750 - 250 = 7500 taxable, 14% of 7500 = 1050, grand total 8550.
+    const fourteen = { subtotalPiasters: 7750, discountPiasters: 250, taxPiasters: 1050, grandTotalPiasters: 8550 };
+    expect(expectedGrandTotalPiasters(fourteen)).toBe(8550);
+    expect(() => assertTotalsReconcile(fourteen)).not.toThrow();
+    // The same sale carrying a 10% tax figure against a 14% grand total is
+    // refused: the rate and the arithmetic are checked together.
+    expect(() => assertTotalsReconcile({ ...fourteen, taxPiasters: 750 })).toThrow(TotalsDoNotReconcileError);
+  });
+
+  it('refuses a sale whose grand total does not follow from the other three', () => {
+    // The exact shape a wrong discount produces: 7750 - 500 + 750 = 8000, but the
+    // sale says 8250.
+    expect(() => assertTotalsReconcile({ ...reference, discountPiasters: 500 })).toThrow(TotalsDoNotReconcileError);
+    expect(() => assertTotalsReconcile({ ...reference, discountPiasters: 500 })).toThrow(/7750 - discount 500 \+ tax 750 = 8000/);
+  });
+
+  it('refuses to build a document from a sale that does not reconcile', () => {
+    const context = {
+      company: { companyName: 'متجر الشرق', branchName: 'فرع', branchAddress: 'عنوان', phone: '010' },
+      locale: 'ar' as const,
+      numerals: 'arabic-indic' as const,
+      currencyCode: 'ج.م',
+      timeZone: 'Africa/Cairo',
+    };
+    const source = {
+      orderId: 'ORD-1',
+      lines: [{ name: 'x', qty: 1, unitPricePiasters: 7750, lineTotalPiasters: 7750 }],
+      ...reference,
+      discountPiasters: 500,
+      createdAt: '2026-12-12T10:30:00+02:00',
+    };
+    expect(() => buildInvoiceDocument(source, context, 'A4')).toThrow(TotalsDoNotReconcileError);
+    expect(() => buildReceiptDocument(source, context)).toThrow(TotalsDoNotReconcileError);
   });
 });

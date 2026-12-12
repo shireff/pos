@@ -29,24 +29,51 @@ export type FlowBlock =
       readonly rows: readonly PrintTableRow[];
       readonly showHeader: boolean;
     }
-  | { readonly kind: 'totals'; readonly rows: readonly PrintTotalRow[] };
+  | { readonly kind: 'totals'; readonly rows: readonly PrintTotalRow[] }
+  /** The ZATCA QR, drawn by each renderer in its own medium. */
+  | { readonly kind: 'qr'; readonly payload: string; readonly caption?: string };
+
+/**
+ * How the page is composed. `centred` is the shop-stationery look: everything on
+ * the centre line, the fiscal code under the totals. `split` is the corporate
+ * look: the letterhead sits on the reading edge, the document title on the
+ * opposite edge, and the fiscal code goes to the top of the page with the
+ * identity block so the bottom of the page is only the money.
+ */
+export type PrintDesign = 'centred' | 'split';
 
 /** Builds the flow for a document. */
-export function buildFlow(document: PrintDocument, options: { showSku: boolean; showTaxRegistration: boolean; footerLines: readonly string[] }): FlowBlock[] {
+export function buildFlow(
+  document: PrintDocument,
+  options: {
+    showSku: boolean;
+    showTaxRegistration: boolean;
+    footerLines: readonly string[];
+    design?: PrintDesign;
+  },
+): FlowBlock[] {
   const blocks: FlowBlock[] = [];
   const readingEdge: FlowAlign = document.direction === 'rtl' ? 'end' : 'start';
+  const design: PrintDesign = options.design ?? 'centred';
+  // In the split design the identity block moves to the reading edge and the
+  // title to the opposite edge; the centred design keeps everything on the
+  // centre line.
+  const headAlign: FlowAlign = design === 'split' ? readingEdge : 'center';
+  const titleAlign: FlowAlign = design === 'split' ? (readingEdge === 'end' ? 'start' : 'end') : 'center';
 
   // ── header ────────────────────────────────────────────────────────────────
-  blocks.push({ kind: 'text', text: document.company.companyName, align: 'center', emphasis: 'title' });
-  blocks.push({ kind: 'text', text: document.company.branchName, align: 'center', emphasis: 'body' });
+  blocks.push({ kind: 'text', text: document.company.companyName, align: headAlign, emphasis: 'title' });
+  blocks.push({ kind: 'text', text: document.company.branchName, align: headAlign, emphasis: 'body' });
   if (document.company.branchAddress) {
-    blocks.push({ kind: 'text', text: document.company.branchAddress, align: 'center', emphasis: 'small' });
+    blocks.push({ kind: 'text', text: document.company.branchAddress, align: headAlign, emphasis: 'small' });
   }
   if (document.company.phone) {
-    blocks.push({ kind: 'text', text: document.company.phone, align: 'center', emphasis: 'small' });
+    blocks.push({ kind: 'text', text: document.company.phone, align: headAlign, emphasis: 'small' });
   }
   blocks.push({ kind: 'rule' });
-  blocks.push({ kind: 'text', text: document.title, align: 'center', emphasis: 'bold' });
+  // The split design carries the fiscal code at the top, next to the identity it
+  // is derived from; the centred design keeps it under the totals it summarises.
+  blocks.push({ kind: 'text', text: document.title, align: titleAlign, emphasis: 'bold' });
 
   // ── meta ──────────────────────────────────────────────────────────────────
   for (const field of document.meta) {
@@ -108,22 +135,30 @@ export function buildFlow(document: PrintDocument, options: { showSku: boolean; 
     }
   }
 
+  // ── fiscal QR ─────────────────────────────────────────────────────────────
+  // Placed before the footer so the code sits next to the totals it summarises.
+  if (document.fiscalQr) {
+    blocks.push({ kind: 'rule' });
+    blocks.push({ kind: 'qr', payload: document.fiscalQr.payload, caption: document.fiscalQr.caption });
+  }
+
   // ── footer ────────────────────────────────────────────────────────────────
   blocks.push({ kind: 'rule' });
+  const footAlign: FlowAlign = design === 'split' ? readingEdge : 'center';
   for (const note of document.footer.notes) {
     const isTaxNote =
       document.company.taxRegistrationNumber !== undefined && note.includes(document.company.taxRegistrationNumber);
     if (isTaxNote && !options.showTaxRegistration) continue;
-    blocks.push({ kind: 'text', text: note, align: 'center', emphasis: 'small' });
+    blocks.push({ kind: 'text', text: note, align: footAlign, emphasis: 'small' });
   }
   for (const line of options.footerLines) {
-    blocks.push({ kind: 'text', text: line, align: 'center', emphasis: 'small' });
+    blocks.push({ kind: 'text', text: line, align: footAlign, emphasis: 'small' });
   }
   if (document.footer.closing) {
-    blocks.push({ kind: 'text', text: document.footer.closing, align: 'center', emphasis: 'body' });
+    blocks.push({ kind: 'text', text: document.footer.closing, align: footAlign, emphasis: 'body' });
   }
   if (document.footer.licenseLine) {
-    blocks.push({ kind: 'text', text: document.footer.licenseLine, align: 'center', emphasis: 'small' });
+    blocks.push({ kind: 'text', text: document.footer.licenseLine, align: footAlign, emphasis: 'small' });
   }
 
   return blocks;
@@ -132,6 +167,5 @@ export function buildFlow(document: PrintDocument, options: { showSku: boolean; 
 /** Text of a total row as printed: the grand total carries the currency. */
 export function totalCellText(total: PrintTotalRow, document: PrintDocument): string {
   const amount = formatAmount(total.valuePiasters, document.numerals);
-  const signed = total.isDeduction ? `-${amount}` : amount;
-  return total.kind === 'grand-total' ? `${signed} ${document.currencyCode}` : signed;
+  return total.kind === 'grand-total' ? `${amount} ${document.currencyCode}` : amount;
 }

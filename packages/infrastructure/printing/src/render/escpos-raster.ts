@@ -24,7 +24,9 @@ import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
 import type { TrueTypeFont } from '../text/ttf';
 import { layoutText } from '../text/layout';
 import { MonoBitmap, fillGlyph } from '../raster/bitmap';
+import type { PrintDesign } from './flow';
 import { buildFlow, totalCellText, type FlowEmphasis } from './flow';
+import { encodeQrMatrix } from '../qr/encode';
 
 /** ESC/POS control bytes this renderer emits. */
 export const ESCPOS = {
@@ -36,6 +38,13 @@ export const ESCPOS = {
   CUT: [0x1d, 0x56, 0x00] as const,
 } as const;
 
+/**
+ * Quiet zone around the QR, in modules. The QR standard asks for four; scanners
+ * on cheap phone cameras need them, and a code printed flush against a text line
+ * is the common reason a counter scan fails.
+ */
+const QR_QUIET_MODULES = 4;
+
 /** Type sizes and spacing in dots at scale 1, for a 203dpi 80mm head. */
 const METRICS = {
   title: { size: 28, advance: 36 },
@@ -43,7 +52,7 @@ const METRICS = {
   body: { size: 22, advance: 29 },
   small: { size: 17, advance: 23 },
   /** Horizontal padding inside the 576-dot head. */
-  padding: 14,
+  padding: 18,
 } as const;
 
 /** One drawing instruction produced by the planning pass. */
@@ -64,7 +73,14 @@ type DrawOp =
       readonly size: number;
       readonly bold: boolean;
     }
-  | { readonly kind: 'rule'; readonly y: number };
+  | { readonly kind: 'rule'; readonly y: number }
+  | {
+      readonly kind: 'qr';
+      readonly y: number;
+      readonly payload: string;
+      readonly moduleCount: number;
+      readonly moduleSize: number;
+    };
 
 /** A receipt planned onto a dot grid, before it is drawn. */
 export interface ReceiptPlan {
@@ -78,6 +94,8 @@ export interface ReceiptPlan {
 }
 
 export interface ReceiptRenderOptions {
+  /** Page composition: the centred shop layout, or the split corporate one. */
+  readonly design?: PrintDesign;
   readonly font: TrueTypeFont;
   readonly boldFont: TrueTypeFont;
   readonly settings: PrintSettings;
@@ -163,15 +181,16 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
   };
 
   const emitRule = (): void => {
-    y += 4;
-    ops.push({ kind: 'rule', y });
     y += 6;
+    ops.push({ kind: 'rule', y });
+    y += 8;
   };
 
   const blocks = buildFlow(document, {
     showSku: settings.showSku,
     showTaxRegistration: settings.showTaxRegistration,
     footerLines: settings.footerLines,
+    design: options.design,
   });
 
   for (const block of blocks) {
@@ -190,9 +209,30 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
         break;
       case 'totals':
         for (const total of block.rows) {
+          // The grand total gets a little air above it so it reads as the answer
+          // to the rows above rather than as one more of them.
+          if (total.kind === 'grand-total') y += 4;
           emitRow(total.label, totalCellText(total, document), 'body', total.kind === 'grand-total');
         }
         break;
+      case 'qr': {
+        // Module size is chosen so the code fills a comfortable width without
+        // overflowing the head: a code drawn too small is what makes a scanner
+        // fail at the counter.
+        const matrix = encodeQrMatrix(block.payload);
+        const quiet = QR_QUIET_MODULES;
+        // Sized for a scanner, not for the layout: a module below about 0.4mm
+        // does not survive thermal print, and 203dpi means 8 dots per mm, so the
+        // floor here is 5 dots (0.63mm). The code is centred and may use most of
+        // the head width.
+        // Floor 5 dots (0.63mm) for thermal survival, ceiling 8 dots (1mm) so the
+        // code does not push a receipt to twice its length for no scanning gain.
+        const moduleSize = Math.min(8, Math.max(5, Math.floor((inner - 8) / (matrix.moduleCount + quiet * 2))));
+        ops.push({ kind: 'qr', y, payload: block.payload, moduleCount: matrix.moduleCount, moduleSize });
+        y += (matrix.moduleCount + quiet * 2) * moduleSize + 6;
+        if (block.caption) emitText(block.caption, 'small', 'center');
+        break;
+      }
       case 'table':
         // An 80mm head is too narrow for columns, so a table becomes a stacked
         // list rather than a table too small to read.
@@ -246,6 +286,25 @@ export function drawReceiptPlan(plan: ReceiptPlan, document: PrintDocument, opti
   };
 
   for (const op of plan.ops) {
+    if (op.kind === 'qr') {
+      const matrix = encodeQrMatrix(op.payload);
+      const total = (op.moduleCount + QR_QUIET_MODULES * 2) * op.moduleSize;
+      const originX = Math.max(0, Math.round((plan.width - total) / 2));
+      const originY = op.y;
+      // Two-module quiet zone on each side, then the modules themselves.
+      for (let row = 0; row < op.moduleCount; row++) {
+        for (let column = 0; column < op.moduleCount; column++) {
+          if (!matrix.isDark(row, column)) continue;
+          bitmap.fillRect(
+            originX + (column + QR_QUIET_MODULES) * op.moduleSize,
+            originY + (row + QR_QUIET_MODULES) * op.moduleSize,
+            op.moduleSize,
+            op.moduleSize,
+          );
+        }
+      }
+      continue;
+    }
     if (op.kind === 'rule') {
       // A dashed rule reads as a tear line and survives a worn print head better
       // than a hairline that can drop out entirely.

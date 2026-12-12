@@ -18,7 +18,9 @@ import type { TrueTypeFont } from '../text/ttf';
 import { layoutText, type LayoutResult } from '../text/layout';
 import { PdfWriter, pdfNumber, pdfUtf16HexString } from '../pdf/writer';
 import { embedTrueTypeFont, type EmbeddedFont, type UsedGlyphs } from '../pdf/font-embed';
+import type { PrintDesign } from './flow';
 import { buildFlow, totalCellText, type FlowEmphasis } from './flow';
+import { encodeQrMatrix } from '../qr/encode';
 
 /** Page dimensions in PostScript points. */
 export const PAGE_SIZES = {
@@ -39,6 +41,8 @@ const TYPE = {
 const LEADING = 1.45;
 
 export interface PdfRenderOptions {
+  /** Page composition: the centred shop layout, or the split corporate one. */
+  readonly design?: PrintDesign;
   readonly font: TrueTypeFont;
   readonly boldFont: TrueTypeFont;
   readonly settings: PrintSettings;
@@ -98,7 +102,15 @@ interface TableRowItem {
   readonly bold: boolean;
 }
 
-type Item = TextItem | RuleItem | RowItem | TableRowItem;
+/** The fiscal QR, drawn as vector modules so it stays sharp at any zoom. */
+interface QrItem {
+  readonly kind: 'qr';
+  readonly payload: string;
+  /** Side of the drawn code, in points. */
+  readonly side: number;
+}
+
+type Item = TextItem | RuleItem | RowItem | TableRowItem | QrItem;
 
 /** Renders a document to PDF bytes. */
 export function renderPdf(document: PrintDocument, options: PdfRenderOptions): RenderedPdf {
@@ -115,6 +127,7 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
     showSku: settings.showSku,
     showTaxRegistration: settings.showTaxRegistration,
     footerLines: settings.footerLines,
+    design: options.design,
   });
 
   const typeFor = (emphasis: FlowEmphasis): { size: number; bold: boolean } => ({
@@ -215,6 +228,12 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
         break;
       case 'spacer':
         items.push({ kind: 'rule', size: TYPE.body * settings.fontScale * block.lines });
+        break;
+      case 'qr':
+        // 90 points is about 32mm: large enough to scan from a phone at reading
+        // distance, small enough to leave the totals room on an A5 page.
+        items.push({ kind: 'qr', payload: block.payload, side: 90 * settings.fontScale });
+        if (block.caption) pushText(block.caption, 'small', 'center');
         break;
       case 'totals':
         for (const total of block.rows) {
@@ -327,6 +346,7 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
 /** Height an item occupies on the page. */
 function itemHeight(item: Item): number {
   if (item.kind === 'rule') return item.size * 0.9;
+  if (item.kind === 'qr') return item.side + 6;
   if (item.kind === 'tableRow') {
     const lines = item.cells.reduce((most, cell) => Math.max(most, cell.layout.lines.length), 1);
     return lines * item.size * LEADING + item.size * 0.25;
@@ -356,6 +376,27 @@ function encodePageContent(
       parts.push(
         `0.5 w 0.45 G ${pdfNumber(margin)} ${pdfNumber(y)} m ${pdfNumber(margin + contentWidth)} ${pdfNumber(y)} l S`,
       );
+      cursor += itemHeight(item);
+      continue;
+    }
+
+    if (item.kind === 'qr') {
+      const matrix = encodeQrMatrix(item.payload);
+      const quiet = 2;
+      const total = matrix.moduleCount + quiet * 2;
+      const module = item.side / total;
+      const originX = margin + (contentWidth - item.side) / 2;
+      const originY = pageHeight - margin - cursor - item.side;
+      const rects: string[] = [];
+      for (let row = 0; row < matrix.moduleCount; row++) {
+        for (let column = 0; column < matrix.moduleCount; column++) {
+          if (!matrix.isDark(row, column)) continue;
+          const x = originX + (column + quiet) * module;
+          const y = originY + (total - quiet - row - 1) * module;
+          rects.push(`${pdfNumber(x)} ${pdfNumber(y)} ${pdfNumber(module)} ${pdfNumber(module)} re`);
+        }
+      }
+      parts.push(`0 g\n${rects.join('\n')}\nf`);
       cursor += itemHeight(item);
       continue;
     }

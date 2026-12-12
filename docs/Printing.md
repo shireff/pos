@@ -207,3 +207,108 @@ Index: `{ company_id: 1 }`. One document per branch, so `_id` is the branch id a
 - **No print job log adapter.** The port exists (`PrintJobLogRepository`); no storage implementation.
 - **Bidi explicit embedding controls and rule N0** are not implemented (§2.3).
 - **The old hardware printer adapters remain.** `packages/infrastructure/hardware` still exposes `ReceiptPrinter` with the code-page template. Nothing in the POS screens uses it any more, but it is still exported and its tests still assert the broken behaviour. Removing it is a follow-up that should delete `templates/arabic-codepage.ts`, `arabic-rtl-receipt.template.ts` and the `PrinterNotAvailableError` paths that only served it.
+
+## 7. The ZATCA Phase 1 QR
+
+Every invoice for a tenant with e-invoicing enabled carries the Phase 1 fiscal
+code. It is built from local data only: the sale, the tenant's fiscal identity
+and the document timestamp. Nothing is fetched, so the receipt prints in a shop
+with no connection.
+
+### 7.1 The payload
+
+`packages/domain/printing/src/zatca.ts`. Source: ZATCA *Electronic Invoice
+Security Features Implementation Standards*, version 1.1 (2022-06-24), §4.1 and
+Table 3.
+
+| Tag | Field | Notes |
+| --- | --- | --- |
+| 1 | Seller name | The tenant's licensed name, from the resolver, never from a screen |
+| 2 | VAT registration number | The tenant's, from settings |
+| 3 | Timestamp | ISO 8601 in UTC, e.g. `2026-12-12T08:30:00Z` |
+| 4 | Invoice total with VAT | Two decimals, a dot, Latin digits |
+| 5 | VAT total | Two decimals, a dot, Latin digits |
+
+Each field is `tag, length, value`. **The length byte is the UTF-8 byte length,
+not the string length.** An Arabic seller name of 18 characters is 34 bytes;
+using the character count shifts every later field and produces a code that
+decodes to garbage while still looking like a valid QR.
+
+Amounts are always Latin digits with a dot, whatever numeral system the document
+prints, because the payload is read by a tax system rather than by a person.
+`buildZatcaPhase1Qr` is a small exported function with no rendering in it, so the
+submission-and-signing lane reuses the same bytes rather than a second
+implementation: `buildZatcaPhase1Qr`, `decodeZatcaPhase1Qr`,
+`formatZatcaAmount`, `formatZatcaTimestamp`, `validateZatcaPhase1Fields`,
+`buildInvoiceQr`, `withInvoiceQr`, and the `TenantFiscalIdentity` type.
+
+### 7.2 The encoder
+
+Vendored, not fetched: `qrcode-generator` 1.4.4 (MIT, Kazuhiko Arase) at
+`src/qr/vendor/qrcode-generator-1.4.4.js`, with its licence beside it.
+`src/qr/encode.ts` wraps it. The ZATCA payload of the reference sale is pinned by
+a golden test: sha256 `bca9a77f…`, 45×45 modules, version 9, error correction M.
+A change to the payload builder or the encoder that alters those bytes fails the
+test.
+
+### 7.3 Where it is drawn
+
+| Output | Medium | Size |
+| --- | --- | --- |
+| 80mm thermal | raster modules | module 5–8 dots, 4-module quiet zone |
+| PDF | vector rectangles | 90pt (about 32mm) |
+| HTML (A4/A5) | inline SVG | 106px A4, 84px A5 |
+| Digital receipt preview | inline SVG | 132px |
+
+Thermal module size is the one that matters physically: at 203dpi a 5-dot module
+is 0.63mm, the floor at which a shop scanner reads the code off a receipt. The
+quiet zone is four modules in every output; a QR without one is harder to find
+and the failure looks like a bad code rather than a missing margin.
+
+### 7.4 Gating
+
+The code is attached only when the tenant has e-invoicing enabled **and** a VAT
+number **and** a licensed name. `withInvoiceQr` returns the document unchanged
+otherwise, so a tenant without the feature prints an invoice with no code rather
+than an empty box. Both negatives are covered by tests.
+
+### 7.5 How it is proven
+
+Assertion is not evidence that a scanner can read a code. `tools/render-zatca.ts`
+renders all four outputs and prints the exact payload it expects; the rendered
+images are then decoded by an independent decoder (`zxing-cpp`) reading the
+pixels. Every output must decode to the expected string character for character.
+This runs over the final samples after any design change, because a layout change
+can move or shrink the code even when the encoder is untouched.
+
+## 8. The page compositions
+
+Two compositions ship, and a branch picks one:
+
+- **centred** — shop stationery. Letterhead, title and footer on the centre line,
+  fiscal code under the totals it summarises.
+- **split** — corporate. Letterhead on the reading edge, title on the opposite
+  edge, footer on the reading edge, same quiet rules.
+
+Both share one visual language: a single hairline weight instead of boxes,
+generous margins, tabular figures aligned in columns, totals directly under the
+table they summarise, and nothing that costs legibility on thermal paper.
+
+`design` is an option on all three renderers today. Persisting it as a branch
+print setting is the next step; the `branch_print_settings` shape is unchanged by
+this work.
+
+### 8.1 A5 needs a spacing scale, not just a type scale
+
+The type on A5 scales by `A5_TYPE_SCALE`. So must the vertical rhythm. Shrinking
+the type alone left an A5 page carrying A4's padding, rule margins and row
+heights, which came out taller than the paper and pushed the totals onto a second
+page. Every vertical millimetre in the stylesheet now goes through `sp()`.
+
+### 8.2 The footer
+
+A fixed footer band is repeated by Chromium on every printed page, which is what
+a multi-page invoice wants: each sheet carries the shop and its VAT number. It
+costs the flow the height of the band, so A4 pins it and reserves that height,
+and A5 lets it flow under the totals instead. A pinned footer is a nicety; a
+second page carrying the totals is a defect.

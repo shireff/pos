@@ -6,7 +6,7 @@
  * binds to `BranchPrintSettings`, which the domain defines, so the panel, the
  * printer and the persistence lane all agree on one shape.
  */
-import type { BranchPrintSettings, PrintSettingsPatch, DocumentKind } from '@packages/domain-printing';
+import type { BranchPrintSettings, PrintSettingsPatch, DocumentKind, TenantFiscalIdentity } from '@packages/domain-printing';
 
 /** Storage for per-branch print settings. */
 export interface PrintSettingsRepository {
@@ -31,6 +31,19 @@ export interface PrintJobRecord {
   /** Why the preferred path was not used, when it was not. */
   readonly fallbackReason?: string;
   readonly createdAt: string;
+}
+
+/**
+ * Resolves the tenant facts the fiscal QR is built from.
+ *
+ * The QR carries the seller's licensed name and VAT number, so those come from
+ * tenant settings through this port — never from a screen argument. A screen that
+ * could supply them could print a code naming the wrong seller, and the printed
+ * code is what an inspector reads.
+ */
+export interface TenantFiscalIdentityResolver {
+  /** Returns the tenant's fiscal identity, or null when the tenant is unknown. */
+  resolve(companyId: string): Promise<TenantFiscalIdentity | null>;
 }
 
 /** Storage for the print job log. */

@@ -107,19 +107,22 @@ describe('toBase64', () => {
 });
 
 describe('renderHtml page breaking', () => {
-  it('keeps the totals and the footer in one unbreakable group', () => {
-    // A footer printed alone on a second page is the defect this guards: the
-    // group forces the browser to move the totals with the footer instead.
+  it('keeps the totals together and prints the footer on every page', () => {
+    // A totals block split across a page break is the defect this guards, and a
+    // footer that appears only once leaves later pages unidentified. The totals
+    // carry break-inside: avoid; the footer is a fixed band, which Chromium
+    // repeats on every printed page.
     const document = invoice('ar');
     const html = renderHtml(document, {
       settings: resolvePrintSettings('invoice-a4'),
       fontBytes: new Uint8Array([0]),
       boldFontBytes: new Uint8Array([0]),
     });
-    expect(html).toContain('<div class="keep">');
-    expect(html).toContain('break-inside: avoid');
-    // The group opens at the totals block and closes at the end of the document.
-    expect(html.indexOf('<div class="keep">')).toBeLessThan(html.indexOf('</div>\n</body>'));
+    expect(html).toContain('.totals { break-inside: avoid');
+    expect(html).toContain('<div class="totals">');
+    expect(html).toContain('position: fixed');
+    // The totals block is opened before the footer and closed before it ends.
+    expect(html.indexOf('<div class="totals">')).toBeLessThan(html.indexOf('<div class="footer">'));
   });
 
   it('scales type down for A5 so a normal invoice fits on one page', () => {
@@ -138,7 +141,12 @@ describe('renderHtml page breaking', () => {
     );
     const a5 = renderHtml(a5Document, { settings, fontBytes: new Uint8Array([0]), boldFontBytes: new Uint8Array([0]) });
     expect(a4).toContain('font-size: 10.50pt');
-    expect(a5).toContain('font-size: 9.03pt');
+    expect(a5).toContain('font-size: 8.19pt');
+    // The rhythm scales with the paper too. Type alone shrinking left A5 with
+    // A4's margins and padding, which is what pushed a short invoice onto a
+    // second page even after the type scale was reduced.
+    expect(a4).toContain('margin: 3.00mm 0');
+    expect(a5).toContain('margin: 2.34mm 0');
   });
 });
 
@@ -173,8 +181,11 @@ describe('renderHtml long documents', () => {
     const html = renderHtml(manyLines(30), options);
     const head = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
     expect(head).toContain('class="identity"');
-    expect(head).toContain('متجر الشرق');
+    // The identity line is the reference and the document title: the shop name is
+    // already in the letterhead, and the reference is what a continuation page
+    // needs to be matched to its invoice.
     expect(head).toContain('ORD-LONG');
+    expect(head).toContain('فاتورة ضريبية');
   });
 
   it('prints every line of a long invoice rather than dropping the overflow', () => {

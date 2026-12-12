@@ -11,6 +11,7 @@ export * from './text/arabic-shape';
 export * from './text/layout';
 export * from './raster/bitmap';
 export * from './render/flow';
+export * from './qr/encode';
 export * from './render/escpos-raster';
 export * from './render/pdf';
 export * from './render/html';

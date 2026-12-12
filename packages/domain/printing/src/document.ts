@@ -69,12 +69,16 @@ export interface PrintLineItem {
 
 /** A money row in the totals block. */
 export interface PrintTotalRow {
-  readonly kind: 'subtotal' | 'discount' | 'tax' | 'grand-total' | 'other';
+  readonly kind: 'subtotal' | 'discount' | 'taxable-base' | 'tax' | 'grand-total' | 'other';
   /** Already-translated label, e.g. "الإجمالي". */
   readonly label: string;
   readonly valuePiasters: number;
-  /** True when the value is a deduction and should print with a minus sign. */
-  readonly isDeduction?: boolean;
+  /**
+   * No sign is printed for a deduction: the label already says the figure is
+   * taken off, and a neutral hyphen in an RTL line resolves to whichever side
+   * bidi puts it, which reads as a separator and invites a mis-read of the
+   * amount. Positive figures under clear labels instead.
+   */
 }
 
 /** A column of a tabular (report) body. */
@@ -147,6 +151,13 @@ export interface PrintDocument {
   readonly meta: readonly PrintMetaField[];
   readonly body: PrintBody;
   readonly footer: PrintFooter;
+  /**
+   * ZATCA Phase 1 QR, present only when the tenant has e-invoicing enabled and a
+   * VAT number. The payload is built by `buildZatcaPhase1Qr` from tenant settings
+   * (see zatca.ts); renderers only draw it, so the code on paper and the code a
+   * submission lane would send cannot differ.
+   */
+  readonly fiscalQr?: { readonly payload: string; readonly caption?: string };
 }
 
 /** Direction implied by a locale. Arabic is RTL; every other locale is LTR. */
@@ -253,6 +264,75 @@ export function formatDocumentDateTime(
 }
 
 /**
+ * The order of operations the printed totals assume, and the reason the four
+ * figures can be checked against each other at all:
+ *
+ *   1. the discount comes off the line or the subtotal,
+ *   2. tax is charged on the discounted taxable amount (not on the subtotal),
+ *   3. the grand total is what is actually owed: subtotal - discount + tax.
+ *
+ * The print layer does not recompute any of the four figures; it prints what the
+ * sale says. That is only safe if the four agree, so every document builder
+ * calls assertTotalsReconcile first. Without it an inconsistent sale prints a
+ * tax invoice whose own arithmetic is wrong, which is the one defect a customer
+ * checks with a pen.
+ */
+export const TOTALS_RECONCILE_TOLERANCE_PIASTERS = 0;
+
+export class TotalsDoNotReconcileError extends Error {
+  constructor(
+    readonly figures: {
+      subtotalPiasters: number;
+      discountPiasters: number;
+      taxPiasters: number;
+      grandTotalPiasters: number;
+      expectedGrandTotalPiasters: number;
+    },
+  ) {
+    super(
+      `Invoice totals do not reconcile: subtotal ${figures.subtotalPiasters} - discount ` +
+        `${figures.discountPiasters} + tax ${figures.taxPiasters} = ` +
+        `${figures.expectedGrandTotalPiasters} piasters, but the grand total is ` +
+        `${figures.grandTotalPiasters} piasters.`,
+    );
+    this.name = 'TotalsDoNotReconcileError';
+  }
+}
+
+/**
+ * Grand total implied by the other three figures, in piasters. Exported so a
+ * caller that wants to compute rather than validate uses the same order.
+ */
+export function expectedGrandTotalPiasters(input: {
+  subtotalPiasters: number;
+  discountPiasters?: number;
+  taxPiasters?: number;
+}): number {
+  const discount = input.discountPiasters ?? 0;
+  const tax = input.taxPiasters ?? 0;
+  return input.subtotalPiasters - discount + tax;
+}
+
+/** Throws unless subtotal - discount + tax equals the stated grand total. */
+export function assertTotalsReconcile(input: {
+  subtotalPiasters: number;
+  discountPiasters?: number;
+  taxPiasters?: number;
+  grandTotalPiasters: number;
+}): void {
+  const expected = expectedGrandTotalPiasters(input);
+  if (Math.abs(expected - input.grandTotalPiasters) > TOTALS_RECONCILE_TOLERANCE_PIASTERS) {
+    throw new TotalsDoNotReconcileError({
+      subtotalPiasters: input.subtotalPiasters,
+      discountPiasters: input.discountPiasters ?? 0,
+      taxPiasters: input.taxPiasters ?? 0,
+      grandTotalPiasters: input.grandTotalPiasters,
+      expectedGrandTotalPiasters: expected,
+    });
+  }
+}
+
+/**
  * Builds the totals block in print order: subtotal, deductions, additions, then
  * the grand total. Rows with a zero value are dropped so a receipt without a
  * discount does not print an empty "Discount: 0.00" line, and the grand total is
@@ -263,19 +343,22 @@ export function buildTotals(input: {
   discountPiasters?: number;
   taxPiasters?: number;
   grandTotalPiasters: number;
-  labels: { subtotal: string; discount: string; tax: string; grandTotal: string };
+  labels: { subtotal: string; discount: string; taxableBase: string; tax: string; grandTotal: string };
+  /** The amount the tax rate applies to; printed only when a discount exists. */
+  taxableBasePiasters?: number;
   extra?: readonly PrintTotalRow[];
 }): PrintTotalRow[] {
   const rows: PrintTotalRow[] = [
     { kind: 'subtotal', label: input.labels.subtotal, valuePiasters: input.subtotalPiasters },
   ];
   if (input.discountPiasters && input.discountPiasters > 0) {
-    rows.push({
-      kind: 'discount',
-      label: input.labels.discount,
-      valuePiasters: input.discountPiasters,
-      isDeduction: true,
-    });
+    rows.push({ kind: 'discount', label: input.labels.discount, valuePiasters: input.discountPiasters });
+    // With a discount the taxable amount is no longer the subtotal, so the
+    // figure the rate was applied to is printed: an inspector asking "why is the
+    // tax this much" gets the answer from the paper.
+    if (input.taxableBasePiasters !== undefined && input.taxPiasters && input.taxPiasters > 0) {
+      rows.push({ kind: 'taxable-base', label: input.labels.taxableBase, valuePiasters: input.taxableBasePiasters });
+    }
   }
   if (input.taxPiasters && input.taxPiasters > 0) {
     rows.push({ kind: 'tax', label: input.labels.tax, valuePiasters: input.taxPiasters });
