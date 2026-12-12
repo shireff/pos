@@ -90,6 +90,32 @@ For each event: **Description**, **Producer** (Bounded Context/Command), **Consu
 - **Idempotency:** `change_id` per field-change diff.
 - **Priority:** N/A.
 
+### CategoryCreated / CategoryUpdated / CategoryDeleted / CategoryReordered
+
+- **Description:** Lifecycle events for a category in the product taxonomy tree. `CategoryReordered` covers a change of `sortOrder` or of `parentId` (a move within the tree).
+- **Producer:** `CreateCategoryUseCase` / `UpdateCategoryUseCase` / `DeleteCategoryUseCase` / `ReorderCategoryUseCase`.
+- **Consumers:** Read-model projector (Category Tree, Product List filters), Sync engine, Audit Log writer.
+- **Payload:** `{ categoryId, companyId, parentId, fields changed (per-field HLC), occurredAt }`.
+- **Trigger:** Taxonomy management actions.
+- **Offline behavior:** Fully offline-capable; the local write completes immediately and the event is queued (BR-SYN-001).
+- **Sync behavior:** Class B field-merge (`categories` is declared Class B in the sync classification table). `CategoryDeleted` is a soft delete recorded as a field change on `is_deleted`, not a document removal, so a delete racing an edit resolves per field rather than one winning wholesale (EXECUTION_RULES §5: hard delete is never allowed).
+- **Failure handling:** Parent-not-found, archived-parent and duplicate-name-under-parent are expected failures surfaced as domain errors, never thrown as raw exceptions.
+- **Idempotency:** `change_id` per field-change diff; replay of a reorder is a no-op once `sortOrder` matches.
+- **Priority:** N/A.
+
+### UnitCreated / UnitUpdated
+
+- **Description:** Lifecycle events for a unit of measure in the shared unit library.
+- **Producer:** `CreateUnitUseCase` / `UpdateUnitUseCase`.
+- **Consumers:** Read-model projector (unit pickers, reports), Sync engine, Audit Log writer.
+- **Payload:** `{ unitId, companyId, fields changed (per-field HLC), occurredAt }`.
+- **Trigger:** Unit library management actions.
+- **Offline behavior:** Fully offline-capable; local write completes immediately.
+- **Sync behavior:** Class B field-merge (`units` is declared Class B in the sync classification table). Changing a conversion factor is a field change like any other, so a conversion-factor edit and a rename on two devices both survive; only two edits to the same field conflict.
+- **Failure handling:** Duplicate symbol and invalid conversion factor are expected failures surfaced as domain errors.
+- **Idempotency:** `change_id` per field-change diff.
+- **Priority:** N/A.
+
 ### StockMovementRecorded
 
 - **Description:** The single canonical event type for every stock-affecting action (Class A). `event_type` discriminates SALE/RETURN/TRANSFER_OUT/TRANSFER_IN/ADJUSTMENT/PURCHASE_RECEIPT.
