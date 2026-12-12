@@ -13,9 +13,11 @@
     "refresh": "npm run migrate && npm run seed"
   },
   "dependencies": {
+    "@packages/application-ai-insights": "*",
     "@packages/application-crm": "*",
     "@packages/application-sales": "*",
     "@packages/application-sync": "*",
+    "@packages/domain-ai-insights": "*",
     "@packages/domain-crm": "*",
     "@packages/domain-inventory": "*",
     "@packages/domain-purchasing": "*",

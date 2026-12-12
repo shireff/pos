@@ -96,6 +96,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
   { name: '014_notifications_schema' },
   { name: '015_ai_schema' },
   { name: '017_backup_queue_schema', note: '016 is unused; the number is not reused.' },
+  {
+    name: '018_ai_recommendations_schema',
+    note: 'First migration above the original set; creates ai_recommendations.',
+  },
 ];
 
 /**

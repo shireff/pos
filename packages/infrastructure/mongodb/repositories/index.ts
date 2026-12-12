@@ -730,3 +730,10 @@ export { MongoNotificationRepository } from './notification.repository';
 export { MongoNotificationPreferenceRepository, defaultPreferenceRows } from './notification-preference.repository';
 export { MongoRateLimitRepository } from './notification-rate-limit.repository';
 export { MongoDigestRepository } from './notification-digest.repository';
+export {
+  MongoAIRecommendationRepository,
+  AI_RECOMMENDATIONS_COLLECTION,
+  toDocument as toAIRecommendationDocument,
+  fromDocument as fromAIRecommendationDocument,
+} from './ai-recommendation.repository';
+export type { AIRecommendationDocument } from './ai-recommendation.repository';
