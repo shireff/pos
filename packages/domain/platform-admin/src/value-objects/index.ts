@@ -9,7 +9,13 @@ export type PlatformAdminActionCode =
   | 'trial_extended'
   | 'admin_login'
   | 'admin_logout'
-  | 'admin_login_failed';
+  | 'admin_login_failed'
+  | 'license_requested'
+  | 'license_issued'
+  | 'license_approved'
+  | 'license_suspended'
+  | 'license_revoked'
+  | 'license_terms_updated';
 
 export interface TenantOverrideProps {
   platformAdminId: string;

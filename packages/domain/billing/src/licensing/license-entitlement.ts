@@ -1,0 +1,107 @@
+import { DEFAULT_TENANT_NAME as SHARED_DEFAULT_TENANT_NAME, resolveDisplayName } from '@packages/shared-kernel';
+import type { License } from './license.entity';
+import type { LicenseStatus } from './license-status';
+
+/**
+ * The two enforcement points the license actually governs, plus the one place
+ * the tenant's display name is decided.
+ *
+ * Everything here is a pure decision over a license and a moment in time, so the
+ * API, the desktop, the Android app and the offline verifier all reach the same
+ * verdict from the same code.
+ */
+export type LicenseDenialCode =
+  | 'LICENSE_NOT_ACTIVE'
+  | 'LICENSE_POS_LIMIT_EXCEEDED'
+  | 'LICENSE_MULTIPLE_POS_NOT_ALLOWED';
+
+export interface SellAccessDecision {
+  allowed: boolean;
+  /** `none` means the company has no license at all. */
+  status: LicenseStatus | 'none';
+  code: LicenseDenialCode | null;
+}
+
+/** A pending, suspended, expired or revoked license must not permit selling. */
+export function evaluateSellAccess(
+  license: License | null,
+  asOf: Date = new Date(),
+): SellAccessDecision {
+  if (!license) return { allowed: false, status: 'none', code: 'LICENSE_NOT_ACTIVE' };
+
+  const status = license.statusAt(asOf);
+  if (status !== 'active') return { allowed: false, status, code: 'LICENSE_NOT_ACTIVE' };
+  return { allowed: true, status, code: null };
+}
+
+export interface PosRegistrationContext {
+  license: License | null;
+  /** POS terminals already registered and not revoked, excluding this one. */
+  activePosTerminals: number;
+  /** True when this fingerprint is already a registered terminal. */
+  isExistingTerminal: boolean;
+  asOf?: Date;
+}
+
+export interface PosRegistrationDecision {
+  allowed: boolean;
+  status: LicenseStatus | 'none';
+  code: LicenseDenialCode | null;
+}
+
+/**
+ * Checked where a POS terminal registers. A company over its limit, or one whose
+ * license forbids a second terminal, is refused with a code the client can act
+ * on — never silently allowed.
+ */
+export function evaluatePosRegistration(ctx: PosRegistrationContext): PosRegistrationDecision {
+  const asOf = ctx.asOf ?? new Date();
+  const sell = evaluateSellAccess(ctx.license, asOf);
+  if (!sell.allowed || !ctx.license) {
+    return { allowed: false, status: sell.status, code: sell.code };
+  }
+
+  // Re-registering a terminal that already exists never consumes another seat.
+  if (ctx.isExistingTerminal) {
+    return { allowed: true, status: sell.status, code: null };
+  }
+
+  if (!ctx.license.allowMultiplePos && ctx.activePosTerminals >= 1) {
+    return { allowed: false, status: sell.status, code: 'LICENSE_MULTIPLE_POS_NOT_ALLOWED' };
+  }
+
+  if (ctx.activePosTerminals >= ctx.license.pointsOfSaleLimit) {
+    return { allowed: false, status: sell.status, code: 'LICENSE_POS_LIMIT_EXCEEDED' };
+  }
+
+  return { allowed: true, status: sell.status, code: null };
+}
+
+/** The product's own name, used only when a tenant has no name of its own. */
+export const DEFAULT_TENANT_NAME = SHARED_DEFAULT_TENANT_NAME;
+
+export interface TenantIdentity {
+  /** The name the company signed up with, kept as the fallback. */
+  companyName: string | null | undefined;
+  license: License | null;
+}
+
+/**
+ * The single resolver for "what is this company called right now".
+ *
+ * Once a license is active its name is the tenant's display name; before that,
+ * or when there is no license, the company's own name stands. Every surface that
+ * shows a tenant name — the app header, the receipt, a report — calls this
+ * instead of holding a literal, so a screen added later inherits the rule
+ * instead of having to remember it.
+ */
+export function resolveTenantDisplayName(
+  identity: TenantIdentity,
+  asOf: Date = new Date(),
+): string {
+  return resolveDisplayName({
+    companyName: identity.companyName,
+    licenseName: identity.license?.licenseName ?? null,
+    licenseStatus: identity.license ? identity.license.statusAt(asOf) : null,
+  });
+}

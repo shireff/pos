@@ -214,3 +214,69 @@ export const UpdateUnitSchema = z
     { message: 'At least one field is required' },
   );
 export type UpdateUnitSchemaInput = z.infer<typeof UpdateUnitSchema>;
+
+// ─── Licensing Schemas ──────────────────────────────────────────────────────
+
+const IsoDateSchema = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'Must be an ISO 8601 date');
+
+/**
+ * A tenant's request. There is deliberately nowhere to put a status, a license
+ * number, a POS limit or an approval: those are the platform's to set.
+ */
+export const RequestLicenseSchema = z.object({
+  notes: z.string().max(2000).optional(),
+});
+export type RequestLicenseInput = z.infer<typeof RequestLicenseSchema>;
+
+export const IssueLicenseSchema = z.object({
+  companyId: z.string().min(1, 'companyId is required'),
+  licenseName: z.string().min(1, 'licenseName is required').max(120),
+  validFrom: IsoDateSchema.optional(),
+  validTo: IsoDateSchema.optional(),
+  pointsOfSaleLimit: z.number().int().min(1, 'pointsOfSaleLimit must be at least 1').max(1000).optional(),
+  allowMultiplePos: z.boolean().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  licenseNumber: z
+    .string()
+    .regex(/^LIC-\d{4}-[A-Z0-9]{8}$/, 'licenseNumber must look like LIC-2026-7F3K9Q2M')
+    .optional(),
+});
+export type IssueLicenseInput = z.infer<typeof IssueLicenseSchema>;
+
+export const ApproveLicenseSchema = z.object({
+  licenseName: z.string().min(1, 'licenseName cannot be empty').max(120).optional(),
+  validFrom: IsoDateSchema.optional(),
+  validTo: IsoDateSchema.optional(),
+  pointsOfSaleLimit: z.number().int().min(1).max(1000).optional(),
+  allowMultiplePos: z.boolean().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  reason: z.string().min(1).max(500).optional(),
+});
+export type ApproveLicenseInput = z.infer<typeof ApproveLicenseSchema>;
+
+export const LicenseStateChangeSchema = z.object({
+  reason: z.string().min(1, 'reason is mandatory'),
+});
+export type LicenseStateChangeInput = z.infer<typeof LicenseStateChangeSchema>;
+
+export const UpdateLicenseTermsSchema = z
+  .object({
+    pointsOfSaleLimit: z.number().int().min(1).max(1000).optional(),
+    allowMultiplePos: z.boolean().optional(),
+    validFrom: IsoDateSchema.optional(),
+    validTo: IsoDateSchema.optional(),
+    notes: z.string().max(2000).nullable().optional(),
+    reason: z.string().min(1).max(500).optional(),
+  })
+  .refine(
+    (data) =>
+      data.pointsOfSaleLimit !== undefined ||
+      data.allowMultiplePos !== undefined ||
+      data.validFrom !== undefined ||
+      data.validTo !== undefined ||
+      data.notes !== undefined,
+    { message: 'At least one term must be provided' },
+  );
+export type UpdateLicenseTermsInput = z.infer<typeof UpdateLicenseTermsSchema>;

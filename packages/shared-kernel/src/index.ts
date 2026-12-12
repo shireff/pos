@@ -25,6 +25,18 @@ export type {
 export { checkSelfLock, isActionBlocked, getLockMessage } from './commands/self-lock.command';
 export type { CachedSubscriptionState, SelfLockResult } from './commands/self-lock.command';
 
+// Licensing vocabulary shared by the API, the desktop/offline verifier and the UI
+export {
+  DEFAULT_TENANT_NAME,
+  deriveLicenseStatus,
+  resolveDisplayName,
+} from './licensing';
+export type {
+  TenantLicenseStatus,
+  StoredTenantLicenseStatus,
+  TenantIdentityInput,
+} from './licensing';
+
 // Locale
 export { getLocale, setLocale } from './locale';
 
@@ -58,6 +70,11 @@ export {
   MoveCategorySchema,
   CreateUnitSchema,
   UpdateUnitSchema,
+  RequestLicenseSchema,
+  IssueLicenseSchema,
+  ApproveLicenseSchema,
+  LicenseStateChangeSchema,
+  UpdateLicenseTermsSchema,
 } from './schemas';
 export type {
   LoginInput,
@@ -84,4 +101,9 @@ export type {
   MoveCategorySchemaInput,
   CreateUnitSchemaInput,
   UpdateUnitSchemaInput,
+  RequestLicenseInput,
+  IssueLicenseInput,
+  ApproveLicenseInput,
+  LicenseStateChangeInput,
+  UpdateLicenseTermsInput,
 } from './schemas';

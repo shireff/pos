@@ -134,6 +134,42 @@ export const AUDIT_ACTION_CODES = [
 
   // ── Subscription and licence ─────────────────────────────────────────────
   {
+    code: 'license.requested',
+    category: 'Subscription and licence',
+    event: 'LicenseRequested',
+    description: 'A tenant asked for a licence; it stays pending and unlocks nothing until approved.',
+  },
+  {
+    code: 'license.issued',
+    category: 'Subscription and licence',
+    event: 'LicenseIssued',
+    description: 'A licence was issued directly by the platform, active from the start.',
+  },
+  {
+    code: 'license.approved',
+    category: 'Subscription and licence',
+    event: 'LicenseApproved',
+    description: 'A pending licence was approved and its name became the tenant name.',
+  },
+  {
+    code: 'license.suspended',
+    category: 'Subscription and licence',
+    event: 'LicenseSuspended',
+    description: 'A licence was suspended, which stops selling without deleting anything.',
+  },
+  {
+    code: 'license.revoked',
+    category: 'Subscription and licence',
+    event: 'LicenseRevoked',
+    description: 'A licence was revoked permanently.',
+  },
+  {
+    code: 'license.terms_updated',
+    category: 'Subscription and licence',
+    event: 'LicenseTermsUpdated',
+    description: 'The dates, limits or name of a licence were changed by the platform.',
+  },
+  {
     code: 'subscription.changed',
     category: 'Subscription and licence',
     event: 'SubscriptionChanged',
