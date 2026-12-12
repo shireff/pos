@@ -92,6 +92,72 @@ export interface Order {
     updatedAt: string;
 }
 
+/** A price offered, before any money changes hands. */
+export type QuoteStatus = 'draft' | 'sent' | 'converted' | 'expired' | 'cancelled';
+
+export interface QuoteLine {
+    id: string;
+    productVariantId: string;
+    productId: string;
+    description: string;
+    quantity: number;
+    unitPricePiasters: number;
+    discountAmountPiasters: number;
+}
+
+export interface Quote {
+    id: string;
+    companyId: string;
+    branchId: string;
+    /** The quote's own series, never the invoice series. */
+    quoteNumber: string;
+    customerId: string | null;
+    customerName: string | null;
+    createdByUserId: string;
+    status: QuoteStatus;
+    validUntil: string;
+    subtotalPiasters: number;
+    discountTotalPiasters: number;
+    totalPiasters: number;
+    convertedOrderId: string | null;
+    notes: string | null;
+    createdAt: string;
+    updatedAt: string;
+    lines: QuoteLine[];
+}
+
+/**
+ * Whether a quote can still become a sale.
+ *
+ * The server decides this for real (the aggregate refuses a converted, cancelled
+ * or expired quote); this exists so the screen does not offer a button that will
+ * be refused. Both read the same three conditions, in the same order.
+ */
+export function quoteCanBeConverted(
+    quote: Pick<Quote, 'status' | 'validUntil'>,
+    now: Date = new Date(),
+): boolean {
+    if (quote.status === 'converted' || quote.status === 'cancelled') return false;
+    return new Date(quote.validUntil).getTime() > now.getTime();
+}
+
+export interface CreateQuoteInput {
+    branchId: string;
+    customerId?: string | null;
+    customerName?: string | null;
+    /** ISO instant the price stops being offered. */
+    validUntil: string;
+    notes?: string | null;
+    lines: Array<{
+        productVariantId: string;
+        productId: string;
+        description: string;
+        quantity: number;
+        unitPricePiasters: number;
+        discountAmountPiasters?: number;
+    }>;
+}
+
 export interface CreateOrderInput {
     companyId?: string;
     branchId: string;
@@ -137,6 +203,10 @@ export interface SalesState {
     returnsError: string | null;
     /** The return this session just took or decided, for the notice it prints. */
     lastReturn: OrderReturn | null;
+    /** Prices offered, newest first. */
+    quotes: Quote[];
+    quotesStatus: 'idle' | 'loading' | 'succeeded' | 'failed';
+    quotesError: string | null;
 }
 
 const initialState: SalesState = {
@@ -149,6 +219,9 @@ const initialState: SalesState = {
     returnsStatus: 'idle',
     returnsError: null,
     lastReturn: null,
+    quotes: [],
+    quotesStatus: 'idle',
+    quotesError: null,
 };
 
 // ─── Thunks ───────────────────────────────────────────────────────────────────
@@ -313,6 +386,72 @@ export const voidOrder = createAsyncThunk<
     }
 });
 
+export const fetchQuotes = createAsyncThunk<Quote[], { branchId?: string } | void, { rejectValue: string }>(
+    'sales/fetchQuotes',
+    async (params, thunkAPI) => {
+        try {
+            const response = await client.get(ApiEndpoints.Quotes, {
+                params: params?.branchId ? { branchId: params.branchId } : undefined,
+            });
+            return (response.data?.data ?? []) as Quote[];
+        } catch (error) {
+            if (axios.isAxiosError(error)) {
+                return thunkAPI.rejectWithValue(
+                    (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
+                        error.message,
+                );
+            }
+            return thunkAPI.rejectWithValue('Failed to load the quotes');
+        }
+    },
+);
+
+export const createQuote = createAsyncThunk<Quote, CreateQuoteInput, { rejectValue: string }>(
+    'sales/createQuote',
+    async (input, thunkAPI) => {
+        try {
+            const response = await client.post(ApiEndpoints.Quotes, input);
+            return response.data.data as Quote;
+        } catch (error) {
+            if (axios.isAxiosError(error)) {
+                return thunkAPI.rejectWithValue(
+                    (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
+                        error.message,
+                );
+            }
+            return thunkAPI.rejectWithValue('Failed to create the quote');
+        }
+    },
+);
+
+/**
+ * Turns a quote into a sale, taking the payment with it.
+ *
+ * The quote is a price offered and the sale is money taken, so the payment is
+ * part of this call and never an afterthought: the sale is created by the same
+ * command as a counter sale, which is what keeps stock, tax and credit rules
+ * identical to the register.
+ */
+export const convertQuote = createAsyncThunk<
+    Quote,
+    { quoteId: string; payments: Array<{ tenderType: TenderType; amountPiasters: number }>; shiftSessionId?: string | null },
+    { rejectValue: string }
+>('sales/convertQuote', async ({ quoteId, payments, shiftSessionId }, thunkAPI) => {
+    try {
+        const endpoint = buildEndpoint(ApiEndpoints.QuoteConvert, { id: quoteId });
+        const response = await client.post(endpoint, { payments, shiftSessionId: shiftSessionId ?? null });
+        return response.data.data as Quote;
+    } catch (error) {
+        if (axios.isAxiosError(error)) {
+            return thunkAPI.rejectWithValue(
+                (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
+                    error.message,
+            );
+        }
+        return thunkAPI.rejectWithValue('Failed to convert the quote');
+    }
+});
+
 export const openShift = createAsyncThunk<ShiftSession, { branchId: string; cashierId?: string; openingCashPiasters: number }, { rejectValue: string }>(
     'sales/openShift',
     async ({ branchId, cashierId, openingCashPiasters }, thunkAPI) => {
@@ -472,6 +611,41 @@ const salesSlice = createSlice({
             .addCase(voidOrder.fulfilled, (state, action) => {
                 const idx = state.orders.findIndex((o) => o.id === action.payload.id);
                 if (idx !== -1) state.orders[idx] = action.payload;
+            })
+            .addCase(fetchQuotes.pending, (state) => {
+                state.quotesStatus = 'loading';
+                state.quotesError = null;
+            })
+            .addCase(fetchQuotes.fulfilled, (state, action) => {
+                state.quotesStatus = 'succeeded';
+                state.quotes = action.payload;
+            })
+            .addCase(fetchQuotes.rejected, (state, action) => {
+                state.quotesStatus = 'failed';
+                state.quotesError = action.payload ?? 'Failed to load the quotes';
+            })
+            .addCase(createQuote.pending, (state) => {
+                state.quotesStatus = 'loading';
+                state.quotesError = null;
+            })
+            .addCase(createQuote.fulfilled, (state, action) => {
+                state.quotesStatus = 'succeeded';
+                state.quotes = [action.payload, ...state.quotes];
+            })
+            .addCase(createQuote.rejected, (state, action) => {
+                state.quotesStatus = 'failed';
+                state.quotesError = action.payload ?? 'Failed to create the quote';
+            })
+            .addCase(convertQuote.fulfilled, (state, action) => {
+                state.quotesStatus = 'succeeded';
+                // The quote keeps its identity and points at the order it became.
+                state.quotes = state.quotes.map((quote) =>
+                    quote.id === action.payload.id ? action.payload : quote,
+                );
+            })
+            .addCase(convertQuote.rejected, (state, action) => {
+                state.quotesStatus = 'failed';
+                state.quotesError = action.payload ?? 'Failed to convert the quote';
             })
             .addCase(openShift.fulfilled, (state, action) => {
                 state.currentShift = action.payload;

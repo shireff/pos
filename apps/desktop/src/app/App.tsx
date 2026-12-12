@@ -18,6 +18,8 @@ import {
   canOpenReports,
   LicenseStatusPanel,
   ReturnsScreen,
+  QuotesScreen,
+  MenuImportScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 import { rollingBackup } from '../lib/backup/rolling-backup-controller';
@@ -124,7 +126,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'e-invoicing' | 'accounting'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'quotes' | 'menu-import' | 'e-invoicing' | 'accounting'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -357,6 +359,24 @@ export default function App() {
               >
                 <Icon name="credit-card" size={16} /> POS
               </button>
+              {permissions.can('catalog.create') && (
+                <button
+                  type="button"
+                  className={`top-nav__item${activeView === 'menu-import' ? ' active' : ''}`}
+                  onClick={() => setActiveView('menu-import')}
+                >
+                  <Icon name="layers" size={16} /> Menu import
+                </button>
+              )}
+              {permissions.can('sales.view') && (
+                <button
+                  type="button"
+                  className={`top-nav__item${activeView === 'quotes' ? ' active' : ''}`}
+                  onClick={() => setActiveView('quotes')}
+                >
+                  <Icon name="receipt" size={16} /> Quotes
+                </button>
+              )}
               {(permissions.can('sales.return.create') || permissions.can('sales.refund.approve')) && (
                 <button
                   type="button"
@@ -479,7 +499,7 @@ export default function App() {
               </div>
           </nav>
           <Suspense fallback={<RouteSkeleton />}>
-          {activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? (
+          {activeView === 'menu-import' ? <MenuImportScreen /> : activeView === 'quotes' ? <QuotesScreen /> : activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? (
             <div className="page">
               <div className="page-header">
                 <div>

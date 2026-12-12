@@ -42,6 +42,11 @@ export enum ApiEndpoints {
   ProductBarcode = '/api/v1/products/:id/barcode',
   ProductArchive = '/api/v1/products/:id/archive',
 
+  // ── Catalog — Menu import ────────────────────────────────────
+  MenuImportTemplate = '/api/v1/catalog/menu-import/template',
+  MenuImportPreview = '/api/v1/catalog/menu-import/preview',
+  MenuImportCommit = '/api/v1/catalog/menu-import/commit',
+
   // ── Catalog — Categories ─────────────────────────────────────
   Categories = '/api/v1/categories',
   CategoryById = '/api/v1/categories/:id',
@@ -60,6 +65,11 @@ export enum ApiEndpoints {
   /** The returns waiting for somebody with sales.refund.approve. */
   Returns = '/api/v1/returns',
   OrderVoid = '/api/v1/orders/:id/void',
+
+  // ── Sales / Quotes ──────────────────────────────────────────
+  Quotes = '/api/v1/quotes',
+  QuoteById = '/api/v1/quotes/:id',
+  QuoteConvert = '/api/v1/quotes/:id/convert',
 
   // ── Sales / Shifts ──────────────────────────────────────────
   ShiftOpen = '/api/v1/shifts',

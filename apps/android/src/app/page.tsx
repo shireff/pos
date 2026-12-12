@@ -16,6 +16,8 @@ import {
   useSessionPermissions,
   canOpenReports,
   ReturnsScreen,
+  QuotesScreen,
+  MenuImportScreen,
 } from '@packages/ui-components';
 import { CatalogScreen } from '@packages/ui-components/screens/catalog/CatalogScreen';
 import { CapacitorHealthBridge } from '../bootstrap/capacitor-health.bridge';
@@ -52,7 +54,7 @@ import { client } from '../lib/api/client';
 
 const bridge = new CapacitorHealthBridge();
 
-type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license' | 'settings' | 'users' | 'e-invoicing' | 'accounting';
+type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'quotes' | 'menu-import' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license' | 'settings' | 'users' | 'e-invoicing' | 'accounting';
 
 
 export default function AndroidPage() {
@@ -234,6 +236,8 @@ export default function AndroidPage() {
     { id: 'purchasing', label: t('purchasing.title'), icon: 'shopping-cart' },
     { id: 'pos', label: t('pos.title'), icon: 'credit-card' },
     { id: 'returns', label: t('returns.title'), icon: 'refresh' },
+    { id: 'quotes', label: t('quotes.title'), icon: 'receipt' },
+    { id: 'menu-import', label: t('menuImport.title'), icon: 'layers' },
     { id: 'customers', label: t('nav.customers'), icon: 'users' },
     { id: 'suppliers', label: t('suppliers.title'), icon: 'box' },
     { id: 'discounts', label: t('discounts.title'), icon: 'tag' },
@@ -267,7 +271,9 @@ export default function AndroidPage() {
       tab.id !== 'returns' ||
       permissions.can('sales.return.create') ||
       permissions.can('sales.refund.approve'),
-  );
+  )
+    .filter((tab) => tab.id !== 'quotes' || permissions.can('sales.view'))
+    .filter((tab) => tab.id !== 'menu-import' || permissions.can('catalog.create'));
 
   return (
     <TenantBrandProvider brand={{ companyName: license.companyName, license: license.license }}>
@@ -305,6 +311,8 @@ export default function AndroidPage() {
           {activeTab === 'purchasing' && <PurchaseOrderListPage />}
           {activeTab === 'pos' && <PosScreen />}
           {activeTab === 'returns' && <ReturnsScreen />}
+          {activeTab === 'quotes' && <QuotesScreen />}
+          {activeTab === 'menu-import' && <MenuImportScreen />}
           {activeTab === 'customers' && <CustomerListPage />}
           {activeTab === 'suppliers' && <SupplierListPage />}
          {activeTab === 'discounts' && <DiscountRulesPage />}
