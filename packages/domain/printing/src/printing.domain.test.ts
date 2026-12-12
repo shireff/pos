@@ -5,7 +5,14 @@
  * mistake here reaches every output at once.
  */
 import { describe, expect, it } from 'vitest';
-import { buildInvoiceDocument, buildReceiptDocument, buildReportDocument, labelsFor } from './builders';
+import {
+  buildInvoiceDocument,
+  buildReceiptDocument,
+  buildReportDocument,
+  buildReturnReceiptDocument,
+  labelsFor,
+  tryBuildReturnReceiptDocument,
+} from './builders';
 import {
   assertTotalsReconcile,
   buildTotals,
@@ -305,5 +312,78 @@ describe('the payment block', () => {
     const document = buildInvoiceDocument(sale, { ...context, notes: ['الاسترجاع خلال ١٤ يوماً.'] }, 'A4');
     expect(document.footer.notes).toContain('الاسترجاع خلال ١٤ يوماً.');
     expect(document.footer.notes.some((note) => note.includes('123-456-789'))).toBe(true);
+  });
+});
+
+describe('a return receipt on a sheet', () => {
+  const approved = {
+    returnId: 'RET-1',
+    originalOrderId: 'ORD-1',
+    status: 'approved' as const,
+    lines: [{ name: 'خبز بلدي', qty: 2, refundAmountPiasters: 1000 }],
+    refundAmountPiasters: 1000,
+    refundMethodLabel: 'نقدي',
+    reason: 'عيب في المنتج',
+    approvedByLabel: 'أحمد',
+    approvedAt: '2026-12-12T11:00:00+02:00',
+  };
+
+  it('prints on A4 with the sheet kind, so it goes through the sheet renderers', () => {
+    const document = buildReturnReceiptDocument(approved, context, 'A4');
+    expect(document.paper).toBe('A4');
+    expect(document.kind).toBe('invoice-a4');
+    expect(document.title).toBe(labelsFor('ar').returnTitle);
+  });
+
+  it('still prints on the counter slip by default, which is what a return at the till is', () => {
+    const document = buildReturnReceiptDocument(approved, context);
+    expect(document.paper).toBe('80mm');
+    expect(document.kind).toBe('receipt-80mm');
+  });
+
+  it('carries no fiscal code on either paper: a return is not a tax invoice', () => {
+    expect(buildReturnReceiptDocument(approved, context, 'A4').fiscalQr).toBeUndefined();
+    expect(buildReturnReceiptDocument(approved, context).fiscalQr).toBeUndefined();
+  });
+
+  it('names the paper a return, not an invoice, in the header chip', () => {
+    // The sheet is the invoice's; the document is not. A chip reading فاتورة on a
+    // return is how a customer ends up arguing about what they signed.
+    expect(buildReturnReceiptDocument(approved, context, 'A4').kindLabel).toBe(labelsFor('ar').returnTitle);
+    expect(buildReturnReceiptDocument(approved, context).kindLabel).toBe(labelsFor('ar').returnTitle);
+    expect(labelsFor('ar').returnTitle).not.toBe(labelsFor('ar').invoiceTitle);
+  });
+
+  it('shows the unit price a line comes back at, never a column of zeros', () => {
+    const document = buildReturnReceiptDocument(approved, context, 'A4');
+    const body = document.body as unknown as { items: { qty: number; unitPricePiasters: number; lineTotalPiasters: number }[] };
+    // Two items back for 10.00: the unit price is what the refund divides into.
+    expect(body.items[0]).toMatchObject({ qty: 2, unitPricePiasters: 500, lineTotalPiasters: 1000 });
+  });
+
+  it('hides the unit price on a line with no quantity instead of dividing by zero', () => {
+    const noQty = { ...approved, lines: [{ name: 'خبز بلدي', qty: 0, refundAmountPiasters: 1000 }] };
+    const document = buildReturnReceiptDocument(noQty, context, 'A4');
+    const body = document.body as unknown as { items: { unitPricePiasters: number }[] };
+    expect(Number.isFinite(body.items[0]?.unitPricePiasters)).toBe(true);
+    expect(body.items[0]?.unitPricePiasters).toBe(1000);
+  });
+
+  it('prints the shop notes, which is where a return policy belongs', () => {
+    const document = buildReturnReceiptDocument(
+      approved,
+      { ...context, notes: ['الاسترجاع خلال ١٤ يوماً بفاتورة الشراء.'] },
+      'A4',
+    );
+    expect(document.footer.notes[0]).toBe('الاسترجاع خلال ١٤ يوماً بفاتورة الشراء.');
+    // The refund method and the reason still print, after the shop's own words.
+    expect(document.footer.notes.some((note) => note.includes('نقدي'))).toBe(true);
+    expect(document.footer.notes.some((note) => note.includes('عيب في المنتج'))).toBe(true);
+  });
+
+  it('refuses a return that is not approved, on either paper', () => {
+    const pending = { ...approved, status: 'pending' as const };
+    expect(tryBuildReturnReceiptDocument(pending, context, 'A4').ok).toBe(false);
+    expect(tryBuildReturnReceiptDocument(pending, context).ok).toBe(false);
   });
 });

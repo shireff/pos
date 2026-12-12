@@ -6,7 +6,14 @@
  * embedded so no system font is needed, and the page size the document asks for.
  */
 import { describe, expect, it, beforeAll } from 'vitest';
-import { buildInvoiceDocument, buildReceiptDocument, resolvePrintSettings, type PrintDocument } from '@packages/domain-printing';
+import {
+  buildInvoiceDocument,
+  buildReceiptDocument,
+  buildReturnReceiptDocument,
+  labelsFor,
+  resolvePrintSettings,
+  type PrintDocument,
+} from '@packages/domain-printing';
 import { loadFontBytesNode } from '../fonts/load-node';
 import { renderHtml, toBase64 } from './html';
 
@@ -54,6 +61,27 @@ describe('renderHtml', () => {
     expect((html.match(/data:font\/ttf;base64,/g) ?? []).length).toBe(2);
     expect(html).not.toContain('http://');
     expect(html).not.toContain('https://');
+  });
+
+  it('prints a return on the invoice sheet under its own name, not as an invoice', () => {
+    const document = buildReturnReceiptDocument(
+      {
+        returnId: 'RET-1',
+        originalOrderId: 'ORD-1',
+        status: 'approved',
+        lines: [{ name: 'خبز بلدي', qty: 2, refundAmountPiasters: 1000 }],
+        refundAmountPiasters: 1000,
+        refundMethodLabel: 'نقدي',
+        reason: 'عيب في المنتج',
+        approvedAt: '2026-12-12T11:00:00+02:00',
+      },
+      { company, locale: 'ar', numerals: 'arabic-indic', currencyCode: 'EGP', timeZone: 'Africa/Cairo' },
+      'A4',
+    );
+    const html = renderHtml(document, { settings, fontBytes, boldFontBytes });
+    const chip = /<span class="chip">([^<]*)<\/span>/.exec(html)?.[1];
+    expect(chip).toBe(labelsFor('ar').returnTitle);
+    expect(chip).not.toBe(labelsFor('ar').invoiceTitle);
   });
 
   it('sets the page size from the document kind', () => {

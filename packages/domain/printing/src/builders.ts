@@ -710,6 +710,20 @@ export interface ReturnSource {
   readonly approvedAt: string;
 }
 
+/** The papers a return receipt can be issued on: the counter slip, or a sheet. */
+export type SheetPaper = '80mm' | 'A4' | 'A5';
+
+/**
+ * The document kind a paper implies.
+ *
+ * A return on a sheet is a sheet: it prints through the same three bands, the
+ * same pairs and the same table as an invoice, because a customer who is handed
+ * a return expects the same document they were given for the sale.
+ */
+function kindForPaper(paper: SheetPaper): DocumentKind {
+  return paper === 'A4' ? 'invoice-a4' : paper === 'A5' ? 'invoice-a5' : 'receipt-80mm';
+}
+
 /** Why a return receipt cannot be printed, in the cashier's two languages. */
 export interface ReturnNotApprovedProblem {
   readonly code: 'return-not-approved';
@@ -728,7 +742,11 @@ export type ReturnDocumentBuildResult =
  * Never throws: a pending return is an ordinary state at the counter, and the
  * cashier needs a sentence, not an exception.
  */
-export function tryBuildReturnReceiptDocument(source: ReturnSource, context: DocumentContext): ReturnDocumentBuildResult {
+export function tryBuildReturnReceiptDocument(
+  source: ReturnSource,
+  context: DocumentContext,
+  paper: SheetPaper = '80mm',
+): ReturnDocumentBuildResult {
   if (source.status !== 'approved') {
     return {
       ok: false,
@@ -756,15 +774,19 @@ export function tryBuildReturnReceiptDocument(source: ReturnSource, context: Doc
   return {
     ok: true,
     document: {
-      id: documentId('receipt-80mm', `return-${source.returnId}`, source.approvedAt),
-      kind: 'receipt-80mm',
-      paper: paperForKind('receipt-80mm'),
+      id: documentId(kindForPaper(paper), `return-${source.returnId}`, source.approvedAt),
+      kind: kindForPaper(paper),
+      paper: paperForKind(kindForPaper(paper)),
       direction: directionForLocale(context.locale),
       locale: context.locale,
       numerals: context.numerals,
       currencyCode: context.currencyCode,
       company: context.company,
       title: labels.returnTitle,
+      // The sheet is the invoice's, the document is not: without this the chip on
+      // an A4 return reads فاتورة, and a return titled as an invoice is the paper
+      // that starts an argument at the counter.
+      kindLabel: labels.returnTitle,
       reference: source.returnId,
       issuedAt: source.approvedAt,
       timeZone: context.timeZone,
@@ -774,7 +796,13 @@ export function tryBuildReturnReceiptDocument(source: ReturnSource, context: Doc
         items: source.lines.map((line) => ({
           name: line.name,
           qty: line.qty,
-          unitPricePiasters: 0,
+          // What the customer gets back per item, so the column reads as money
+          // rather than a row of zeros. A line with no quantity has nothing to
+          // divide, so it shows the refund itself.
+          unitPricePiasters:
+            line.qty > 0
+              ? Math.round(line.refundAmountPiasters / line.qty)
+              : line.refundAmountPiasters,
           lineTotalPiasters: line.refundAmountPiasters,
           sku: line.sku ?? undefined,
         })),
@@ -784,7 +812,13 @@ export function tryBuildReturnReceiptDocument(source: ReturnSource, context: Doc
       },
       footer: buildFooter({
         company: context.company,
-        notes: [`${labels.refundMethod}: ${source.refundMethodLabel}`, `${labels.returnReason}: ${source.reason}`],
+        // The shop's own notes first, as on an invoice: a return policy belongs on
+        // the return receipt, and it was silently dropped here.
+        notes: [
+          ...(context.notes ?? []),
+          `${labels.refundMethod}: ${source.refundMethodLabel}`,
+          `${labels.returnReason}: ${source.reason}`,
+        ],
         closing: labels.thankYou,
       }),
     },
@@ -792,8 +826,12 @@ export function tryBuildReturnReceiptDocument(source: ReturnSource, context: Doc
 }
 
 /** The fail-fast form, for callers that cannot continue without the document. */
-export function buildReturnReceiptDocument(source: ReturnSource, context: DocumentContext): PrintDocument {
-  const result = tryBuildReturnReceiptDocument(source, context);
+export function buildReturnReceiptDocument(
+  source: ReturnSource,
+  context: DocumentContext,
+  paper: SheetPaper = '80mm',
+): PrintDocument {
+  const result = tryBuildReturnReceiptDocument(source, context, paper);
   if (!result.ok) {
     const error = new Error(result.problem.message.en);
     error.name = 'ReturnNotApprovedError';
