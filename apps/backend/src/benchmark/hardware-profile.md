@@ -111,7 +111,40 @@ the backend half of it and says so in its own output.
 
 ---
 
-## 6. Known gaps in the profile itself
+## 6. Recorded indicative run (not NFR-1 evidence)
+
+One run of both harnesses on the development sandbox, recorded here so the shape of the output is
+known and so nobody mistakes it for a gate result.
+
+**Machine:** 1 vCPU (Intel Xeon 6975P-C), 1.9 GiB RAM, Linux 7.3.4 x64, Node v22.24.0.
+**Profile check:** fails — 1 core against 2, 1.9 GiB against 4 GB. Storage, OS and database
+unconfirmed by hand, because they are the reference profile's (HDD, Windows, local MongoDB) and
+this machine is none of them.
+**Verdict printed by the harness:** NFR-1 gate NOT EVALUABLE.
+
+POS sale path, 100 measured iterations per pass, 5,000 SKUs, 12,000 prior orders, 14% VAT:
+
+| Pass | min | p50 | p95 | p99 | max | mean |
+| --- | --- | --- | --- | --- | --- | --- |
+| cold (fresh store per sale) | 0.073ms | 0.122ms | 0.394ms | 3.205ms | 3.409ms | 0.265ms |
+| warm (one store, 20 warm-up sales) | 0.015ms | 0.027ms | 0.051ms | 0.057ms | 0.061ms | 0.030ms |
+
+Report query path (in-memory read models, targets from `TESTS.md`):
+
+| Report | target | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- |
+| Daily sales summary, 1 branch, 1 month | 500ms | 1.411ms | 3.043ms | 5.540ms |
+| Profit & loss, 12 months × 3 branches (36 calls) | 2000ms | 0.027ms | 0.032ms | 0.296ms |
+| Branch comparison, 5 branches | 1000ms | 0.150ms | 0.913ms | 2.105ms |
+
+**What these numbers may be used for:** showing that the harness runs, that it attributes time
+per repository call, and that the sale path costs about 11 sequential adapter calls per sale
+(6 fixed + 3 per basket line) — which is the shape a real MongoDB-backed run would pay network
+round trips for. **What they may not be used for:** any claim about NFR-1, any comparison with the
+reference machine, or any conclusion that the report targets are met. The absence of MongoDB from
+the measurement is the difference between these numbers and the gate.
+
+## 7. Known gaps in the profile itself
 
 - No 12-month production-like dataset exists in the repository, so step 3 of §4 cannot be
   completed from what is committed. Until it exists, a reference-machine run measures the sale
