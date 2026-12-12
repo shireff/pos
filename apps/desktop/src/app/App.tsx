@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { EInvoicingSettingsPage } from '@packages/ui-components';
 import {
   AuthShell,
   HealthScreen,
@@ -487,7 +488,7 @@ export default function App() {
                 error={license.error}
               />
             </div>
-          ) : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
+          ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
             // The dashboard is the most a person may see, decided by the same
             // codes the API enforces rather than by a role list nothing filled.
             permissions.can('reports.all_branches')
