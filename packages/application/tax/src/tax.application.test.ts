@@ -5,8 +5,8 @@ import { ApprovePriceChangeCommand } from './use-cases/price-change/approve-pric
 import { RejectPriceChangeCommand } from './use-cases/price-change/reject-price-change.command';
 import { TaxRule } from '@packages/domain-tax';
 import { PriceChange } from '@packages/domain-tax';
-import type { TaxRuleRepository } from '../ports';
-import type { PriceChangeRepository } from '../ports';
+import type { TaxRuleRepository } from './ports';
+import type { PriceChangeRepository } from './ports';
 
 function makeTaxRepo(): TaxRuleRepository {
   const store = new Map<string, TaxRule>();
@@ -81,9 +81,12 @@ describe('ApprovePriceChangeCommand', () => {
     const pending = PriceChange.create({
       companyId: 'c1',
       productId: 'p1',
+      variantId: null,
       oldPricePiasters: 10000,
       newPricePiasters: 15000,
       requestedByUserId: 'u1',
+      notes: null,
+      requestedAt: '2025-01-01T00:00:00.000Z',
     });
     await repo.save(pending);
 
@@ -98,9 +101,12 @@ describe('ApprovePriceChangeCommand', () => {
     const approved = PriceChange.create({
       companyId: 'c1',
       productId: 'p1',
+      variantId: null,
       oldPricePiasters: 10000,
       newPricePiasters: 15000,
       requestedByUserId: 'u1',
+      notes: null,
+      requestedAt: '2025-01-01T00:00:00.000Z',
     });
     approved.approve('u1');
     await repo.save(approved);
@@ -116,9 +122,12 @@ describe('RejectPriceChangeCommand', () => {
     const pending = PriceChange.create({
       companyId: 'c1',
       productId: 'p1',
+      variantId: null,
       oldPricePiasters: 10000,
       newPricePiasters: 15000,
       requestedByUserId: 'u1',
+      notes: null,
+      requestedAt: '2025-01-01T00:00:00.000Z',
     });
     await repo.save(pending);
 
