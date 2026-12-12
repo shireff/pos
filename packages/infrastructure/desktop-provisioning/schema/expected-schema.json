@@ -31,7 +31,8 @@
     "026_licensing_schema",
     "027_platform_admin_clients_schema",
     "028_sales_cash_change",
-    "029_license_delivery_fields"
+    "029_license_delivery_fields",
+    "030_tenant_identity_schema"
   ],
   "collections": [
     {
@@ -464,6 +465,7 @@
         "eta_enabled",
         "is_deleted",
         "name",
+        "slug",
         "sync_version",
         "timezone",
         "updated_at"
@@ -476,6 +478,16 @@
           },
           "options": {
             "unique": true
+          }
+        },
+        {
+          "name": "slug_1",
+          "key": {
+            "slug": 1
+          },
+          "options": {
+            "unique": true,
+            "sparse": true
           }
         }
       ]
@@ -1707,6 +1719,29 @@
       ]
     },
     {
+      "name": "receipt_settings",
+      "fields": [
+        "_id",
+        "company_id",
+        "created_at",
+        "font_family",
+        "font_size",
+        "updated_at",
+        "updated_by_user_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1",
+          "key": {
+            "company_id": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
       "name": "refresh_tokens",
       "fields": [
         "_id",
@@ -2670,7 +2705,7 @@
     }
   ],
   "totals": {
-    "collections": 76,
-    "indexes": 140
+    "collections": 77,
+    "indexes": 142
   }
 }
