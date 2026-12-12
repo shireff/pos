@@ -1,3 +1,4 @@
+import { toArabicIndicDigits } from '@packages/domain-printing';
 import type { OpenInvoiceSummary } from '@packages/domain-sales';
 
 /**
@@ -19,13 +20,30 @@ export function decimalInput(piasters: number): string {
   return (piasters / 100).toFixed(2);
 }
 
-/** Local wall-clock time, 24h, always two digits: what a cashier checks a basket by. */
-export function formatClock(iso: string): string {
+/**
+ * A count the way the screen writes numbers.
+ *
+ * Arabic-Indic digits when the till is in Arabic, Latin when it is in English.
+ * The badge, the tab number and the "3 items" of a row all go through this, so
+ * the screen never mixes ٣ with 3.
+ */
+export function localCount(value: number, numerals: 'arabic-indic' | 'latin' = 'latin'): string {
+  const text = String(value);
+  return numerals === 'arabic-indic' ? toArabicIndicDigits(text) : text;
+}
+
+/**
+ * Local wall-clock time, 24h, always two digits: what a cashier checks a basket
+ * by. The digits follow the language the screen is in, so a tab that reads
+ * "بدأت ١٥:٢٦" does not sit next to a price written 15.26.
+ */
+export function formatClock(iso: string, numerals: 'arabic-indic' | 'latin' = 'latin'): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   const hours = String(date.getHours()).padStart(2, '0');
   const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+  const text = `${hours}:${minutes}`;
+  return numerals === 'arabic-indic' ? toArabicIndicDigits(text) : text;
 }
 
 /**
@@ -39,21 +57,27 @@ export function formatClock(iso: string): string {
 export function openInvoicesLabel(
   t: (key: string, vars?: Record<string, string | number>) => string,
   count: number,
+  numerals: 'arabic-indic' | 'latin' = 'latin',
 ): string {
   if (count <= 0) return '';
   if (count === 1) return t('pos.openInvoices.one');
   if (count === 2) return t('pos.openInvoices.two');
-  if (count <= 10) return t('pos.openInvoices.few', { count });
-  return t('pos.openInvoices.many', { count });
+  if (count <= 10) return t('pos.openInvoices.few', { count: localCount(count, numerals) });
+  return t('pos.openInvoices.many', { count: localCount(count, numerals) });
 }
 
 /** What a row of the open-invoice list says about one invoice, in one line. */
 export function invoiceSummaryLine(
   t: (key: string, vars?: Record<string, string | number>) => string,
   summary: OpenInvoiceSummary,
+  numerals: 'arabic-indic' | 'latin' = 'latin',
 ): string {
+  const items =
+    summary.quantityCount === 1
+      ? t('pos.openInvoices.itemsOne')
+      : t('pos.openInvoices.itemsMany', { count: localCount(summary.quantityCount, numerals) });
   return t('pos.openInvoices.summary', {
-    time: formatClock(summary.startedAt),
-    count: summary.quantityCount,
+    time: formatClock(summary.startedAt, numerals),
+    items,
   });
 }

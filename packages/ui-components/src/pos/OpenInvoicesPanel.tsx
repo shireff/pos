@@ -3,7 +3,7 @@ import type { OpenInvoiceSummary } from '@packages/domain-sales';
 import { EmptyState, Modal } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { useT } from '../i18n';
-import { invoiceSummaryLine } from './format';
+import { invoiceSummaryLine, localCount } from './format';
 
 /**
  * Everything still open on this till, in one place.
@@ -25,6 +25,7 @@ export function OpenInvoicesPanel({
   onDiscard,
   onNew,
   money,
+  numerals,
 }: {
   open: boolean;
   onClose: () => void;
@@ -37,6 +38,8 @@ export function OpenInvoicesPanel({
   onNew: () => void;
   /** The screen's money formatter: the company's currency, the locale's numerals. */
   money: (piasters: number) => string;
+  /** The digit shapes the language uses, for the clock on a row. */
+  numerals: 'arabic-indic' | 'latin';
 }) {
   const t = useT();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -67,7 +70,7 @@ export function OpenInvoicesPanel({
       {unreadable > 0 && (
         <div className="alert alert-error" role="alert">
           <Icon name="alert-triangle" size={18} />
-          <span>{t('pos.openInvoices.unreadable', { count: unreadable })}</span>
+          <span>{t('pos.openInvoices.unreadable', { count: localCount(unreadable, numerals) })}</span>
         </div>
       )}
 
@@ -85,10 +88,10 @@ export function OpenInvoicesPanel({
               <li key={summary.id} className="pos-open-invoices-row">
                 <div className="pos-open-invoices-row__main">
                   <strong>
-                    {t('pos.openInvoices.tab', { number: index + 1 })}
+                    {t('pos.openInvoices.tab', { number: localCount(index + 1, numerals) })}
                     {summary.id === currentId ? ` · ${t('pos.openInvoices.onScreen')}` : ''}
                   </strong>
-                  <span className="section-label">{invoiceSummaryLine(t, summary)}</span>
+                  <span className="section-label">{invoiceSummaryLine(t, summary, numerals)}</span>
                   <span className="section-label">
                     {summary.customerName ?? t('pos.openInvoices.noCustomer')}
                   </span>

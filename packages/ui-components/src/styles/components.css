@@ -957,3 +957,24 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* The one action the screen exists for stays in view. The basket column scrolls
+   when a shop's tender grid or a long basket makes it tall, and a cashier must
+   not have to scroll to find the button that ends the sale — in English the
+   tender labels are taller than in Arabic, which is what pushed it off screen.
+   The padding under the column is what lets the last row scroll clear of the
+   pinned button instead of ending up underneath it. */
+.pos-till__cart-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.pos-complete {
+  flex: none;
+  /* The basket scrolls above this line, so the edge needs to read as an edge:
+     a soft shadow says "there is more up there" without covering a row. */
+  box-shadow: 0 -6px 12px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+}

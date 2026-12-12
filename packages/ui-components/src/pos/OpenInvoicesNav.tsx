@@ -1,7 +1,8 @@
 import { Icon } from '../components/Icon';
-import { useT } from '../i18n';
+import { useLocale, useT } from '../i18n';
+import { numeralsForLocale } from '../money';
 import type { OpenInvoiceSummary } from '@packages/domain-sales';
-import { invoiceSummaryLine, openInvoicesLabel } from './format';
+import { invoiceSummaryLine, localCount, openInvoicesLabel } from './format';
 
 /**
  * The one control that reaches everything still open on this till.
@@ -20,19 +21,21 @@ export function OpenInvoicesButton({
   onOpen: () => void;
 }) {
   const t = useT();
+  const { locale } = useLocale();
+  const numerals = numeralsForLocale(locale);
   if (count <= 0) return null;
   return (
     <button
       type="button"
       className="pos-open-invoices"
       onClick={onOpen}
-      aria-label={t('pos.openInvoices.openList', { count })}
+      aria-label={t('pos.openInvoices.openList', { count: localCount(count, numerals) })}
       data-open-invoices={count}
     >
       <Icon name="receipt" size={20} />
-      <span>{openInvoicesLabel(t, count)}</span>
+      <span>{openInvoicesLabel(t, count, numerals)}</span>
       <span className="pos-open-invoices__count" aria-hidden="true">
-        {count}
+        {localCount(count, numerals)}
       </span>
     </button>
   );
@@ -53,6 +56,7 @@ export function OpenInvoiceTabs({
   onSelect,
   onNew,
   money,
+  numerals,
 }: {
   summaries: OpenInvoiceSummary[];
   currentId: string;
@@ -60,6 +64,8 @@ export function OpenInvoiceTabs({
   onNew: () => void;
   /** The screen's money formatter: the company's currency, the locale's numerals. */
   money: (piasters: number) => string;
+  /** The digit shapes the language uses, for the clock on a tab. */
+  numerals: 'arabic-indic' | 'latin';
 }) {
   const t = useT();
   // With one invoice there is nothing to navigate between, and a row of one tab
@@ -81,11 +87,11 @@ export function OpenInvoiceTabs({
                 onClick={() => onSelect(summary.id)}
               >
                 <span className="pos-invoice-tab__name">
-                  {t('pos.openInvoices.tab', { number: index + 1 })}
+                  {t('pos.openInvoices.tab', { number: localCount(index + 1, numerals) })}
                   {summary.customerName ? ` · ${summary.customerName}` : ''}
                 </span>
                 <span className="pos-invoice-tab__meta">
-                  {invoiceSummaryLine(t, summary)} · {money(summary.totalPiasters)}
+                  {invoiceSummaryLine(t, summary, numerals)} · {money(summary.totalPiasters)}
                 </span>
               </button>
             );

@@ -23,8 +23,8 @@ import {
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
 import { summarize, totalsOf, type OpenInvoice } from '@packages/domain-sales';
-import { useMoney, numeralsForLocale } from '../../money';
-import { decimalInput } from '../../pos/format';
+import { numeralsForLocale, useMoney } from '../../money';
+import { decimalInput, localCount } from '../../pos/format';
 import { useHardware, usePlatform } from '../../platform';
 import { useSessionPermissions } from '../../permissions/session-permissions';
 import { useOpenInvoices } from '../../pos/useOpenInvoices';
@@ -132,6 +132,9 @@ export function PosScreen() {
     const t = useT();
     const { locale } = useLocale();
     const shopLocale = locale;
+    // The language decides the digit shapes on this screen: Arabic-Indic in
+    // Arabic, Latin in English. Direction is the shell's job, not the till's.
+    const numerals = numeralsForLocale(locale);
     const hardware = useHardware();
     // The shell composes the print service; the screen only picks the document.
     const printService = usePlatform().print;
@@ -308,7 +311,7 @@ export function PosScreen() {
             {
                 company: {
                     companyName: tenantDisplayName,
-                    branchName: currentShift?.id ?? 'Branch',
+                    branchName: currentShift?.id ?? t('pos.branchFallback'),
                 },
                 // Everything the paper says follows the company: its language,
                 // its numerals, its money, its clock.
@@ -471,6 +474,9 @@ export function PosScreen() {
     const summaries = till.invoices.map(summarize);
     const currentIndex = Math.max(0, summaries.findIndex((summary) => summary.id === invoice.id));
 
+    // Direction and lang come from the shell, which reads the company's
+    // language: the till lays itself out from the document rather than setting
+    // a second direction of its own.
     return (
         <div className="pos-till">
             {/* The band carries the shop's identity, the way the invoice and the
@@ -479,7 +485,7 @@ export function PosScreen() {
                 <div className="pos-till__identity">
                     <span className="pos-till__brand">{tenantDisplayName}</span>
                     <span className="pos-till__sub">
-                        {t('pos.register')} · {t('pos.openInvoices.current', { number: currentIndex + 1 })}
+                        {t('pos.register')} · {t('pos.openInvoices.current', { number: localCount(currentIndex + 1, numerals) })}
                     </span>
                 </div>
                 <div className="pos-till__actions">
@@ -523,6 +529,7 @@ export function PosScreen() {
                 onSelect={till.selectInvoice}
                 onNew={till.startInvoice}
                 money={money}
+                numerals={numerals}
             />
 
             <div className="pos-till__body">
@@ -596,8 +603,9 @@ export function PosScreen() {
                 <aside className="pos-till__cart">
                     <h3 className="pos-till__section-title">
                         {t('pos.cart')}
-                        <span className="pos-till__count">{cart.length}</span>
+                        <span className="pos-till__count">{localCount(cart.length, numerals)}</span>
                     </h3>
+                    <div className="pos-till__cart-scroll">
                     {cart.length === 0 && (
                         <div className="card" style={{ padding: 'var(--space-4)', textAlign: 'center' }} role="status">
                             <p style={{ margin: 0, fontWeight: 600 }}>{t('pos.noItems')}</p>
@@ -665,7 +673,12 @@ export function PosScreen() {
                     </div>
                     <div className="row" style={{ justifyContent: 'space-between' }}>
                         <span>{t('pos.discount')}</span>
-                        <span className="num">−{money(discountPiasters)}</span>
+                        {/* A minus in front of a zero is a question the cashier has
+                            to answer ("did something come off?"). Show it only when
+                            something did. */}
+                        <span className="num">
+                          {discountPiasters > 0 ? `−${money(discountPiasters)}` : money(0)}
+                        </span>
                     </div>
                     <div className="pos-till__total">
                         <span>{t('pos.total')}</span>
@@ -724,6 +737,8 @@ export function PosScreen() {
                             <span className="num">{money(changePiasters)}</span>
                         </div>
                     )}
+
+                    </div>
 
                     {/* The one obvious action on this screen. */}
                     <button
@@ -824,6 +839,7 @@ export function PosScreen() {
                 onSelect={till.selectInvoice}
                 onDiscard={till.discardInvoice}
                 money={money}
+                numerals={numerals}
                 onNew={() => {
                     till.startInvoice();
                     setShowOpenInvoices(false);
@@ -844,6 +860,7 @@ export function PosScreen() {
                 busy={salesStatus === 'loading'}
                 error={shiftError}
                 money={money}
+                numerals={numerals}
             />
 
             <DigitalReceiptModal

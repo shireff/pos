@@ -39,8 +39,8 @@ describe('the control that opens the list', () => {
   it('names the count in Arabic, in the form that matches the number', () => {
     expect(render(<OpenInvoicesButton count={1} onOpen={() => {}} />)).toContain('فاتورة واحدة مفتوحة');
     expect(render(<OpenInvoicesButton count={2} onOpen={() => {}} />)).toContain('فاتورتان مفتوحتان');
-    expect(render(<OpenInvoicesButton count={3} onOpen={() => {}} />)).toContain('3 فواتير مفتوحة');
-    expect(render(<OpenInvoicesButton count={12} onOpen={() => {}} />)).toContain('12 فاتورة مفتوحة');
+    expect(render(<OpenInvoicesButton count={3} onOpen={() => {}} />)).toContain('٣ فواتير مفتوحة');
+    expect(render(<OpenInvoicesButton count={12} onOpen={() => {}} />)).toContain('١٢ فاتورة مفتوحة');
   });
 
   it('carries the number itself, so the eye finds it without reading', () => {
@@ -59,6 +59,7 @@ describe('moving between the invoices that are open', () => {
         onSelect={() => {}}
         onNew={() => {}}
         money={(piasters) => (piasters / 100).toFixed(2)}
+        numerals="arabic-indic"
       />,
     );
     expect(html).not.toContain('role="tab"');
@@ -73,10 +74,11 @@ describe('moving between the invoices that are open', () => {
         onSelect={() => {}}
         onNew={() => {}}
         money={(piasters) => (piasters / 100).toFixed(2)}
+        numerals="arabic-indic"
       />,
     );
-    expect(html).toContain('فاتورة 1');
-    expect(html).toContain('فاتورة 2');
+    expect(html).toContain('فاتورة ١');
+    expect(html).toContain('فاتورة ٢');
     expect(html).toContain('منى');
     expect(html).toContain('12.50');
     expect(html).toContain('is-active');
@@ -97,6 +99,7 @@ describe('the list itself', () => {
           onDiscard={() => {}}
           onNew={() => {}}
           money={(piasters) => (piasters / 100).toFixed(2)}
+        numerals="arabic-indic"
         />,
       ),
     ).toBe('');
@@ -114,9 +117,10 @@ describe('the list itself', () => {
         onDiscard={() => {}}
         onNew={() => {}}
         money={(piasters) => (piasters / 100).toFixed(2)}
+        numerals="arabic-indic"
       />,
     );
-    expect(html).toContain('مقدرناش نفتح 2 فاتورة');
+    expect(html).toContain('مقدرناش نفتح ٢ فاتورة');
   });
 
   it('offers the way out when there is nothing open', () => {
@@ -131,6 +135,7 @@ describe('the list itself', () => {
         onDiscard={() => {}}
         onNew={() => {}}
         money={(piasters) => (piasters / 100).toFixed(2)}
+        numerals="arabic-indic"
       />,
     );
     expect(html).toContain('مفيش فواتير مفتوحة');

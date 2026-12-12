@@ -3,7 +3,7 @@ import type { OpenInvoiceSummary } from '@packages/domain-sales';
 import { Field, Modal } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { useT } from '../i18n';
-import { invoiceSummaryLine } from './format';
+import { invoiceSummaryLine, localCount } from './format';
 
 /**
  * Closing the shift, and the invoices that would otherwise be lost with it.
@@ -30,6 +30,7 @@ export function ShiftCloseDialog({
   busy,
   error,
   money,
+  numerals,
 }: {
   open: boolean;
   onClose: () => void;
@@ -45,6 +46,8 @@ export function ShiftCloseDialog({
   error: string | null;
   /** The screen's money formatter: the company's currency, the locale's numerals. */
   money: (piasters: number) => string;
+  /** The digit shapes the language uses, for the clock on a row. */
+  numerals: 'arabic-indic' | 'latin';
 }) {
   const t = useT();
   const blocked = summaries.length > 0;
@@ -96,7 +99,7 @@ export function ShiftCloseDialog({
         <div className="alert alert-error" role="alert">
           <Icon name="alert-triangle" size={18} />
           <div>
-            <div>{t('pos.shiftClose.blocked', { count: summaries.length })}</div>
+            <div>{t('pos.shiftClose.blocked', { count: localCount(summaries.length, numerals) })}</div>
             <div>{t('pos.shiftClose.blockedHint')}</div>
           </div>
         </div>
@@ -107,8 +110,8 @@ export function ShiftCloseDialog({
           {summaries.map((summary, index) => (
             <li key={summary.id} className="pos-open-invoices-row">
               <div className="pos-open-invoices-row__main">
-                <strong>{t('pos.openInvoices.tab', { number: index + 1 })}</strong>
-                <span className="section-label">{invoiceSummaryLine(t, summary)}</span>
+                <strong>{t('pos.openInvoices.tab', { number: localCount(index + 1, numerals) })}</strong>
+                <span className="section-label">{invoiceSummaryLine(t, summary, numerals)}</span>
                 <span className="section-label">
                   {summary.customerName ?? t('pos.openInvoices.noCustomer')}
                 </span>
