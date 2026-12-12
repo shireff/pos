@@ -38,12 +38,12 @@ export function tenantBaseDomain(): string | null {
 }
 
 /** The canonical web link for a tenant, as the master panel shows it. */
-export function tenantLink(slug: string): string {
+export function tenantLink(slug: string): string | null {
   const baseDomain = tenantBaseDomain();
   if (!baseDomain) {
-    // No domain configured yet: the link is still expressed the same way, against
-    // a placeholder the deployment fills in, rather than inventing a second shape.
-    return `https://${slug}.<tenant-domain>`;
+    // No domain configured: there is no link yet, and a placeholder handed to the
+    // master would be sent to a client as if it were one. Null says "not yet".
+    return null;
   }
   return TenantSlug.reconstitute(slug).toLink(baseDomain);
 }
