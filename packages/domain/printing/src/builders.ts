@@ -32,6 +32,7 @@ import {
   type PrintTotalRow,
   type NumeralSystem,
 } from './document';
+import type { TenantPrintTemplate } from './template';
 
 /** Field labels a printed document needs, per language. */
 export interface PrintLabels {
@@ -148,6 +149,12 @@ export interface DocumentContext {
    * a setting, never a value read off a screen.
    */
   readonly vatRatePercent?: number;
+  /**
+   * The tenant's own layout for this document. The builder puts it on the
+   * document, so every renderer — thermal, paper, PDF, the editor's preview —
+   * prints the owner's layout without being told about it separately.
+   */
+  readonly template?: TenantPrintTemplate;
 }
 
 function documentId(kind: DocumentKind, reference: string, issuedAt: string): string {
@@ -179,10 +186,11 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
     sku: line.sku,
   }));
   const meta: PrintMetaField[] = [
-    { label: labels.order, value: source.orderId },
-    { label: labels.date, value: '' }, // filled by the renderer from issuedAt so digits follow `numerals`
+    { key: 'order', label: labels.order, value: source.orderId },
+    // filled by the renderer from issuedAt so digits follow `numerals`
+    { key: 'date', label: labels.date, value: '' },
   ];
-  if (source.cashierId) meta.push({ label: labels.cashier, value: source.cashierId });
+  if (source.cashierId) meta.push({ key: 'cashier', label: labels.cashier, value: source.cashierId });
 
   return {
     id: documentId('receipt-80mm', source.orderId, source.createdAt),
@@ -210,6 +218,7 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
         labels,
       }),
     },
+    ...(context.template ? { layout: context.template } : {}),
     footer: buildFooter({
       company: context.company,
       notes: footerNotes(context),
@@ -230,8 +239,11 @@ function invoiceDocumentUnchecked(
 ): PrintDocument {
   const labels = context.labels ?? labelsFor(context.locale);
   const kind: DocumentKind = paper === 'A4' ? 'invoice-a4' : 'invoice-a5';
-  const meta: PrintMetaField[] = [{ label: labels.order, value: source.orderId }, { label: labels.date, value: '' }];
-  if (source.cashierId) meta.push({ label: labels.cashier, value: source.cashierId });
+  const meta: PrintMetaField[] = [
+    { key: 'order', label: labels.order, value: source.orderId },
+    { key: 'date', label: labels.date, value: '' },
+  ];
+  if (source.cashierId) meta.push({ key: 'cashier', label: labels.cashier, value: source.cashierId });
 
   return {
     id: documentId(kind, source.orderId, source.createdAt),
@@ -265,6 +277,7 @@ function invoiceDocumentUnchecked(
         labels,
       }),
     },
+    ...(context.template ? { layout: context.template } : {}),
     footer: buildFooter({
       company: context.company,
       notes: footerNotes(context),
@@ -313,8 +326,8 @@ export function buildReportDocument(source: ReportSource, context: DocumentConte
     issuedAt: source.generatedAt,
     timeZone: context.timeZone,
     meta: [
-      { label: labels.period, value: source.period },
-      { label: labels.date, value: '' },
+      { key: 'period', label: labels.period, value: source.period },
+      { key: 'date', label: labels.date, value: '' },
     ],
     body: {
       type: 'table',
@@ -322,6 +335,7 @@ export function buildReportDocument(source: ReportSource, context: DocumentConte
       rows,
       totals: source.totals,
     },
+    ...(context.template ? { layout: context.template } : {}),
     footer: buildFooter({ company: context.company, notes: footerNotes(context) }),
   };
 }

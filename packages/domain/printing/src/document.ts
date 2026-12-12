@@ -13,6 +13,7 @@
  * presentation-form glyphs, code-page bytes or per-printer commands. Shaping and
  * bidi are the renderer's job (see packages/infrastructure/printing).
  */
+import type { TenantPrintTemplate } from './template';
 
 /** The four printable outputs the product supports. */
 export type DocumentKind = 'receipt-80mm' | 'invoice-a4' | 'invoice-a5' | 'report';
@@ -70,6 +71,14 @@ export interface PrintLineItem {
 /** A money row in the totals block. */
 export interface PrintTotalRow {
   readonly kind: 'subtotal' | 'discount' | 'taxable-base' | 'tax' | 'grand-total' | 'other';
+  /**
+   * Type-size multiplier for this row, from the tenant's layout. A shop that
+   * wants its total readable from the counter sets it here, once, and every
+   * output obeys: paper, PDF, preview and the screen copy.
+   */
+  readonly scale?: number;
+  /** Print this row in bold, from the tenant's layout. */
+  readonly bold?: boolean;
   /** Already-translated label, e.g. "الإجمالي". */
   readonly label: string;
   readonly valuePiasters: number;
@@ -84,6 +93,8 @@ export interface PrintTotalRow {
 /** A column of a tabular (report) body. */
 export interface PrintTableColumn {
   readonly key: string;
+  /** Type-size multiplier for this column, from the tenant's layout. */
+  readonly scale?: number;
   /** Already-translated header label. */
   readonly label: string;
   /** Share of the available width; normalised by the renderer. */
@@ -107,6 +118,12 @@ export type PrintBody =
 
 /** A label/value pair in the document header block (order no, date, cashier…). */
 export interface PrintMetaField {
+  /**
+   * What this row is, so a tenant's layout can hide or rename one without
+   * depending on where it sits in the list: `order`, `date`, `cashier`, or a
+   * report's `period`. A row with no key is printed as the document built it.
+   */
+  readonly key?: string;
   readonly label: string;
   readonly value: string;
 }
@@ -158,6 +175,12 @@ export interface PrintDocument {
    * submission lane would send cannot differ.
    */
   readonly fiscalQr?: { readonly payload: string; readonly caption?: string };
+  /**
+   * The tenant's layout for this document, when they have one. The renderers
+   * walk it; absent means the standard layout, so a caller that knows nothing
+   * about layouts still prints the way the product ships.
+   */
+  readonly layout?: TenantPrintTemplate;
 }
 
 /** Direction implied by a locale. Arabic is RTL; every other locale is LTR. */
