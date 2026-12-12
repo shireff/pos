@@ -167,7 +167,7 @@ export class MongoTenantProvisioning implements TenantProvisioningPorts {
         $setOnInsert: {
           _id: `sub_${companyId}`,
           company_id: companyId,
-          status: 'trial',
+          status: 'trialing',
           trial_started_at: now,
           trial_ends_at: trialEndsAt,
           created_at: now,
