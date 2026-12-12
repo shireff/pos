@@ -128,6 +128,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '025_offline_pin_lockout',
     note: 'Offline PIN sign-in: the hash lives on the user, with failed attempts and a lockout expiry that survives a restart.',
   },
+  {
+    name: '026_licensing_schema',
+    note: 'Licensing: the licenses collection, a unique license number and one active license per company.',
+  },
 ];
 
 /**
