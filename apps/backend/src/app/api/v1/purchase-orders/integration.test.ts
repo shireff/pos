@@ -1,6 +1,6 @@
 /**
  * Integration tests for the purchase-orders API covering the critical flows
- * described in plan/phase-06-inventory/TESTS.md: create (draft), create +
+ * described in plan/phase-06-purchases/TESTS.md: create (draft), create +
  * auto-submit above threshold (pending_approval), approve, receive (stock
  * movement + discrepancy), and OCR extraction stub.
  *
