@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../../../../lib/inventory-permissions';
@@ -17,7 +18,7 @@ export async function POST(
     const body = await request.json();
     const command = new ApproveTransferCommand(transferRepo);
     const result = await command.execute({
-      companyId: body.companyId ?? 'company-1',
+      companyId: getCompanyId(request),
       transferId: id,
       approvedByUserId: body.approvedByUserId,
     });

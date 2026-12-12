@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { GetLoyaltyHistoryQuery } from '@packages/application-crm';
 import { assertCustomersPermission } from '../../../../../../../lib/customers-permissions';
@@ -13,7 +14,7 @@ export async function GET(
     await assertCustomersPermission(request, 'customers.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const limit = Number(url.searchParams.get('limit') ?? 50);
     const offset = Number(url.searchParams.get('offset') ?? 0);
 

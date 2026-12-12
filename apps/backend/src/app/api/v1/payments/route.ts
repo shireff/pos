@@ -43,8 +43,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     await assertSalesPermission(request, 'payments.provider.configure');
-
-    const url = new URL(request.url);
     const companyId = getCompanyId(request);
 
     const repos = getSalesRepos();

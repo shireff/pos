@@ -6,7 +6,7 @@ import {
   MongoCategoryRepository,
   MongoProductRepository,
 } from '../../../../../lib/mongo-catalog-repository';
-import { getAuthContext } from '../../../../../lib/auth';
+import { getCompanyId } from '../../../../../lib/auth';
 
 function serializeProduct(product: {
   id: string;
@@ -41,11 +41,8 @@ function serializeProduct(product: {
 }
 
 function resolveCompanyId(request: NextRequest): string {
-  try {
-    return getAuthContext(request).companyId;
-  } catch {
-    return 'company-1';
-  }
+  // 401 when there is no verified tenant token; never a default company.
+  return getCompanyId(request);
 }
 
 export async function GET(

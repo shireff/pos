@@ -31,3 +31,17 @@ export function getAuthContext(request: NextRequest): AuthContext {
     branchRoles: payload.branchRoles,
   };
 }
+
+/**
+ * The company the caller is acting for. Always from the verified token: a
+ * company id taken from a query parameter, a body field or a header lets any
+ * caller read or write another tenant's data.
+ */
+export function getCompanyId(request: NextRequest): string {
+  return getAuthContext(request).companyId;
+}
+
+/** The acting user. Never from a header or a body field. */
+export function getActorId(request: NextRequest): string {
+  return getAuthContext(request).userId;
+}

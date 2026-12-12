@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { UpdateUnitUseCase } from '@packages/application-catalog';
 import { assertCatalogPermission } from '../../../../../lib/catalog-permissions';
@@ -40,7 +41,7 @@ export async function PATCH(
     const repo = new MongoUnitRepository();
     const useCase = new UpdateUnitUseCase(repo);
     const { unit } = await useCase.execute({
-      companyId: parsed.data.companyId ?? 'company-1',
+      companyId: getCompanyId(request),
       unitId: id,
       name: parsed.data.name,
       abbreviation: parsed.data.abbreviation,

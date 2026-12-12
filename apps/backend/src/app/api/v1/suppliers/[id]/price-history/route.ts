@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { GetSupplierPriceHistoryQuery } from '@packages/application-purchasing';
 import { assertSuppliersPermission } from '../../../../../../lib/suppliers-permissions';
@@ -13,7 +14,7 @@ export async function GET(
     await assertSuppliersPermission(request, 'suppliers.performance.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const productId = url.searchParams.get('productId') ?? undefined;
     const limit = url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : 50;
     const offset = url.searchParams.get('offset') ? Number(url.searchParams.get('offset')) : 0;

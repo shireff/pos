@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { ApprovePurchaseOrderCommand } from '@packages/application-purchasing';
 import { assertPurchasingPermission, getActorId } from '../../../../../../lib/purchasing-permissions';
@@ -13,8 +14,7 @@ export async function POST(
     await assertPurchasingPermission(request, 'purchasing.approve');
 
     const { id } = await context.params;
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const repo = new MongoPurchaseOrderRepository();
     const po = await repo.findById(id, companyId);

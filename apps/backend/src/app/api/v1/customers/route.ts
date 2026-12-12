@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateCustomerCommand,
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertCustomersPermission(request, 'customers.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const parsed = SearchCustomersSchema.safeParse({
       query: url.searchParams.get('query') ?? undefined,
       status: url.searchParams.get('status') ?? undefined,
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const repo = new MongoCustomerRepository();
     const command = new CreateCustomerCommand(repo);
     const customer = await command.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       name: data.name,
       phone: data.phone,
       email: data.email,

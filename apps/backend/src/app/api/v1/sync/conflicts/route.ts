@@ -1,11 +1,11 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMongoDb } from '@packages/infrastructure-mongodb';
 import { MongoConflictRepository } from '@packages/infrastructure-sync';
 import { SyncConflictsQuerySchema } from '../schemas';
 
 function companyIdFrom(request: NextRequest): string {
-  const url = new URL(request.url);
-  return url.searchParams.get('companyId') ?? 'company-1';
+  return getCompanyId(request);
 }
 
 /** GET /v1/sync/conflicts — paginated unresolved conflicts. */

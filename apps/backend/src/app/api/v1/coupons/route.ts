@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateCouponCommand,
@@ -14,9 +15,7 @@ const repo = new MongoCouponRepository();
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     await assertPromotionsPermission(request, 'promotions.coupon.view');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const coupons = await repo.findByCompany(companyId);
 
@@ -40,7 +39,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const command = new CreateCouponCommand(repo);
     const coupon = await command.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       code: parsed.data.code.toUpperCase(),
       discountType: parsed.data.discountType,
       amount: parsed.data.amount,

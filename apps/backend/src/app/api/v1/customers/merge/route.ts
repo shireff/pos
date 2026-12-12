@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { MergeCustomersCommand } from '@packages/application-crm';
 import { assertCustomersPermission } from '../../../../../lib/customers-permissions';
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const repo = new MongoCustomerRepository();
     const command = new MergeCustomersCommand(repo);
     const result = await command.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       sourceId: parsed.data.sourceId,
       targetId: parsed.data.targetId,
       performedByUserId: 'system',

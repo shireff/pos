@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreatePurchaseOrderCommand,
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertPurchasingPermission(request, 'purchasing.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const filter = {
       status: url.searchParams.get('status') ?? undefined,
       supplierId: url.searchParams.get('supplierId') ?? undefined,

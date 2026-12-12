@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthContext } from '../../../../../../lib/auth';
+import { getCompanyId } from '../../../../../../lib/auth';
 import { getMongoDb } from '../../../../../../lib/cloud-db';
 import { handleApiError } from '../../../../../../lib/errors';
 
@@ -10,12 +10,7 @@ export async function GET(
   try {
     const { id } = await context.params;
 
-    let companyId = 'company-1';
-    try {
-      companyId = getAuthContext(request).companyId;
-    } catch {
-      /* no-op */
-    }
+    const companyId = getCompanyId(request);
 
     const db = await getMongoDb();
 

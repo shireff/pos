@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { ApprovePriceChangeCommand } from '@packages/application-tax';
 import { MongoPriceChangeRepository } from '@packages/infrastructure-mongodb';
@@ -25,7 +26,7 @@ export async function POST(
     const command = new ApprovePriceChangeCommand(repo);
     const priceChange = await command.execute({
       id: parsed.data.id,
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       approvedByUserId: 'system',
     });
 

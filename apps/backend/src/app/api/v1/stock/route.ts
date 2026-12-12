@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, ValidationError } from '../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../lib/inventory-permissions';
@@ -32,14 +33,14 @@ const AdjustStockSchema = z.object({
 });
 
 const StockLevelsQuerySchema = z.object({
-  companyId: z.string().min(1).default('company-1'),
+  companyId: z.string().min(1).optional(),
   warehouseId: z.string().uuid().optional(),
   productId: z.string().uuid().optional(),
   belowReorder: z.string().optional(),
 });
 
 const StockMovementsQuerySchema = z.object({
-  companyId: z.string().min(1).default('company-1'),
+  companyId: z.string().min(1).optional(),
   productId: z.string().uuid().optional(),
   warehouseId: z.string().uuid().optional(),
   eventType: z.string().optional(),
@@ -72,12 +73,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     await assertInventoryPermission(request, 'inventory.view');
 
+    const companyId = getCompanyId(request);
+
     const url = new URL(request.url);
     const type = url.searchParams.get('type');
 
     if (type === 'levels') {
       const parsed = StockLevelsQuerySchema.safeParse({
-        companyId: url.searchParams.get('companyId') ?? undefined,
+        companyId,
         warehouseId: url.searchParams.get('warehouseId') ?? undefined,
         productId: url.searchParams.get('productId') ?? undefined,
         belowReorder: url.searchParams.get('belowReorder') ?? undefined,
@@ -87,14 +90,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
 
       const command = new GetStockLevelsQuery(stockItemRepo);
-      const items = await command.execute(parsed.data);
+      const items = await command.execute({ ...parsed.data, companyId });
 
       return NextResponse.json({ success: true, data: items }, { status: 200 });
     }
 
     if (type === 'movements') {
       const parsed = StockMovementsQuerySchema.safeParse({
-        companyId: url.searchParams.get('companyId') ?? undefined,
+        companyId,
         productId: url.searchParams.get('productId') ?? undefined,
         warehouseId: url.searchParams.get('warehouseId') ?? undefined,
         eventType: url.searchParams.get('eventType') ?? undefined,
@@ -110,6 +113,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const query = new GetStockMovementsQuery(movementRepo);
       const result = await query.execute({
         ...parsed.data,
+        companyId,
         eventType: parsed.data.eventType
           ? (parsed.data.eventType as StockEventType)
           : undefined,

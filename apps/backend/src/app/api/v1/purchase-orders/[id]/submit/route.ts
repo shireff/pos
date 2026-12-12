@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { SubmitForApprovalCommand } from '@packages/application-purchasing';
 import { assertPurchasingPermission } from '../../../../../../lib/purchasing-permissions';
@@ -13,8 +14,7 @@ export async function POST(
     await assertPurchasingPermission(request, 'purchasing.create');
 
     const { id } = await context.params;
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     let threshold = Number(process.env.PURCHASE_AUTO_APPROVE_THRESHOLD_PIASTERS ?? '0');
     try {

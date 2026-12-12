@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateDiscountRuleCommand,
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertPromotionsPermission(request, 'promotions.discount.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const type = url.searchParams.get('type') ?? undefined;
     const isActive = url.searchParams.get('isActive') ? url.searchParams.get('isActive') === 'true' : undefined;
 
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const command = new CreateDiscountRuleCommand(repo);
     const discount = await command.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       name: parsed.data.name,
       type: parsed.data.type,
       ruleJson: parsed.data.ruleJson,
@@ -74,7 +75,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     const command = new UpdateDiscountRuleCommand(repo);
     const discount = await command.execute({
       id: parsed.data.id,
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       name: parsed.data.name,
       ruleJson: parsed.data.ruleJson,
       priority: parsed.data.priority,

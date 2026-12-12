@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../../lib/inventory-permissions';
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       stockItemRepo,
     );
     const result = await command.execute({
-      companyId: body.companyId ?? 'company-1',
+      companyId: getCompanyId(request),
       fromWarehouseId: body.fromWarehouseId,
       toWarehouseId: body.toWarehouseId,
       requestedByUserId: body.requestedByUserId ?? 'user-1',

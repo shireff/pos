@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthContext } from '../../../../lib/auth';
+import { getAuthContext, getCompanyId } from '../../../../lib/auth';
 import { getActorId } from '../../../../lib/purchasing-permissions';
 import { handleApiError } from '../../../../lib/errors';
 import { MongoNotificationPreferenceRepository } from '@packages/infrastructure-mongodb';
@@ -27,11 +27,10 @@ function asEnum<T extends string>(value: unknown, allowed: T[]): T | null {
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    let companyId = 'company-1';
+    const companyId = getCompanyId(request);
     let userId = getActorId(request);
     try {
       const ctx = getAuthContext(request);
-      companyId = ctx.companyId ?? companyId;
       userId = ctx.userId ?? userId;
     } catch {
       // fall back to defaults when no auth context
@@ -51,11 +50,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  */
 export async function PUT(request: NextRequest): Promise<NextResponse> {
   try {
-    let companyId = 'company-1';
+    const companyId = getCompanyId(request);
     let userId = getActorId(request);
     try {
       const ctx = getAuthContext(request);
-      companyId = ctx.companyId ?? companyId;
       userId = ctx.userId ?? userId;
     } catch {
       // fall back to defaults when no auth context

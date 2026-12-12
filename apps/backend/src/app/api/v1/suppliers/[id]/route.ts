@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   GetSupplierQuery,
@@ -20,9 +21,7 @@ export async function GET(
   try {
     const { id } = await params;
     await assertSuppliersPermission(request, 'suppliers.view');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const repo = new MongoSupplierRepository();
     const ledgerRepo = new MongoSupplierLedgerEntryRepository();
@@ -47,9 +46,7 @@ export async function PATCH(
   try {
     const { id } = await params;
     await assertSuppliersPermission(request, 'suppliers.edit');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const body: unknown = await request.json();
     const parsed = UpdateSupplierSchema.safeParse(body);
@@ -78,9 +75,7 @@ export async function DELETE(
   try {
     const { id } = await params;
     await assertSuppliersPermission(request, 'suppliers.edit');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const repo = new MongoSupplierRepository();
     const command = new DeactivateSupplierCommand(repo);

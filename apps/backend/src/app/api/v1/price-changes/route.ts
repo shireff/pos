@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   RequestPriceChangeCommand,
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const command = new RequestPriceChangeCommand(repo);
     const priceChange = await command.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       productId: parsed.data.productId,
       variantId: parsed.data.variantId,
       oldPricePiasters: parsed.data.oldPricePiasters,

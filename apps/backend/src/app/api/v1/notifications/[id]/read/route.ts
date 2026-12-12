@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthContext } from '../../../../../../lib/auth';
+import { getAuthContext, getCompanyId } from '../../../../../../lib/auth';
 import { getActorId } from '../../../../../../lib/purchasing-permissions';
 import { handleApiError, NotFoundError } from '../../../../../../lib/errors';
 import { MongoNotificationRepository } from '@packages/infrastructure-mongodb';
@@ -13,11 +13,10 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id } = await context.params;
-    let companyId = 'company-1';
+    const companyId = getCompanyId(request);
     let userId = getActorId(request);
     try {
       const ctx = getAuthContext(request);
-      companyId = ctx.companyId ?? companyId;
       userId = ctx.userId ?? userId;
     } catch {
       // fall back to defaults when no auth context

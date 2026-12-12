@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateTaxRuleCommand,
@@ -14,9 +15,7 @@ const repo = new MongoTaxRuleRepository();
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     await assertTaxPermission(request, 'tax.rules.view');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const rules = await repo.findByCompany(companyId, { isActive: true });
 
@@ -40,7 +39,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const command = new CreateTaxRuleCommand(repo);
     const taxRule = await command.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       name: parsed.data.name,
       rateBasisPoints: parsed.data.rateBasisPoints,
       appliesTo: parsed.data.appliesTo,

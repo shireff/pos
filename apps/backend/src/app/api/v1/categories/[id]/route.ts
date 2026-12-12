@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { UpdateCategoryUseCase, DeleteCategoryUseCase } from '@packages/application-catalog';
 import { assertCatalogPermission } from '../../../../../lib/catalog-permissions';
@@ -24,7 +25,7 @@ export async function PATCH(
     const repo = new MongoCategoryRepository();
     const useCase = new UpdateCategoryUseCase(repo);
     const { category } = await useCase.execute({
-      companyId: body.companyId ?? 'company-1',
+      companyId: getCompanyId(request),
       categoryId: id,
       name: body.name,
       sortOrder: body.sortOrder,
@@ -53,8 +54,7 @@ export async function DELETE(
     await assertCatalogPermission(request, 'catalog.delete');
 
     const { id } = await context.params;
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const categoryRepo = new MongoCategoryRepository();
     const productRepo = new MongoProductRepository();

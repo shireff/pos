@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { UpdatePurchaseOrderCommand } from '@packages/application-purchasing';
 import { assertPurchasingPermission } from '../../../../../lib/purchasing-permissions';
@@ -14,8 +15,7 @@ export async function GET(
     await assertPurchasingPermission(request, 'purchasing.view');
 
     const { id } = await context.params;
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const repo = new MongoPurchaseOrderRepository();
     const po = await repo.findById(id, companyId);
@@ -35,8 +35,7 @@ export async function PATCH(
     await assertPurchasingPermission(request, 'purchasing.edit');
 
     const { id } = await context.params;
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const body: unknown = await request.json();
     const parsed = UpdatePurchaseOrderSchema.safeParse(body);

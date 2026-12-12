@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { ForbiddenError } from './errors';
-import { getAuthContext } from './auth';
+import { getActorId, getAuthContext, getCompanyId } from './auth';
 
 /**
  * Asserts that the authenticated user has the required sales permission.
@@ -24,19 +24,7 @@ export async function assertSalesPermission(
 }
 
 /** Best-effort extraction of the acting user id from the auth context. */
-export function getActorId(request: NextRequest): string {
-  try {
-    const ctx = getAuthContext(request);
-    if (ctx.userId) return ctx.userId;
-  } catch {
-    // ignore
-  }
-  return 'system';
-}
+export { getActorId };
 
 /** Extracts the company id from auth context, falling back to a header/body default. */
-export function getCompanyId(request: NextRequest): string {
-  // The company comes from the verified tenant token and nowhere else: not a
-  // query parameter, not a request body, not a header the client controls.
-  return getAuthContext(request).companyId;
-}
+export { getCompanyId };

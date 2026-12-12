@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateCategoryUseCase,
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertCatalogPermission(request, 'catalog.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const flat = url.searchParams.get('flat') === 'true';
 
     const repo = new MongoCategoryRepository();
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const repo = new MongoCategoryRepository();
     const useCase = new CreateCategoryUseCase(repo);
     const { category } = await useCase.execute({
-      companyId: body.companyId ?? 'company-1',
+      companyId: getCompanyId(request),
       name: body.name,
       parentId: body.parentId ?? null,
       sortOrder: body.sortOrder,

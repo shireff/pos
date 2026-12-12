@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { RecordSupplierPaymentCommand } from '@packages/application-purchasing';
 import { assertSuppliersPermission } from '../../../../../../lib/suppliers-permissions';
@@ -15,9 +16,7 @@ export async function POST(
   try {
     const { id } = await params;
     await assertSuppliersPermission(request, 'suppliers.ledger.record');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const body: unknown = await request.json();
     const parsed = RecordSupplierPaymentSchema.safeParse(body);

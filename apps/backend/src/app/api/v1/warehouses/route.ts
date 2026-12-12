@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../lib/inventory-permissions';
@@ -10,7 +11,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertInventoryPermission(request, 'inventory.view');
 
     const ctx = (request as any).auth ?? {};
-    const companyId = ctx.companyId ?? 'company-1';
+    const companyId = ctx.companyId;
     const warehouses = await repo.findByCompany(companyId);
 
     return NextResponse.json({ success: true, data: warehouses }, { status: 200 });
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     await assertInventoryPermission(request, 'inventory.batch.manage');
 
     const body = await request.json();
-    const companyId = body.companyId ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const { Warehouse } = await import('@packages/domain-inventory');
     const warehouse = Warehouse.create({

@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../../../../lib/inventory-permissions';
@@ -14,9 +15,8 @@ export async function POST(
     await assertInventoryPermission(request, 'inventory.transfer.create');
 
     const { id } = await context.params;
-    const body = await request.json();
     const command = new CancelTransferCommand(transferRepo);
-    const result = await command.execute({ companyId: body.companyId ?? 'company-1', transferId: id });
+    const result = await command.execute({ companyId: getCompanyId(request), transferId: id });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (error) {

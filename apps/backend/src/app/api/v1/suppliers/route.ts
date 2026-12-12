@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateSupplierCommand,
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertSuppliersPermission(request, 'suppliers.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const parsed = SearchSuppliersSchema.safeParse({
       query: url.searchParams.get('query') ?? undefined,
       isActive: url.searchParams.get('isActive') ? url.searchParams.get('isActive') === 'true' : undefined,
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const repo = new MongoSupplierRepository();
     const command = new CreateSupplierCommand(repo);
     const supplier = await command.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       name: data.name,
       phone: data.phone,
       email: data.email,

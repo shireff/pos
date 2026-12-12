@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { ValidateCouponCommand } from '@packages/application-promotions';
 import { MongoCouponRepository } from '@packages/infrastructure-mongodb';
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const command = new ValidateCouponCommand(repo);
     const result = await command.execute({
       code: parsed.data.code.toUpperCase(),
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       cartTotalPiasters: parsed.data.cartTotalPiasters,
       customerId: parsed.data.customerId,
       lineItems: parsed.data.lineItems?.map((l) => ({

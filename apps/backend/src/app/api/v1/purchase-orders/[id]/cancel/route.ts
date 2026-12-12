@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { CancelPurchaseOrderCommand } from '@packages/application-purchasing';
 import { assertPurchasingPermission } from '../../../../../../lib/purchasing-permissions';
@@ -14,8 +15,7 @@ export async function POST(
     await assertPurchasingPermission(request, 'purchasing.edit');
 
     const { id } = await context.params;
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const body: unknown = await request.json();
     const parsed = CancelPurchaseOrderSchema.safeParse(body);

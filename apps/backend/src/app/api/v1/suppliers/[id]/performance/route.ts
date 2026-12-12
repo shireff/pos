@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { GetSupplierPerformanceQuery } from '@packages/application-purchasing';
 import { assertSuppliersPermission } from '../../../../../../lib/suppliers-permissions';
@@ -16,7 +17,7 @@ export async function GET(
     await assertSuppliersPermission(request, 'suppliers.performance.view');
 
     const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const dateFrom = url.searchParams.get('dateFrom') ?? undefined;
     const dateTo = url.searchParams.get('dateTo') ?? undefined;
 

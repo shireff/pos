@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { ForbiddenError } from './errors';
-import { getAuthContext } from './auth';
+import { getActorId, getAuthContext, getCompanyId } from './auth';
 
 export async function assertReportsPermission(
   request: NextRequest,
@@ -17,13 +17,6 @@ export async function assertReportsPermission(
   throw new ForbiddenError(requiredPermission);
 }
 
-export function getActorId(request: NextRequest): string {
-  try { const ctx = getAuthContext(request); if (ctx.userId) return ctx.userId; } catch { /* empty */ }
-  return 'system';
-}
+export { getActorId };
 
-export function getCompanyId(request: NextRequest): string {
-  // The company comes from the verified tenant token and nowhere else: not a
-  // query parameter, not a request body, not a header the client controls.
-  return getAuthContext(request).companyId;
-}
+export { getCompanyId };

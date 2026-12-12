@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { DeactivateDiscountRuleCommand } from '@packages/application-promotions';
 import { MongoDiscountRepository } from '@packages/infrastructure-mongodb';
@@ -13,9 +14,7 @@ export async function POST(
   try {
     const { id } = await params;
     await assertPromotionsPermission(request, 'promotions.discount.edit');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const command = new DeactivateDiscountRuleCommand(repo);
     const discount = await command.execute({ id, companyId });

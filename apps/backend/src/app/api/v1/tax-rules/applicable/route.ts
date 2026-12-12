@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { GetApplicableTaxesQuery } from '@packages/application-tax';
 import { MongoTaxRuleRepository } from '@packages/infrastructure-mongodb';
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const query = new GetApplicableTaxesQuery(repo);
     const result = await query.execute({
-      companyId: 'company-1',
+      companyId: getCompanyId(request),
       productVariantIds: parsed.data.productVariantIds,
       categoryIds: parsed.data.categoryIds.map((c: string | null | undefined) => c ?? ''),
       subtotalPiasters: parsed.data.subtotalPiasters,

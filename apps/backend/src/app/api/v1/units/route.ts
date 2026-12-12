@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { CreateUnitUseCase, ListUnitsUseCase } from '@packages/application-catalog';
 import { assertCatalogPermission } from '../../../../lib/catalog-permissions';
@@ -7,9 +8,7 @@ import { MongoUnitRepository } from '../../../../lib/mongo-catalog-repository';
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     await assertCatalogPermission(request, 'catalog.view');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const repo = new MongoUnitRepository();
     const useCase = new ListUnitsUseCase(repo);
@@ -49,7 +48,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const repo = new MongoUnitRepository();
     const useCase = new CreateUnitUseCase(repo);
     const { unit } = await useCase.execute({
-      companyId: body.companyId ?? 'company-1',
+      companyId: getCompanyId(request),
       name: body.name,
       abbreviation: body.abbreviation,
       isBaseUnit: body.isBaseUnit ?? false,

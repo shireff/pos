@@ -3,7 +3,7 @@ import { AddVariantUseCase } from '@packages/application-catalog';
 import { assertCatalogPermission } from '../../../../../../lib/catalog-permissions';
 import { handleApiError } from '../../../../../../lib/errors';
 import { MongoProductRepository } from '../../../../../../lib/mongo-catalog-repository';
-import { getAuthContext } from '../../../../../../lib/auth';
+import { getCompanyId } from '../../../../../../lib/auth';
 import { getMongoDb } from '../../../../../../lib/cloud-db';
 
 export async function GET(
@@ -15,10 +15,7 @@ export async function GET(
 
     const { id } = await context.params;
 
-    let companyId = 'company-1';
-    try {
-      companyId = getAuthContext(request).companyId;
-    } catch { /* no-op */ }
+    const companyId = getCompanyId(request);
 
     const db = await getMongoDb();
     const docs = await db.collection<any>('product_variants')
@@ -54,10 +51,7 @@ export async function POST(
 
     const { id } = await context.params;
 
-    let companyId = 'company-1';
-    try {
-      companyId = getAuthContext(request).companyId;
-    } catch { /* no-op */ }
+    const companyId = getCompanyId(request);
 
     const payload = await request.json();
     const useCase = new AddVariantUseCase(new MongoProductRepository());

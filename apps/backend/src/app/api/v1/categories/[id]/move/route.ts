@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { ReorderCategoryUseCase } from '@packages/application-catalog';
 import { assertCatalogPermission } from '../../../../../../lib/catalog-permissions';
@@ -34,7 +35,7 @@ export async function POST(
     const repo = new MongoCategoryRepository();
     const useCase = new ReorderCategoryUseCase(repo);
     const { category, updatedCount } = await useCase.execute({
-      companyId: body.companyId ?? 'company-1',
+      companyId: getCompanyId(request),
       categoryId: id,
       newParentId: body.newParentId,
       sortOrder: body.sortOrder,

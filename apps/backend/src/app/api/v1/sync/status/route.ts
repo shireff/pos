@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMongoDb } from '@packages/infrastructure-mongodb';
 import {
@@ -6,8 +7,7 @@ import {
 } from '@packages/infrastructure-sync';
 
 function companyIdFrom(request: NextRequest): string {
-  const url = new URL(request.url);
-  return url.searchParams.get('companyId') ?? 'company-1';
+  return getCompanyId(request);
 }
 
 /** GET /v1/sync/status — pending outbox count, last sync, transport type. */

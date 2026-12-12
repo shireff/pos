@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '../../../../../lib/errors';
 import { assertInventoryPermission } from '../../../../../lib/inventory-permissions';
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const url = new URL(request.url);
     const query = new GetStockMovementsQuery(movementRepo);
     const result = await query.execute({
-      companyId: url.searchParams.get('companyId') ?? 'company-1',
+      companyId: getCompanyId(request),
       productId: url.searchParams.get('productId') ?? undefined,
       warehouseId: url.searchParams.get('warehouseId') ?? undefined,
       eventType: url.searchParams.get('eventType') as any,

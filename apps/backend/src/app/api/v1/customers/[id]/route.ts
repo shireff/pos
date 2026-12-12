@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   GetCustomerQuery,
@@ -21,9 +22,7 @@ export async function GET(
   try {
     const { id } = await params;
     await assertCustomersPermission(request, 'customers.view');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const repo = new MongoCustomerRepository();
     const loyaltyAccountRepo = new MongoLoyaltyAccountRepository();
@@ -56,9 +55,7 @@ export async function PATCH(
   try {
     const { id } = await params;
     await assertCustomersPermission(request, 'customers.edit');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const body: unknown = await request.json();
     const parsed = UpdateCustomerSchema.safeParse(body);

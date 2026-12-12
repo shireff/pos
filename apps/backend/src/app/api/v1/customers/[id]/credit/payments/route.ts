@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { RecordCreditPaymentCommand } from '@packages/application-crm';
 import { assertCustomersPermission } from '../../../../../../../lib/customers-permissions';
@@ -15,9 +16,7 @@ export async function POST(
   try {
     const { id } = await params;
     await assertCustomersPermission(request, 'customers.credit.record');
-
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
 
     const body: unknown = await request.json();
     const parsed = RecordCreditPaymentSchema.safeParse(body);

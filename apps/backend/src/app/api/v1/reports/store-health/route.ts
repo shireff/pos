@@ -7,8 +7,6 @@ import { StoreHealthDashboardStub, StoreHealthInput } from '@packages/applicatio
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     await assertReportsPermission(request, 'reports.view');
-
-    const url = new URL(request.url);
     const companyId = getCompanyId(request);
 
     const repos = getReportsRepos();

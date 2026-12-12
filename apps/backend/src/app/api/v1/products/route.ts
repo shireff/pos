@@ -6,7 +6,7 @@ import {
   MongoCategoryRepository,
   MongoProductRepository,
 } from '../../../../lib/mongo-catalog-repository';
-import { getAuthContext } from '../../../../lib/auth';
+import { getCompanyId } from '../../../../lib/auth';
 
 function serializeProduct(product: {
   id: string;
@@ -45,17 +45,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await assertCatalogPermission(request, 'catalog.view');
 
     const url = new URL(request.url);
-    let companyId = url.searchParams.get('companyId');
-
-    // Prefer authenticated company from JWT if available
-    try {
-      const ctx = getAuthContext(request);
-      companyId = companyId ?? ctx.companyId;
-    } catch {
-      /* no-op: unauthenticated callers supply companyId as query param */
-    }
-
-    companyId = companyId ?? 'company-1';
+    // The company comes from the verified token; a ?companyId= override would
+    // let any caller page through another tenant's catalog.
+    const companyId = getCompanyId(request);
     const status =
       (url.searchParams.get('status') as 'active' | 'archived' | 'all' | null) ?? 'active';
     const search = url.searchParams.get('search') ?? undefined;
@@ -88,13 +80,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     await assertCatalogPermission(request, 'catalog.create');
 
-    let companyId = 'company-1';
-    try {
-      const ctx = getAuthContext(request);
-      companyId = ctx.companyId;
-    } catch {
-      /* no-op */
-    }
+    const companyId = getCompanyId(request);
 
     const payload = await request.json();
 

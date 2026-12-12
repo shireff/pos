@@ -1,3 +1,4 @@
+import { getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { assertReportsPermission } from '../../../../../../lib/reports-permissions';
 import { handleApiError } from '../../../../../../lib/errors';
@@ -22,8 +23,7 @@ export async function GET(
 
     const { type } = await params;
     const format = request.nextUrl.searchParams.get('format') ?? 'json';
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get('companyId') ?? 'company-1';
+    const companyId = getCompanyId(request);
     const baseUrl = getBaseUrl(request);
     const reportUrl = `${baseUrl}/api/v1/reports/${type}?companyId=${encodeURIComponent(companyId)}`;
     const reportResponse = await fetch(reportUrl);
