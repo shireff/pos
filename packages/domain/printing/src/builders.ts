@@ -17,6 +17,7 @@ import {
   checkInvoiceTotals,
   taxableBasePiasters,
   TotalsDoNotReconcileError,
+  type LocalizedText,
   type TotalsInput,
   type TotalsProblem,
   directionForLocale,
@@ -58,6 +59,14 @@ export interface PrintLabels {
   readonly lineTotal: string;
   readonly item: string;
   readonly period: string;
+  /** A return receipt says what came back and what was refunded, not what was sold. */
+  readonly returnTitle: string;
+  readonly refundTotal: string;
+  readonly refundMethod: string;
+  readonly returnReason: string;
+  readonly originalOrder: string;
+  readonly approvedBy: string;
+  readonly notApproved: string;
   /** Printed beside an exempt line: "معفى من الضريبة" / "Exempt from tax". */
   readonly exemptStatement: string;
   /** Printed beside a zero-rated line: the tax line stays, at zero. */
@@ -87,6 +96,13 @@ export const AR_PRINT_LABELS: PrintLabels = {
   period: 'الفترة',
   exemptStatement: 'معفى من الضريبة',
   zeroRatedStatement: 'خاضع للضريبة بنسبة صفر',
+  returnTitle: 'إشعار مرتجع',
+  refundTotal: 'المبلغ المسترد',
+  refundMethod: 'طريقة الاسترداد',
+  returnReason: 'سبب الإرجاع',
+  originalOrder: 'الفاتورة الأصلية',
+  approvedBy: 'اعتمد بواسطة',
+  notApproved: 'لم تتم الموافقة على هذا المرتجع بعد',
 };
 
 /** English field labels, for shops that print in English. */
@@ -112,6 +128,13 @@ export const EN_PRINT_LABELS: PrintLabels = {
   period: 'Period',
   exemptStatement: 'Exempt from tax',
   zeroRatedStatement: 'Zero-rated',
+  returnTitle: 'Return Receipt',
+  refundTotal: 'Refunded',
+  refundMethod: 'Refund method',
+  returnReason: 'Reason',
+  originalOrder: 'Original invoice',
+  approvedBy: 'Approved by',
+  notApproved: 'This return has not been approved yet',
 };
 
 /** Labels for a locale. */
@@ -467,5 +490,125 @@ export function buildInvoiceDocument(
 ): PrintDocument {
   const result = tryBuildInvoiceDocument(source, context, paper);
   if (!result.ok) throw new TotalsDoNotReconcileError(result.problem);
+  return result.document;
+}
+
+/**
+ * A return as the sale recorded it, for the customer's copy.
+ *
+ * This is not a copy of the sale receipt: it says what came back, in what
+ * quantity, what was refunded and how, and it is the customer's proof that the
+ * shop took the goods back. It carries no fiscal code: a return is not a tax
+ * invoice, and putting an invoice code on one would claim it was.
+ */
+export interface ReturnSource {
+  readonly returnId: string;
+  readonly originalOrderId: string;
+  /** Only an approved return may be printed (Sales.md §5). */
+  readonly status: 'pending' | 'approved' | 'rejected' | 'voided';
+  readonly lines: readonly {
+    readonly name: string;
+    readonly sku?: string | null;
+    readonly qty: number;
+    readonly refundAmountPiasters: number;
+  }[];
+  readonly refundAmountPiasters: number;
+  /** The method as the sale recorded it, e.g. cash, card, store credit. */
+  readonly refundMethodLabel: string;
+  readonly reason: string;
+  readonly approvedByLabel?: string;
+  /** ISO-8601 instant the return was approved. */
+  readonly approvedAt: string;
+}
+
+/** Why a return receipt cannot be printed, in the cashier's two languages. */
+export interface ReturnNotApprovedProblem {
+  readonly code: 'return-not-approved';
+  readonly status: ReturnSource['status'];
+  readonly message: LocalizedText;
+  readonly action: LocalizedText;
+}
+
+export type ReturnDocumentBuildResult =
+  | { readonly ok: true; readonly document: PrintDocument }
+  | { readonly ok: false; readonly problem: ReturnNotApprovedProblem };
+
+/**
+ * Builds the customer's copy of a return, or says why it cannot be issued.
+ *
+ * Never throws: a pending return is an ordinary state at the counter, and the
+ * cashier needs a sentence, not an exception.
+ */
+export function tryBuildReturnReceiptDocument(source: ReturnSource, context: DocumentContext): ReturnDocumentBuildResult {
+  if (source.status !== 'approved') {
+    return {
+      ok: false,
+      problem: {
+        code: 'return-not-approved',
+        status: source.status,
+        message: {
+          ar: 'لا يمكن طباعة إشعار المرتجع قبل اعتماده.',
+          en: 'A return receipt cannot be printed until the return is approved.',
+        },
+        action: {
+          ar: 'اطلب اعتماد المرتجع من المسؤول ثم أعد الطباعة. لم يُطبع شيء.',
+          en: 'Ask a supervisor to approve the return, then print again. Nothing was printed.',
+        },
+      },
+    };
+  }
+  const labels = context.labels ?? labelsFor(context.locale);
+  const meta: PrintMetaField[] = [
+    { label: labels.originalOrder, value: source.originalOrderId },
+    { label: labels.date, value: '' },
+  ];
+  if (source.approvedByLabel) meta.push({ label: labels.approvedBy, value: source.approvedByLabel });
+
+  return {
+    ok: true,
+    document: {
+      id: documentId('receipt-80mm', `return-${source.returnId}`, source.approvedAt),
+      kind: 'receipt-80mm',
+      paper: paperForKind('receipt-80mm'),
+      direction: directionForLocale(context.locale),
+      locale: context.locale,
+      numerals: context.numerals,
+      currencyCode: context.currencyCode,
+      company: context.company,
+      title: labels.returnTitle,
+      reference: source.returnId,
+      issuedAt: source.approvedAt,
+      timeZone: context.timeZone,
+      meta,
+      body: {
+        type: 'items',
+        items: source.lines.map((line) => ({
+          name: line.name,
+          qty: line.qty,
+          unitPricePiasters: 0,
+          lineTotalPiasters: line.refundAmountPiasters,
+          sku: line.sku ?? undefined,
+        })),
+        totals: [
+          { kind: 'grand-total', label: labels.refundTotal, valuePiasters: source.refundAmountPiasters },
+        ],
+      },
+      footer: buildFooter({
+        company: context.company,
+        notes: [`${labels.refundMethod}: ${source.refundMethodLabel}`, `${labels.returnReason}: ${source.reason}`],
+        closing: labels.thankYou,
+      }),
+    },
+  };
+}
+
+/** The fail-fast form, for callers that cannot continue without the document. */
+export function buildReturnReceiptDocument(source: ReturnSource, context: DocumentContext): PrintDocument {
+  const result = tryBuildReturnReceiptDocument(source, context);
+  if (!result.ok) {
+    const error = new Error(result.problem.message.en);
+    error.name = 'ReturnNotApprovedError';
+    throw error;
+  }
   return result.document;
 }

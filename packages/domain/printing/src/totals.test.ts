@@ -8,7 +8,7 @@
  * which is legitimate and must not be refused.
  */
 import { describe, expect, it } from 'vitest';
-import { tryBuildInvoiceDocument, tryBuildReceiptDocument } from './builders';
+import { tryBuildInvoiceDocument, tryBuildReceiptDocument, tryBuildReturnReceiptDocument } from './builders';
 import type { DocumentContext, ReceiptSource } from './builders';
 import { checkInvoiceTotals, TotalsDoNotReconcileError, assertTotalsReconcile } from './totals';
 
@@ -192,5 +192,44 @@ describe('a sale that cannot be issued', () => {
       expect(structured.problem.differencePiasters).toBe(-100);
       expect(structured.problem.action.ar.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('return receipt', () => {
+  const returnSource = (status: 'pending' | 'approved') => ({
+    returnId: 'RET-2026-0007',
+    originalOrderId: 'ORD-2026-0042',
+    status,
+    lines: [{ name: 'حليب طازج', qty: 1, refundAmountPiasters: 1500 }],
+    refundAmountPiasters: 1500,
+    refundMethodLabel: 'نقدي',
+    reason: 'المنتج تالف',
+    approvedByLabel: 'منى',
+    approvedAt: '2026-12-12T12:00:00+02:00',
+  });
+
+  it('prints an approved return with what came back and what was refunded', () => {
+    const built = tryBuildReturnReceiptDocument(returnSource('approved'), context);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.document.title).toBe('إشعار مرتجع');
+    expect(built.document.reference).toBe('RET-2026-0007');
+    const body = built.document.body as unknown as {
+      items: { name: string; qty: number; lineTotalPiasters: number }[];
+      totals: { kind: string; valuePiasters: number }[];
+    };
+    expect(body.items[0]).toMatchObject({ qty: 1, lineTotalPiasters: 1500 });
+    expect(body.totals).toEqual([{ kind: 'grand-total', label: 'المبلغ المسترد', valuePiasters: 1500 }]);
+    // A return is not a tax invoice, so it carries no fiscal code.
+    expect(built.document.fiscalQr).toBeUndefined();
+  });
+
+  it('refuses a pending return and says what to do next', () => {
+    const built = tryBuildReturnReceiptDocument(returnSource('pending'), context);
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.problem.code).toBe('return-not-approved');
+    expect(built.problem.action.ar).toContain('لم يُطبع');
+    expect(built.problem.action.en).toContain('Nothing was printed');
   });
 });
