@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useT, Icon } from '@packages/ui-components';
+import { useMoney, usePlatform, useT, Icon } from '@packages/ui-components';
 import { useAppDispatch } from '../../lib/store/hooks';
 import {
   createPurchaseOrder,
@@ -32,6 +32,7 @@ export function PurchaseOrderForm({
   onCreated: (po: PurchaseOrder) => void;
 }): React.ReactElement {
   const t = useT();
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const dispatch = useAppDispatch();
   const [supplierId, setSupplierId] = useState('');
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState('');
@@ -186,7 +187,7 @@ export function PurchaseOrderForm({
       </div>
 
       <div className="po-form__footer">
-         <span className="po-form__total">{t('purchasing.total')}: {(total / 100).toFixed(2)} EGP</span>
+         <span className="po-form__total">{t('purchasing.total')}: {money(total)}</span>
          <button className="btn btn-primary" onClick={submit} disabled={submitting}>
            {submitting ? t('purchasing.saving') : t('purchasing.createPo')}
          </button>

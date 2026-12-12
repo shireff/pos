@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useT, Icon, StatusBadge, Modal, Field } from '@packages/ui-components';
+import { useMoney, usePlatform, useT, Icon, StatusBadge, Modal, Field } from '@packages/ui-components';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
   fetchPurchaseOrder,
@@ -36,6 +36,7 @@ export function PurchaseOrderDetailPage({
   onBack: () => void;
 }): React.ReactElement {
   const t = useT();
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const dispatch = useAppDispatch();
   const po = useAppSelector((s) => s.purchasing.currentPurchaseOrder) as PurchaseOrder | null;
   const companyId = useAppSelector((s) => s.auth.user?.companyId ?? 'company-1');
@@ -161,7 +162,7 @@ export function PurchaseOrderDetailPage({
                     <td>{l.productId}</td>
                     <td className="num">{l.orderedQuantity}</td>
                     <td className="num">{l.receivedQuantity}</td>
-                    <td className="num">{(l.unitPricePiasters / 100).toFixed(2)} EGP</td>
+                    <td className="num">{money(l.unitPricePiasters)}</td>
                     <td>
                       <div className="progress"><div className="progress__bar" style={{ width: `${pct}%` }} /></div>
                       {l.receivedQuantity < l.orderedQuantity && (
@@ -174,7 +175,7 @@ export function PurchaseOrderDetailPage({
             </tbody>
           </table>
         </div>
-         <div className="po-form__total">{t('purchasing.total')}: {(po.totalAmountPiasters / 100).toFixed(2)} EGP</div>
+         <div className="po-form__total">{t('purchasing.total')}: {money(po.totalAmountPiasters)}</div>
        </div>
 
        <div className="card">

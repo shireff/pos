@@ -8,7 +8,8 @@ import { store } from './lib/store';
 import { fetchMe } from './lib/store/authSlice';
 import { hardware } from './lib/hardware';
 import { printService, settingsFor } from './lib/printing';
-import { LocaleProvider, PlatformProvider, ToastProvider } from '@packages/ui-components';
+import { LocaleProvider, PlatformProvider, ToastProvider, useCompanyProfile } from '@packages/ui-components';
+import { useSelector } from 'react-redux';
 import { setLocale } from '@packages/shared-kernel';
 import { desktopStartupProblem } from './bootstrap/startup-gate';
 import { installSettingsChangeTrigger } from './lib/backup/rolling-backup-controller';
@@ -19,6 +20,53 @@ if (!container) {
 }
 
 const root = ReactDOM.createRoot(container);
+
+/**
+ * The company profile decides money, language and timezone on every screen, so
+ * it is read once a session exists and handed down through the platform context.
+ * Until it arrives the screens show a gap rather than a guessed currency.
+ */
+function Shell() {
+  const token = useSelector((state: { auth?: { token?: string | null } }) => state.auth?.token ?? null);
+  const company = useCompanyProfile(Boolean(token));
+  // The shop's language comes from its own record, and the document follows it,
+  // so an English shop is laid out left to right rather than Arabic with
+  // English words in it.
+  const stored = (() => {
+    try {
+      return window.localStorage.getItem('pos.locale');
+    } catch {
+      return null;
+    }
+  })();
+  const locale: 'ar' | 'en' = stored === 'ar' || stored === 'en' ? stored : (company?.locale ?? 'ar');
+  React.useEffect(() => {
+    setLocale(locale);
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+  }, [locale]);
+
+  return (
+    <LocaleProvider locale={locale} onChange={(next) => setLocale(next)}>
+      <PlatformProvider
+        value={{
+          runtime: hardware.runtime,
+          hardware,
+          print: {
+            print: (doc, settings, options) => printService.print(doc, settings, options),
+            settingsFor,
+          },
+          refreshSession: () => void store.dispatch(fetchMe()),
+          company,
+        }}
+      >
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </PlatformProvider>
+    </LocaleProvider>
+  );
+}
 
 // Every successful settings write refreshes the shop's rolling backup.
 installSettingsChangeTrigger();
@@ -41,15 +89,7 @@ void desktopStartupProblem().then((startupProblem) => {
   root.render(
     <React.StrictMode>
       <Provider store={store}>
-        <LocaleProvider locale="ar" onChange={(locale) => setLocale(locale)}>
-          <PlatformProvider
-            value={{ runtime: hardware.runtime, hardware, print: { print: (doc, settings, options) => printService.print(doc, settings, options), settingsFor }, refreshSession: () => void store.dispatch(fetchMe()), currencyCode: 'EGP' }}
-          >
-            <ToastProvider>
-              <App />
-            </ToastProvider>
-          </PlatformProvider>
-        </LocaleProvider>
+        <Shell />
       </Provider>
     </React.StrictMode>,
   );

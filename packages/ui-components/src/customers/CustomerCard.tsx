@@ -1,5 +1,7 @@
 import React from 'react';
 import { useT } from '../i18n';
+import { useMoney } from '../money';
+import { usePlatform } from '../platform';
 
 export interface CustomerCardProps {
   customer: {
@@ -16,6 +18,7 @@ export interface CustomerCardProps {
 }
 
 export function CustomerCard({ customer, onClick }: CustomerCardProps): React.ReactElement {
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const t = useT();
   return (
     <div
@@ -45,12 +48,12 @@ export function CustomerCard({ customer, onClick }: CustomerCardProps): React.Re
         <div>
           <span className="stat-label">{t('customers.credit')}</span>
           <span className="stat-value" style={{ marginRight: 'var(--space-2)' }}>
-            {customer.creditBalance.toLocaleString()} EGP
+            {money(customer.creditBalance)}
           </span>
         </div>
         <div>
           <span className="stat-label">{t('customers.limit')}</span>
-          <span className="stat-value">{customer.creditLimitPiasters.toLocaleString()} EGP</span>
+          <span className="stat-value">{money(customer.creditLimitPiasters)}</span>
         </div>
       </div>
     </div>

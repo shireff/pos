@@ -17,4 +17,5 @@ export type {
   ShellRuntime,
 } from './hardware';
 export { PlatformProvider, usePlatform, useHardware } from './PlatformProvider';
-export type { PlatformContextValue, PlatformProviderProps } from './PlatformProvider';
+export type { PlatformContextValue, PlatformProviderProps, CompanyProfile } from './PlatformProvider';
+export { useCompanyProfile } from './company-profile-loader';

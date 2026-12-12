@@ -43,6 +43,8 @@ const SAMPLE_SALE = {
   createdAt: '2026-12-12T10:30:00+02:00',
 };
 
+const SAMPLE_CURRENCY_CODE = 'EGP';
+
 export interface InvoicePreviewOptions {
   /** The identity to print; defaults to the neutral sample shop. */
   readonly company?: DocumentContext['company'];
@@ -64,7 +66,7 @@ export function renderInvoicePreview(
     company: options.company ?? SAMPLE_COMPANY,
     locale: options.locale ?? 'ar',
     numerals: options.numerals ?? 'arabic-indic',
-    currencyCode: options.currencyCode ?? 'ج.م',
+    currencyCode: options.currencyCode ?? SAMPLE_CURRENCY_CODE,
     timeZone: options.timeZone ?? 'Africa/Cairo',
     template,
   };

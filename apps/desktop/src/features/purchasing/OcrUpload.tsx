@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useT, Icon } from '@packages/ui-components';
+import { useMoney, usePlatform, useT, Icon } from '@packages/ui-components';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
   uploadInvoiceOcr,
@@ -23,6 +23,7 @@ export function OcrUpload({
   companyId: string;
 }): React.ReactElement {
   const t = useT();
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const dispatch = useAppDispatch();
   const supplierId = useAppSelector((s) => s.purchasing.currentPurchaseOrder?.supplierId) ?? '';
 
@@ -107,7 +108,7 @@ export function OcrUpload({
           </div>
           <ul className="ocr-lines">
             {editable.lineItems.map((li, i) => (
-              <li key={i}>{li.productName} × {li.quantity} @ {(li.unitPricePiasters / 100).toFixed(2)} EGP</li>
+              <li key={i}>{li.productName} × {li.quantity} @ {money(li.unitPricePiasters)}</li>
             ))}
           </ul>
           <p className="field-hint">{t('purchasing.confidence')}: {(editable.confidence * 100).toFixed(0)}%</p>

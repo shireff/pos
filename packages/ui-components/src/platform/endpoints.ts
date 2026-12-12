@@ -150,6 +150,9 @@ export enum ApiEndpoints {
   PriceChangeApprove = '/api/v1/price-changes/:id/approve',
   PriceChangeReject = '/api/v1/price-changes/:id/reject',
 
+  // ── Company (the settings the screens follow) ────────────────
+  CompanyProfile = '/api/v1/company-profile',
+
   // ── Notifications (Phase 14) ─────────────────────────────────
   Notifications = '/api/v1/notifications',
   NotificationMarkRead = '/api/v1/notifications/:id/read',

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import { fetchCoupons, createCoupon } from '../../lib/store/promotionsSlice';
-import { useToast, Modal, Field, StatusBadge, useT, Icon } from '@packages/ui-components';
+import { useToast, Modal, Field, StatusBadge, useT, Icon, useMoney, usePlatform} from '@packages/ui-components';
 
 export function CouponManagementPage(): React.ReactElement {
   const dispatch = useAppDispatch();
   const { push } = useToast();
   const t = useT();
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const { coupons, couponStatus, error } = useAppSelector((state: any) => state.promotions);
   const companyId = useAppSelector((state: any) => state.auth.user?.companyId ?? 'company-1');
 
@@ -95,7 +96,7 @@ export function CouponManagementPage(): React.ReactElement {
                 <tr key={coupon.id}>
                   <td style={{ fontFamily: 'monospace' }}>{coupon.code}</td>
                   <td>{coupon.discountType}</td>
-                  <td className="table-numeric">{coupon.amount} {coupon.discountType === 'percentage' ? '%' : 'EGP'}</td>
+                  <td className="table-numeric">{coupon.discountType === 'percentage' ? `${coupon.amount}%` : money(coupon.amount)}</td>
                   <td className="table-numeric">{coupon.usageCount} / {coupon.usageLimit ?? '∞'}</td>
                   <td>{coupon.expiresAt ? new Date(coupon.expiresAt).toLocaleDateString() : t('discounts.never')}</td>
                   <td>{coupon.scopeType}</td>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useT, Icon, StatusBadge, Modal } from '@packages/ui-components';
+import { useMoney, usePlatform, useT, Icon, StatusBadge, Modal } from '@packages/ui-components';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
   fetchPurchaseOrders,
@@ -35,6 +35,7 @@ const STATUS_LABEL_KEYS: Record<string, string> = {
 
 export function PurchasingPage(): React.ReactElement {
   const t = useT();
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const dispatch = useAppDispatch();
   const { purchaseOrders, filter, status } = useAppSelector((s) => s.purchasing);
   const companyId = useAppSelector((s) => s.auth.user?.companyId ?? 'company-1');
@@ -158,7 +159,7 @@ export function PurchasingPage(): React.ReactElement {
                    <td>
                      <StatusBadge status={po.status}>{t(STATUS_LABEL_KEYS[po.status] ?? po.status)}</StatusBadge>
                    </td>
-                  <td className="num">{(po.totalAmountPiasters / 100).toFixed(2)} EGP</td>
+                  <td className="num">{money(po.totalAmountPiasters)}</td>
                 </tr>
               ))
             )}

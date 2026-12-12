@@ -2,6 +2,16 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { HardwareAdapter, ShellRuntime } from './hardware';
 import type { PrintPort } from './printing';
 
+/** The company document the invoice, the numerals and the money all follow. */
+export interface CompanyProfile {
+  readonly companyId: string;
+  /** ISO code from the company record, e.g. EGP or SAR. */
+  readonly currencyCode: string;
+  /** The shop's language, which decides the numerals. */
+  readonly locale: 'ar' | 'en';
+  readonly timezone: string;
+}
+
 /**
  * What every screen may assume about the machine it is drawn on.
  *
@@ -16,8 +26,11 @@ export interface PlatformContextValue {
   print: PrintPort;
   /** Re-reads the signed-in user from the API; the session slice is shell-owned. */
   refreshSession: () => void;
-  /** The company's ISO currency code, from the company profile the shell loaded. */
-  currencyCode: string;
+  /**
+   * The company's own settings, read by the shell from the company record.
+   * Null until that record is readable: a screen shows a gap, never a guess.
+   */
+  company: CompanyProfile | null;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -28,7 +41,7 @@ export interface PlatformProviderProps {
 }
 
 export function PlatformProvider({ value, children }: PlatformProviderProps) {
-  const memoized = useMemo(() => value, [value.runtime, value.hardware, value.print, value.refreshSession]);
+  const memoized = useMemo(() => value, [value.runtime, value.hardware, value.print, value.refreshSession, value.company]);
   return <PlatformContext.Provider value={memoized}>{children}</PlatformContext.Provider>;
 }
 

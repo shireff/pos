@@ -13,6 +13,7 @@ import { useSessionPermissions } from '../../permissions/session-permissions';
 import { useT, useLocale } from '../../i18n';
 import { useTenantDisplayName } from '../../tenant';
 import { usePlatform } from '../../platform';
+import { useMoney } from '../../money';
 import {
   resolvePrintSettings,
   tryBuildReturnReceiptDocument,
@@ -64,6 +65,7 @@ const REFUND_METHODS: RefundMethod[] = [
 
 export function ReturnsScreen(): React.ReactElement {
   const t = useT();
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const platform = usePlatform();
   const { locale } = useLocale();
   const tenantDisplayName = useTenantDisplayName();
@@ -195,7 +197,7 @@ export function ReturnsScreen(): React.ReactElement {
           company: { companyName: tenantDisplayName, branchName: order?.branchId ?? 'Branch' },
           locale: locale as PrintLocale,
           numerals: locale === 'ar' ? 'arabic-indic' : 'latin',
-          currencyCode: 'EGP',
+          currencyCode: platform.company?.currencyCode ?? '',
           timeZone: 'Africa/Cairo',
         },
       );
@@ -272,7 +274,7 @@ export function ReturnsScreen(): React.ReactElement {
             <div className="card" style={{ marginBlockStart: 'var(--space-3)' }}>
               <div className="card-header">
                 <h2 className="card-title">
-                  {order.id} · {order.grandTotalPiasters / 100} EGP
+                  {order.id} · {money(order.grandTotalPiasters)}
                 </h2>
               </div>
               <div className="card-body">
@@ -319,7 +321,7 @@ export function ReturnsScreen(): React.ReactElement {
                     ))}
                   </select>
                   <span className="num">
-                    {t('returns.refundAmount')}: {(chosenTotalPiasters / 100).toFixed(2)} EGP
+                    {t('returns.refundAmount')}: {money(chosenTotalPiasters)}
                   </span>
                 </div>
 
@@ -351,7 +353,7 @@ export function ReturnsScreen(): React.ReactElement {
             <div className="card" style={{ marginBlockStart: 'var(--space-3)' }}>
               <div className="card-body row" style={{ justifyContent: 'space-between', gap: 'var(--space-2)' }}>
                 <span>
-                  {t('returns.status.approved')} · {printLast.refundAmountPiasters / 100} EGP
+                  {t('returns.status.approved')} · {money(printLast.refundAmountPiasters)}
                 </span>
                 <button type="button" className="btn btn-secondary" onClick={() => void printNotice(printLast)}>
                   {t('returns.printNotice')}
@@ -394,7 +396,7 @@ export function ReturnsScreen(): React.ReactElement {
                       {t('returns.recordedBy')}: {ret.returnedByUserId} · {t(`pos.${ret.refundMethod}`)}
                     </p>
                   </div>
-                  <span className="num">{(ret.refundAmountPiasters / 100).toFixed(2)} EGP</span>
+                  <span className="num">{money(ret.refundAmountPiasters)}</span>
                 </div>
 
                 <ul className="list" style={{ marginBlock: 'var(--space-2)' }}>
@@ -403,7 +405,7 @@ export function ReturnsScreen(): React.ReactElement {
                       <span>
                         {line.productName ?? line.productVariantId} × {line.quantity}
                       </span>
-                      <span className="num">{(line.refundAmountPiasters / 100).toFixed(2)} EGP</span>
+                      <span className="num">{money(line.refundAmountPiasters)}</span>
                     </li>
                   ))}
                 </ul>

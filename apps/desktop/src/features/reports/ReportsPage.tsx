@@ -14,7 +14,7 @@ import {
   fetchStoreHealth,
   fetchCashFlow,
 } from '../../lib/store/reportsSlice';
-import { Icon, useT, useTenantDisplayName, type IconName } from '@packages/ui-components';
+import { Icon, useT, useTenantDisplayName, type IconName, usePlatform} from '@packages/ui-components';
 import { buildReportDocument, resolvePrintSettings } from '@packages/domain-printing';
 import { printService } from '../../lib/printing';
 
@@ -22,6 +22,7 @@ type ReportTab = 'daily-sales' | 'shift-summary' | 'pnl' | 'inventory-valuation'
 
 export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): React.ReactElement {
   const t = useT();
+  const platform = usePlatform();
   // Reports are the tenant's: the licensed name heads them, resolved once.
   const tenantName = useTenantDisplayName();
   const dispatch = useAppDispatch();
@@ -106,7 +107,7 @@ export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): Rea
           company: { companyName: 'Smart Retail OS', branchName: companyId },
           locale: 'ar',
           numerals: 'arabic-indic',
-          currencyCode: 'EGP',
+          currencyCode: platform.company?.currencyCode ?? '',
           timeZone: 'Africa/Cairo',
         },
       );

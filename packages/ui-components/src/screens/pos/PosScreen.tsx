@@ -23,7 +23,7 @@ import {
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
 import { summarize, totalsOf, type OpenInvoice } from '@packages/domain-sales';
-import { useMoney } from '../../money';
+import { useMoney, numeralsForLocale } from '../../money';
 import { decimalInput } from '../../pos/format';
 import { useHardware, usePlatform } from '../../platform';
 import { useSessionPermissions } from '../../permissions/session-permissions';
@@ -94,7 +94,8 @@ export function PosScreen() {
     // The money is the company's, never the screen's: the shell loaded the
     // company profile, and one formatter turns piasters into what the shop
     // writes on paper.
-    const { currencyCode } = usePlatform();
+    const { company } = usePlatform();
+    const currencyCode = company?.currencyCode ?? null;
     const money = useMoney(currencyCode);
 
     // Every invoice the till has open, and the one on screen. The screen no
@@ -130,6 +131,7 @@ export function PosScreen() {
     const barcodeRef = useRef<HTMLInputElement>(null);
     const t = useT();
     const { locale } = useLocale();
+    const shopLocale = locale;
     const hardware = useHardware();
     // The shell composes the print service; the screen only picks the document.
     const printService = usePlatform().print;
@@ -308,11 +310,12 @@ export function PosScreen() {
                     companyName: tenantDisplayName,
                     branchName: currentShift?.id ?? 'Branch',
                 },
-                locale: 'ar',
-                numerals: 'arabic-indic',
-                // The shop's money, from the company's country.
-                currencyCode,
-                timeZone: 'Africa/Cairo',
+                // Everything the paper says follows the company: its language,
+                // its numerals, its money, its clock.
+                locale: shopLocale,
+                numerals: numeralsForLocale(shopLocale),
+                currencyCode: currencyCode ?? '',
+                timeZone: company?.timezone ?? 'Africa/Cairo',
             },
         );
         if (!built.ok) {

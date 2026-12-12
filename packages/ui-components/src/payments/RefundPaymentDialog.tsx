@@ -21,7 +21,7 @@ export function RefundPaymentDialog({
   submitting = false,
 }: RefundPaymentDialogProps): React.ReactElement {
   const t = useT();
-  const money = useMoney(usePlatform().currencyCode);
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   const [amounts, setAmounts] = useState<Record<string, number>>(
     () => Object.fromEntries(tenders.map((t) => [t.tenderType, t.amountPiasters])),
   );

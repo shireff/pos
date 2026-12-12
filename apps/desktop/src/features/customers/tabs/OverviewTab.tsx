@@ -1,4 +1,5 @@
 import React from 'react';
+import { useMoney, usePlatform } from '@packages/ui-components';
 import { CustomerDetail } from '../../../lib/store/customersSlice';
 
 export interface OverviewTabProps {
@@ -6,6 +7,7 @@ export interface OverviewTabProps {
 }
 
 export function OverviewTab({ detail }: OverviewTabProps): React.ReactElement {
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
   return (
     <div className="section" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-3)' }}>
@@ -16,8 +18,8 @@ export function OverviewTab({ detail }: OverviewTabProps): React.ReactElement {
         </div>
         <div className="stat-card">
           <span className="stat-label">Credit Balance</span>
-          <span className="stat-value">{(detail.creditLedger?.balancePiasters ?? 0).toLocaleString()} EGP</span>
-          <span className="stat-meta">Limit: {detail.creditLedger?.creditLimitPiasters?.toLocaleString() ?? 0} EGP</span>
+          <span className="stat-value">{money(detail.creditLedger?.balancePiasters ?? 0)}</span>
+          <span className="stat-meta">Limit: {money(detail.creditLedger?.creditLimitPiasters ?? 0)}</span>
         </div>
         <div className="stat-card">
           <span className="stat-label">Status</span>

@@ -197,4 +197,4 @@ export * from './screens/e-invoicing';
 export * from './screens/accounting/AccountingPage';
 export * from './screens/accounting/view';
 
-export { useMoney, formatMoneyFor, numeralsForLocale, type MoneyFormatter } from './money';
+export { useMoney, formatMoneyFor, currencyLabel, numeralsForLocale, type MoneyFormatter } from './money';
