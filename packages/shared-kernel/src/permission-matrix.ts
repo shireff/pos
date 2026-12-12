@@ -127,6 +127,15 @@ export const ALL_PERMISSION_CODES = [
   'platform.accounts.trial.extend',
   'platform.audit.view',
   'platform.admins.manage',
+  // Added when phase 18 (Security & Advanced Permissions) was implemented.
+  // These three were invented by that phase spec and existed nowhere else: not
+  // in this registry, not in docs/Permission_Matrix.md. They are declared here so
+  // the endpoints that must enforce them have a code to enforce, and they are
+  // Owner-only because Owner is built from this whole list and no other system
+  // role lists them.
+  'security.roles.manage',
+  'security.permissions.view',
+  'company.settings.manage',
 ] as const;
 
 type PermissionMatrixValue = readonly PermissionCode[];

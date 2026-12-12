@@ -209,8 +209,12 @@ _`sync.conflicts.resolve`\* excludes any conflict on a role/permission field, wh
 | `security.session.manage_own`     | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   | ✔   |
 | `security.session.revoke_others`  | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✔\* | —   |
 | `security.encryption_status.view` | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   |
+| `security.roles.manage`          | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `security.permissions.view`      | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 
 _`audit.view` is Owner-only by default per Security.md §5 ("typically Owner-only"); Company Administrator\* may be granted it explicitly since CA is the closest delegate role, but it is not on by default. Auditor's `audit.view` is inherent to the role's definition (full visibility, zero edit rights, PRD §3). `security.session.revoke_others`\* for Branch Manager is limited to sessions at their branch; for Technical Support\* it is a support capability, not an administrative one, and is itself audit-logged (Security.md §5)._
+
+_`security.roles.manage`, `security.permissions.view` and `company.settings.manage` were added when Phase 18 (Security & Advanced Permissions) was implemented. The phase spec referenced them but neither this document nor the code registry declared them, so they were defined only inside plan/phase-18. `security.roles.manage` and `company.settings.manage` are Owner-only by design: custom role administration and company-wide settings both escalate past what a branch-scoped role may hold. `security.permissions.view` is also granted to Company Administrator, who can already read every role's assignment today._
 
 ## 16. Administration (Company Settings)
 
@@ -222,6 +226,7 @@ _`audit.view` is Owner-only by default per Security.md §5 ("typically Owner-onl
 | `settings.localization.edit`  | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `devices.view`                | ✔   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   |
 | `devices.manage`              | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✔\* | —   |
+| `company.settings.manage`     | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 
 _`settings.branch.edit`\* for Branch Manager is limited to fields the company-level configuration allows a branch to override (Notifications.md §1's inheritance model). `devices.manage`\* for Technical Support is a support capability (re-pairing, troubleshooting), never license/plan-affecting._
 
