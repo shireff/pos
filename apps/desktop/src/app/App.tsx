@@ -12,6 +12,7 @@ import {
   TenantBrandProvider,
   TenantHeader,
   PosScreen,
+  usePlatformSession,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 import { rollingBackup } from '../lib/backup/rolling-backup-controller';
@@ -100,6 +101,9 @@ import { fetchLicense } from '../lib/store/licenseSlice';
 const APP_VERSION = __APP_VERSION__;
 
 export default function App() {
+  // The token the API client sends comes from here: one shared holder, kept in
+  // step with the signed-in person, so no shell wires it by hand.
+  usePlatformSession();
   const t = useT();
   const [status, setStatus] = useState<HealthStatus>({
     dbConnected: false,

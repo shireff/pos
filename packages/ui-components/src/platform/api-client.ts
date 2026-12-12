@@ -4,6 +4,7 @@ import axios, {
   type AxiosRequestHeaders,
   type InternalAxiosRequestConfig,
 } from 'axios';
+import { getSessionToken } from './session-token';
 
 /**
  * The one HTTP client every shell shares.
@@ -67,7 +68,11 @@ client.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   config.timeout = runtime.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   config.headers = (config.headers ?? {}) as AxiosRequestHeaders;
 
-  const token = runtime.getAccessToken ? await runtime.getAccessToken() : null;
+  // A token the shell can read back from its OS credential store wins, because
+  // that is the one that survives a restart. Otherwise the run's in-memory
+  // session is used, which is the only place the token exists on a shell that
+  // cannot persist it at all.
+  const token = (runtime.getAccessToken ? await runtime.getAccessToken() : null) ?? getSessionToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
   // The tenant goes on every request, not only sign-in: the API checks it against

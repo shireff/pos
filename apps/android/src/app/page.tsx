@@ -12,6 +12,7 @@ import {
   TenantHeader,
   LicenseStatusPanel,
   PosScreen,
+  usePlatformSession,
 } from '@packages/ui-components';
 import { CatalogScreen } from '@packages/ui-components/screens/catalog/CatalogScreen';
 import { CapacitorHealthBridge } from '../bootstrap/capacitor-health.bridge';
@@ -50,6 +51,9 @@ type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'customers' |
 
 
 export default function AndroidPage() {
+  // Same shared holder as the desktop: without it every request after sign-in
+  // went out unauthenticated and the 401 handler dropped the session.
+  usePlatformSession();
   const t = useT();
   const dispatch = useAppDispatch();
   const auth = useAppSelector((s) => s.auth);

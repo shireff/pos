@@ -7,6 +7,8 @@ export {
 } from './api-client';
 export { ApiEndpoints, buildEndpoint } from './endpoints';
 export { isPrinterNotAvailableError } from './hardware';
+export { getSessionToken, setSessionToken } from './session-token';
+export { usePlatformSession } from './use-platform-session';
 export { configurePrintService, getPrintService, type PrintPort } from './printing';
 export type {
   HardwareAdapter,

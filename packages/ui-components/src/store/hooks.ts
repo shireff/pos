@@ -10,7 +10,15 @@ export interface SharedRootState {
    * The session slice stays shell-owned because it reads the platform's secure
    * storage. A shared screen may read the company id and nothing else.
    */
-  auth: { user?: { companyId?: string; branchRoles?: string[] } | null; branchRoles: string[] };
+  auth: {
+    user?: { companyId?: string; branchRoles?: string[] } | null;
+    branchRoles: string[];
+    /**
+     * The access token for this run. The client sends it from the shared
+     * in-memory holder, and this is the value that holder is kept in step with.
+     */
+    token?: string | null;
+  };
 }
 
 export type SharedDispatch = ThunkDispatch<SharedRootState, unknown, UnknownAction>;
