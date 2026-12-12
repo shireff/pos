@@ -1,0 +1,393 @@
+/**
+ * The PDF renderer (Printing.md §2.5).
+ *
+ * The PDF is produced in code rather than by driving a browser's print dialog
+ * because the fallback must work with no browser and no print dialog to click:
+ * the shop prints the file from the OS afterwards. Producing it here means the
+ * font is embedded, the shaping and bidi come from the same engine the thermal
+ * path uses, and the result can be asserted on in a test.
+ *
+ * Every glyph is placed explicitly with Identity-H encoding, so a viewer draws
+ * the exact glyphs chosen here and cannot re-shape the text with a different
+ * engine. Each line also carries an `/ActualText` span, which is what makes
+ * copy-and-paste out of the PDF return logical Arabic rather than visual-order
+ * presentation forms.
+ */
+import type { PrintDocument, PrintSettings, PrintTableColumn } from '@packages/domain-printing';
+import type { TrueTypeFont } from '../text/ttf';
+import { layoutText, type LayoutResult } from '../text/layout';
+import { PdfWriter, pdfNumber, pdfUtf16HexString } from '../pdf/writer';
+import { embedTrueTypeFont, type EmbeddedFont, type UsedGlyphs } from '../pdf/font-embed';
+import { buildFlow, totalCellText, type FlowEmphasis } from './flow';
+
+/** Page dimensions in PostScript points. */
+export const PAGE_SIZES = {
+  A4: { width: 595.276, height: 841.89 },
+  A5: { width: 419.528, height: 595.276 },
+  '80mm': { width: 226.772, height: 841.89 },
+} as const;
+
+/** Type sizes in points at scale 1. */
+const TYPE = {
+  title: 18,
+  bold: 11.5,
+  body: 10.5,
+  small: 8.5,
+} as const;
+
+/** Leading, as a multiple of the type size. Amiri is a tall face. */
+const LEADING = 1.45;
+
+export interface PdfRenderOptions {
+  readonly font: TrueTypeFont;
+  readonly boldFont: TrueTypeFont;
+  readonly settings: PrintSettings;
+}
+
+/** A rendered PDF. */
+export interface RenderedPdf {
+  readonly bytes: Uint8Array;
+  readonly pageCount: number;
+  /** Code points the font could not draw; surfaced rather than dropped. */
+  readonly missingCodePoints: readonly number[];
+}
+
+/** One positioned block of text, already wrapped to its box. */
+interface TextItem {
+  readonly kind: 'text';
+  readonly layout: LayoutResult;
+  readonly size: number;
+  readonly bold: boolean;
+  /** Left edge of the box, in points from the page's left margin. */
+  readonly offsetX: number;
+}
+
+/** A horizontal rule, or a spacer standing in for one. */
+interface RuleItem {
+  readonly kind: 'rule';
+  readonly size: number;
+}
+
+/** A label/value pair sharing one baseline, at opposite edges of the page. */
+interface RowItem {
+  readonly kind: 'row';
+  readonly label: LayoutResult;
+  readonly value: LayoutResult;
+  readonly size: number;
+  readonly bold: boolean;
+  readonly labelOffsetX: number;
+  readonly valueOffsetX: number;
+}
+
+type Item = TextItem | RuleItem | RowItem;
+
+/** Renders a document to PDF bytes. */
+export function renderPdf(document: PrintDocument, options: PdfRenderOptions): RenderedPdf {
+  const { settings } = options;
+  const page = PAGE_SIZES[document.paper];
+  const margin = (settings.marginMm * 72) / 25.4;
+  const contentWidth = page.width - margin * 2;
+  const contentHeight = page.height - margin * 2;
+  const missing: number[] = [];
+  const usedRegular: UsedGlyphs = new Map();
+  const usedBold: UsedGlyphs = new Map();
+
+  const blocks = buildFlow(document, {
+    showSku: settings.showSku,
+    showTaxRegistration: settings.showTaxRegistration,
+    footerLines: settings.footerLines,
+  });
+
+  const typeFor = (emphasis: FlowEmphasis): { size: number; bold: boolean } => ({
+    size:
+      (emphasis === 'title'
+        ? TYPE.title
+        : emphasis === 'bold'
+          ? TYPE.bold
+          : emphasis === 'small'
+            ? TYPE.small
+            : TYPE.body) * settings.fontScale,
+    bold: emphasis === 'title' || emphasis === 'bold',
+  });
+
+  /** Lays out one run of text inside a box and records the glyphs it uses. */
+  const layoutIn = (
+    text: string,
+    size: number,
+    bold: boolean,
+    boxWidth: number,
+    align: 'start' | 'end' | 'center',
+  ): LayoutResult => {
+    const font = bold ? options.boldFont : options.font;
+    const result = layoutText(text, {
+      font,
+      size,
+      maxWidth: boxWidth,
+      direction: document.direction,
+      align,
+      lineHeightFactor: 1,
+    });
+    missing.push(...result.missingCodePoints);
+    const used = bold ? usedBold : usedRegular;
+    for (const line of result.lines) {
+      for (const glyph of line.glyphs) {
+        const set = used.get(glyph.glyphId) ?? new Set<number>();
+        set.add(glyph.codePoint);
+        used.set(glyph.glyphId, set);
+      }
+    }
+    return result;
+  };
+
+  const items: Item[] = [];
+  const readingAlign: 'start' | 'end' = document.direction === 'rtl' ? 'end' : 'start';
+
+  const pushText = (text: string, emphasis: FlowEmphasis, align: 'start' | 'end' | 'center'): void => {
+    const { size, bold } = typeFor(emphasis);
+    items.push({ kind: 'text', layout: layoutIn(text, size, bold, contentWidth, align), size, bold, offsetX: 0 });
+  };
+
+  const pushRow = (label: string, value: string, emphasis: FlowEmphasis, strong = false): void => {
+    const { size, bold } = typeFor(strong ? 'bold' : emphasis);
+    // The label takes the reading edge and the value the far edge. Each gets its
+    // own box, so a long label cannot push the value off the page, and they share
+    // one baseline so a row reads as one line.
+    const labelWidth = contentWidth * 0.62;
+    const valueWidth = contentWidth - labelWidth;
+    const valueOffset = document.direction === 'rtl' ? 0 : labelWidth;
+    const labelOffset = document.direction === 'rtl' ? valueWidth : 0;
+    items.push({
+      kind: 'row',
+      label: layoutIn(label, size, bold, labelWidth, readingAlign),
+      value: layoutIn(value, size, bold, valueWidth, readingAlign === 'end' ? 'start' : 'end'),
+      size,
+      bold,
+      labelOffsetX: labelOffset,
+      valueOffsetX: valueOffset,
+    });
+  };
+
+  /** Column geometry for a table, ordered right to left for Arabic documents. */
+  const columnGeometry = (
+    columns: readonly PrintTableColumn[],
+  ): Array<{ column: PrintTableColumn; offsetX: number; width: number }> => {
+    const totalWeight = columns.reduce((sum, column) => sum + column.weight, 0) || 1;
+    const widths = columns.map((column) => (column.weight / totalWeight) * contentWidth);
+    const ordered = document.direction === 'rtl' ? [...columns].reverse() : [...columns];
+    const orderedWidths = document.direction === 'rtl' ? [...widths].reverse() : widths;
+    let cursor = 0;
+    return ordered.map((column, index) => {
+      const geometry = { column, offsetX: cursor, width: orderedWidths[index] };
+      cursor += orderedWidths[index];
+      return geometry;
+    });
+  };
+
+  for (const block of blocks) {
+    switch (block.kind) {
+      case 'text':
+        pushText(block.text, block.emphasis, block.align);
+        break;
+      case 'row':
+        pushRow(block.label, block.value, block.emphasis, block.strong);
+        break;
+      case 'rule':
+        items.push({ kind: 'rule', size: TYPE.body * settings.fontScale });
+        break;
+      case 'spacer':
+        items.push({ kind: 'rule', size: TYPE.body * settings.fontScale * block.lines });
+        break;
+      case 'totals':
+        for (const total of block.rows) {
+          pushRow(total.label, totalCellText(total, document), 'body', total.kind === 'grand-total');
+        }
+        break;
+      case 'table': {
+        const geometry = columnGeometry(block.columns);
+        if (block.showHeader) {
+          const header = typeFor('bold');
+          for (const entry of geometry) {
+            items.push({
+              kind: 'text',
+              layout: layoutIn(
+                entry.column.label,
+                header.size,
+                header.bold,
+                entry.width,
+                entry.column.align === 'end' ? 'end' : readingAlign,
+              ),
+              size: header.size,
+              bold: header.bold,
+              offsetX: entry.offsetX,
+            });
+          }
+          items.push({ kind: 'rule', size: TYPE.small * settings.fontScale });
+        }
+        const cellType = typeFor('body');
+        for (const tableRow of block.rows) {
+          for (const entry of geometry) {
+            items.push({
+              kind: 'text',
+              layout: layoutIn(
+                tableRow[entry.column.key] ?? '',
+                cellType.size,
+                cellType.bold,
+                entry.width,
+                entry.column.align === 'end' ? 'end' : readingAlign,
+              ),
+              size: cellType.size,
+              bold: cellType.bold,
+              offsetX: entry.offsetX,
+            });
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // Paginate: a text item's height is its wrapped line count, a rule's is a
+  // small fixed gap. A rule that would land at the top of a fresh page is
+  // dropped so a page does not open with a stray line.
+  const pages: Item[][] = [];
+  let current: Item[] = [];
+  let cursor = 0;
+  for (const item of items) {
+    const height = itemHeight(item);
+    if (cursor + height > contentHeight && current.length > 0) {
+      pages.push(current);
+      current = [];
+      cursor = 0;
+      if (item.kind === 'rule') continue;
+    }
+    current.push(item);
+    cursor += height;
+  }
+  if (current.length > 0) pages.push(current);
+  if (pages.length === 0) pages.push([]);
+
+  // Fonts are embedded before the page dictionaries so the resource names
+  // resolve; the glyph sets are already complete because layout ran first.
+  const writer = new PdfWriter();
+  const regular = embedTrueTypeFont(writer, options.font, usedRegular, 1);
+  const bold = embedTrueTypeFont(writer, options.boldFont, usedBold, 2);
+  const resources = `<< /Font << /${regular.resourceName} ${regular.fontObjectId} 0 R /${bold.resourceName} ${bold.fontObjectId} 0 R >> >>`;
+
+  const pagesId = writer.reserveId();
+  const pageIds: number[] = [];
+  for (const pageItems of pages) {
+    const content = encodePageContent(pageItems, page.height, margin, contentWidth, regular, bold);
+    const contentId = writer.addStream('', content);
+    const pageId = writer.addObject(
+      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pdfNumber(page.width)} ${pdfNumber(page.height)}] ` +
+        `/Resources ${resources} /Contents ${contentId} 0 R >>`,
+    );
+    pageIds.push(pageId);
+  }
+  writer.setObject(
+    pagesId,
+    `<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] >>`,
+  );
+  const catalogId = writer.addObject(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+  const infoId = writer.addObject(
+    `<< /Title ${pdfUtf16HexString(document.title)} /Producer (Smart Retail OS print service) /CreationDate (D:${pdfDate(document.issuedAt)}) >>`,
+  );
+
+  return { bytes: writer.build(catalogId, infoId), pageCount: pageIds.length, missingCodePoints: missing };
+}
+
+/** Height an item occupies on the page. */
+function itemHeight(item: Item): number {
+  if (item.kind === 'rule') return item.size * 0.9;
+  if (item.kind === 'row') {
+    const lines = Math.max(item.label.lines.length, item.value.lines.length);
+    return lines * item.size * LEADING + item.size * 0.25;
+  }
+  return item.layout.lines.length * item.size * LEADING + item.size * 0.25;
+}
+
+/** Builds one page's content stream. */
+function encodePageContent(
+  items: readonly Item[],
+  pageHeight: number,
+  margin: number,
+  contentWidth: number,
+  regular: EmbeddedFont,
+  bold: EmbeddedFont,
+): Uint8Array {
+  const parts: string[] = [];
+  let cursor = 0;
+
+  for (const item of items) {
+    if (item.kind === 'rule') {
+      const y = pageHeight - margin - cursor - item.size * 0.45;
+      parts.push(
+        `0.5 w 0.45 G ${pdfNumber(margin)} ${pdfNumber(y)} m ${pdfNumber(margin + contentWidth)} ${pdfNumber(y)} l S`,
+      );
+      cursor += itemHeight(item);
+      continue;
+    }
+
+    if (item.kind === 'row') {
+      const font = item.bold ? bold : regular;
+      const lineHeight = item.size * LEADING;
+      const lines = Math.max(item.label.lines.length, item.value.lines.length);
+      for (let index = 0; index < lines; index++) {
+        const baseline = pageHeight - margin - cursor - item.size * 0.95 - index * lineHeight;
+        emitLine(parts, item.label.lines[index], font, item.size, margin + item.labelOffsetX, baseline);
+        emitLine(parts, item.value.lines[index], font, item.size, margin + item.valueOffsetX, baseline);
+      }
+      cursor += itemHeight(item);
+      continue;
+    }
+
+    const font = item.bold ? bold : regular;
+    const lineHeight = item.size * LEADING;
+    for (let index = 0; index < item.layout.lines.length; index++) {
+      const baseline = pageHeight - margin - cursor - item.size * 0.95 - index * lineHeight;
+      emitLine(parts, item.layout.lines[index], font, item.size, margin + item.offsetX, baseline);
+    }
+    cursor += itemHeight(item);
+  }
+
+  return new TextEncoder().encode(parts.join('\n'));
+}
+
+/**
+ * Emits one laid-out line as a positioned glyph run.
+ *
+ * The run is written in visual order because that is what a PDF viewer draws,
+ * and the logical string is attached as `/ActualText` so copying the line out
+ * of the document yields readable Arabic instead of presentation forms.
+ */
+function emitLine(
+  parts: string[],
+  line: LayoutResult['lines'][number] | undefined,
+  font: EmbeddedFont,
+  size: number,
+  originX: number,
+  baseline: number,
+): void {
+  if (!line || line.glyphs.length === 0) return;
+  const x = originX + line.glyphs[0].x;
+  const hex = line.glyphs.map((glyph) => glyph.glyphId.toString(16).padStart(4, '0').toUpperCase()).join('');
+  parts.push(
+    `/Span << /ActualText ${pdfUtf16HexString(line.text)} >> BDC\n` +
+      `BT /${font.resourceName} ${pdfNumber(size)} Tf 1 0 0 1 ${pdfNumber(x)} ${pdfNumber(baseline)} Tm <${hex}> Tj ET\nEMC`,
+  );
+}
+
+/** PDF date string, e.g. D:20261212103000+02'00'. */
+function pdfDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '20260101000000Z';
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const offsetMinutes = -date.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const absolute = Math.abs(offsetMinutes);
+  return (
+    `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}` +
+    `${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}` +
+    `${sign}${pad(Math.floor(absolute / 60))}'${pad(absolute % 60)}'`
+  );
+}
