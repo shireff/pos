@@ -11,10 +11,10 @@ interface StoredManifest {
   company_id: string;
   created_at: Date;
   type: BackupType;
-  collections: { name: string; rowCount: number }[];
+  collections: { name: string; rowCount: Int32 | number }[];
   checksum: string;
   encryption_key_id: string;
-  size: number;
+  size: Int32 | number;
   source: BackupSource;
   remote_key?: string;
   verified: boolean;
@@ -28,15 +28,20 @@ function toStored(m: BackupManifest): StoredManifest {
     company_id: m.companyId,
     created_at: new Date(m.createdAt),
     type: m.type,
-    collections: m.collections,
+    // The manifest schema types each collection's row count as int32: a JS number
+    // arrives as a double and the insert is refused, which is why no backup could
+    // be recorded at all. The size below has the same rule.
+    collections: m.collections.map((c) => ({ name: c.name, rowCount: new Int32(c.rowCount) })),
     checksum: m.checksum,
     encryption_key_id: m.encryptionKeyId,
-    size: m.size,
+    size: new Int32(m.size),
     source: m.source,
-    remote_key: m.remoteKey,
+    // Optional in the schema and absent when there is nothing to say: a null is not
+    // a string, and the validator refuses the document rather than the field.
+    ...(m.remoteKey ? { remote_key: m.remoteKey } : {}),
     verified: m.verified,
-    deleted: m.deleted,
-    deleted_at: m.deletedAt ? new Date(m.deletedAt) : undefined,
+    ...(m.deleted === undefined ? {} : { deleted: m.deleted }),
+    ...(m.deletedAt ? { deleted_at: new Date(m.deletedAt) } : {}),
   };
 }
 
@@ -46,14 +51,15 @@ function fromStored(d: StoredManifest): BackupManifest {
     companyId: d.company_id,
     createdAt: d.created_at.toISOString(),
     type: d.type,
-    collections: d.collections,
+    // Stored as int32 for the validator; read back as a plain number.
+    collections: d.collections.map((c) => ({ name: c.name, rowCount: Number(c.rowCount) })),
     checksum: d.checksum,
     encryptionKeyId: d.encryption_key_id,
-    size: d.size,
+    size: Number(d.size),
     source: d.source,
-    remoteKey: d.remote_key,
+    remoteKey: d.remote_key ?? undefined,
     verified: d.verified,
-    deleted: d.deleted,
+    deleted: d.deleted ?? false,
     deletedAt: d.deleted_at ? d.deleted_at.toISOString() : undefined,
   };
 }
@@ -78,7 +84,12 @@ export class MongoBackupManifestStorage implements BackupManifestStorage {
     if (patch.companyId !== undefined) set.company_id = patch.companyId;
     if (patch.createdAt !== undefined) set.created_at = new Date(patch.createdAt);
     if (patch.type !== undefined) set.type = patch.type;
-    if (patch.collections !== undefined) set.collections = patch.collections;
+    if (patch.collections !== undefined) {
+      set.collections = patch.collections.map((c) => ({
+        name: c.name,
+        rowCount: new Int32(c.rowCount),
+      }));
+    }
     if (patch.checksum !== undefined) set.checksum = patch.checksum;
     if (patch.encryptionKeyId !== undefined) set.encryption_key_id = patch.encryptionKeyId;
     if (patch.size !== undefined) set.size = patch.size;

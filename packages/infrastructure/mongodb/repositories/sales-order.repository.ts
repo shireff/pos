@@ -111,6 +111,7 @@ export class MongoOrderRepository implements OrderRepository {
         changePiasters: doc.change_piasters ?? 0,
         createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
         updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),
+        invoiceNumber: doc.invoice_number ?? null,
       },
       lines.map((l) => ({
         id: l.id,
@@ -194,6 +195,8 @@ export class MongoOrderRepository implements OrderRepository {
       change_piasters: snap.changePiasters,
       updated_at: now,
     };
+    // The number the customer reads, from the shop's series.
+    if (snap.invoiceNumber) orderSet.invoice_number = snap.invoiceNumber;
     if (snap.customerId) orderSet.customer_id = snap.customerId;
     if (snap.shiftSessionId) orderSet.shift_session_id = snap.shiftSessionId;
     await db.collection<any>('orders').updateOne(
@@ -249,5 +252,29 @@ export class MongoOrderRepository implements OrderRepository {
           .updateOne({ _id: payment.id }, { $set: { provider_reference: payment.providerReference } });
       }
     }
+  }
+}
+
+/**
+ * The shop's invoice numbers, from one counter per company and branch.
+ *
+ * `findOneAndUpdate` with `$inc` takes the number in a single atomic operation, so
+ * two tills completing a sale at the same moment cannot take the same one. The
+ * counter is separate from the ZATCA invoice counter, which numbers the fiscal
+ * submission rather than the paper the customer is handed.
+ */
+export class MongoInvoiceNumberAllocator {
+  public async next(input: { companyId: string; branchId: string; at: Date }): Promise<string> {
+    const db = await getMongoDb();
+    const key = `${input.companyId}:invoice:${input.branchId}`;
+    const result = await db
+      .collection<any>('counters')
+      .findOneAndUpdate(
+        { _id: key },
+        { $inc: { seq: 1 }, $setOnInsert: { company_id: input.companyId, created_at: input.at } },
+        { upsert: true, returnDocument: 'after' },
+      );
+    const seq = (result.value?.seq ?? result.seq ?? 1) as number;
+    return `INV-${String(seq).padStart(6, '0')}`;
   }
 }

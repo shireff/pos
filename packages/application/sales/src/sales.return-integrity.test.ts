@@ -53,6 +53,7 @@ function orderWith(overrides: {
 
 function priorReturn(order: Order, quantity: number, status: 'approved' | 'pending_approval' | 'rejected'): Return {
   const ret = Return.create({
+    companyId: order.companyId,
     originalOrderId: order.id,
     returnedByUserId: 'k1',
     reason: 'earlier return',

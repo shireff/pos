@@ -722,7 +722,7 @@ export class MongoStockTransferRepository {
 export { MongoPurchaseOrderRepository } from './purchase-order.repository';
 export { MongoGoodsReceiptRepository } from './goods-receipt.repository';
 export { MongoSupplierInvoiceRepository } from './supplier-invoice.repository';
-export { MongoOrderRepository } from './sales-order.repository';
+export { MongoOrderRepository, MongoInvoiceNumberAllocator } from './sales-order.repository';
 export { MongoReturnRepository } from './sales-return.repository';
 export { MongoShiftSessionRepository } from './sales-shift-session.repository';
 export { MongoCustomerRepository } from './customer.repository';

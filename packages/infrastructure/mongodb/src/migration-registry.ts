@@ -193,6 +193,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     note: 'products.name accepts the localized { ar, en } object the catalog writes, and product_type is declared; 003 declared name as a string and refused undeclared fields, so creating a product failed.',
   },
   {
+    name: '052_order_invoice_number',
+    note: 'Declares orders.invoice_number, the number from the shop series the customer reads; the printed document showed the order UUID where it goes.',
+  },
+  {
     name: '051_line_item_snapshot_fields',
     note: 'Declares order_lines/return_lines product_name and sku, which 042 backfills and the sale writes; 007 refused undeclared properties, so every sale failed on its lines.',
   },

@@ -21,6 +21,14 @@ export interface OrderProps {
   changePiasters?: number;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The number the customer reads, from the shop's own series.
+   *
+   * A fiscal document needs a number from a series, sequential and without gaps;
+   * the order id is an internal identity and is not that number. Null on orders
+   * written before the series existed.
+   */
+  invoiceNumber?: string | null;
 }
 
 export class Order {
@@ -40,6 +48,7 @@ export class Order {
   public readonly changePiasters: number;
   public readonly createdAt: string;
   private _updatedAt: string;
+  private _invoiceNumber: string | null;
 
   private _lines: OrderLine[] = [];
   private _payments: Payment[] = [];
@@ -65,6 +74,20 @@ export class Order {
     this.changePiasters = props.changePiasters ?? 0;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
+    this._invoiceNumber = props.invoiceNumber ?? null;
+  }
+
+  public get invoiceNumber(): string | null {
+    return this._invoiceNumber;
+  }
+
+  /** Stamps the number from the shop's series, once. */
+  public assignInvoiceNumber(invoiceNumber: string): void {
+    if (this._invoiceNumber && this._invoiceNumber !== invoiceNumber) {
+      throw new Error('This order already carries an invoice number');
+    }
+    this._invoiceNumber = invoiceNumber;
+    this._updatedAt = new Date().toISOString();
   }
 
   public static complete(

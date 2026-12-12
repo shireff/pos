@@ -36,6 +36,18 @@ export interface OrderRepository {
   save(order: Order): Promise<void>;
 }
 
+/**
+ * The shop's invoice numbers.
+ *
+ * A fiscal document carries a number from a series, sequential and without gaps,
+ * and the customer reads that number, not an internal id. Allocation is atomic per
+ * company and branch, so two tills completing a sale in the same moment never take
+ * the same number.
+ */
+export interface InvoiceNumberAllocator {
+  next(input: { companyId: string; branchId: string; at: Date }): Promise<string>;
+}
+
 export interface ReturnRepository {
   findById(id: string): Promise<Return | null>;
   findByOrder(orderId: string): Promise<Return[]>;

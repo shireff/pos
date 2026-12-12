@@ -1,6 +1,6 @@
-import * as os from 'os';
 import * as path from 'path';
 import { Db } from 'mongodb';
+import { layoutFor, resolveDataRoot } from '@packages/infrastructure-desktop-provisioning/src/paths';
 import {
   BackupKeyProvider,
   EnvFileSecretStore,
@@ -22,8 +22,11 @@ import { SupabaseBackupUploader, NoopBackupUploader } from './supabase-backup-up
  * local disk, and (optionally) Supabase Storage.
  */
 export function createBackupPorts(db: Db): BackupPorts {
+  // Inside the shop's data folder, not the user profile: the install doc calls that
+  // folder the whole shop, backup included, and a backup outside it does not
+  // survive the machine being replaced - which is the thing a backup is for.
   const backupDir =
-    process.env.BACKUP_DIR ?? path.resolve(os.homedir(), '.smart_retail_os', 'backups');
+    process.env.BACKUP_DIR ?? path.resolve(layoutFor(resolveDataRoot()).backupDir);
 
   const keyProvider = new BackupKeyProvider(new EnvFileSecretStore());
   const fileStore = new LocalBackupFileStore(backupDir, keyProvider);

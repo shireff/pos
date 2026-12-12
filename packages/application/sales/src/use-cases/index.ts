@@ -46,6 +46,7 @@ import {
   SaleReconciliationEntry,
   SaleLineOverridePort,
   CustomerCreditPort,
+  InvoiceNumberAllocator,
 } from '../ports';
 import { DiscountEngine, CartContext } from '@packages/domain-promotions';
 import { TaxRuleSet, TaxCalculationService } from '@packages/domain-tax';
@@ -251,6 +252,8 @@ export class CreateSaleCommand {
     private readonly settings: SalesSettingsPort = DEFAULT_SALES_SETTINGS,
     private readonly customerCredit: CustomerCreditPort | null = null,
     private readonly taxExemptionReader: TaxExemptionReaderPort | null = null,
+    /** The shop's invoice series. Without it the order keeps its id as its number. */
+    private readonly invoiceNumbers: InvoiceNumberAllocator | null = null,
   ) {}
 
   async execute(input: CreateSaleInput): Promise<CreateSaleResult> {
@@ -543,6 +546,18 @@ export class CreateSaleCommand {
         providerReference: p.providerReference ?? null,
       })),
     });
+    // The number the customer reads comes from the shop's own series, allocated
+    // once the sale is known to be complete: a gap in an invoice series is a
+    // question at an audit, so a refused sale must not consume a number.
+    if (this.invoiceNumbers) {
+      order.assignInvoiceNumber(
+        await this.invoiceNumbers.next({
+          companyId: order.companyId,
+          branchId: order.branchId,
+          at: new Date(order.createdAt),
+        }),
+      );
+    }
     await this.orderRepo.save(order);
 
     // Every override is written after the sale is durable, and never merged into

@@ -44,6 +44,7 @@
     "046_quotes_schema",
     "047_refresh_token_tenant_slug",
     "049_product_localized_name",
+    "052_order_invoice_number",
     "051_line_item_snapshot_fields"
   ],
   "collections": [
@@ -1235,6 +1236,7 @@
         "discount_total",
         "grand_total",
         "hlc_timestamp",
+        "invoice_number",
         "shift_session_id",
         "status",
         "subtotal",

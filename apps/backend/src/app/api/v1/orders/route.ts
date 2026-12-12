@@ -8,6 +8,7 @@ import {
   MongoSaleReconciliationLog,
   MongoSaleLineOverrideRepository,
   MongoCustomerCreditPort,
+  MongoInvoiceNumberAllocator,
 } from '@packages/infrastructure-mongodb';
 import {
   assertSalesPermission,
@@ -104,6 +105,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         areLineOverridesEnabled: () => Promise.resolve(lineOverridesEnabled()),
       },
       new MongoCustomerCreditPort(() => creditSalePolicy()),
+      undefined,
+      // The number the customer reads comes from the shop's own series.
+      new MongoInvoiceNumberAllocator(),
     );
     const { order } = await command.execute({
       companyId,
