@@ -3,11 +3,18 @@ import {
   CreateSaleCommand,
   SaleTotalsError,
 } from '@packages/application-sales';
-import { MongoSaleReconciliationLog } from '@packages/infrastructure-mongodb';
+import {
+  MongoSaleReconciliationLog,
+  MongoSaleLineOverrideRepository,
+} from '@packages/infrastructure-mongodb';
 import { assertSalesPermission, getActorId, getCompanyId } from '../../../../lib/sales-permissions';
 import { handleApiError, ValidationError, DomainError } from '../../../../lib/errors';
 import { getSalesRepos, resolveWarehouseId } from '../sales/sales.deps';
 import { CreateSaleSchema } from '../sales/sales.schemas';
+import {
+  lineOverridesEnabled,
+  refundApprovalThresholdPiasters,
+} from '../sales/sales.settings';
 import { serializeOrder } from '../sales/serialize';
 import { getLicenseDeps } from '../../../../lib/license-deps';
 import { recordInvoiceForOrder } from '../../../../lib/e-invoicing-sale';
@@ -75,6 +82,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       repos.taxRuleRepo,
       new MongoSaleReconciliationLog(),
       repos.variantSnapshots,
+      new MongoSaleLineOverrideRepository(),
+      {
+        getRefundApprovalThresholdPiasters: () => Promise.resolve(refundApprovalThresholdPiasters()),
+        areLineOverridesEnabled: () => Promise.resolve(lineOverridesEnabled()),
+      },
     );
     const { order } = await command.execute({
       companyId,
@@ -94,6 +106,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         discountAmountPiasters: l.discountAmountPiasters,
         taxAmountPiasters: l.taxAmountPiasters,
         costSnapshotPiasters: l.costSnapshotPiasters,
+        originalUnitPricePiasters: l.originalUnitPricePiasters,
+        originalQuantity: l.originalQuantity,
+        overrideReason: l.overrideReason ?? null,
       })),
       payments: data.payments.map((p) => ({
         tenderType: p.tenderType,

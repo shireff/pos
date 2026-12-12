@@ -17,3 +17,17 @@ export function refundApprovalThresholdPiasters(): number {
   if (!Number.isFinite(parsed) || parsed < 0) return 0;
   return Math.floor(parsed);
 }
+
+/**
+ * Whether a cashier may change a price or a quantity on the sale screen.
+ *
+ * Off unless the shop has switched it on. Every override is recorded
+ * append-only with the user, the line, the old value, the new value and the
+ * time, so enabling it never costs the shop the history.
+ *
+ * The master settings panel owns the switch; until that resolver lands, the
+ * server reads SALES_ALLOW_LINE_OVERRIDES here.
+ */
+export function lineOverridesEnabled(): boolean {
+  return process.env.SALES_ALLOW_LINE_OVERRIDES?.trim().toLowerCase() === 'true';
+}

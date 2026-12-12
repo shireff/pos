@@ -43,6 +43,7 @@ import {
   SalesSettingsPort,
   SaleReconciliationPort,
   SaleReconciliationEntry,
+  SaleLineOverridePort,
 } from '../ports';
 import { DiscountEngine, CartContext } from '@packages/domain-promotions';
 import { TaxRuleSet, TaxCalculationService } from '@packages/domain-tax';
@@ -185,6 +186,12 @@ export interface CreateSaleLineInput {
   discountAmountPiasters?: number;
   taxAmountPiasters?: number;
   costSnapshotPiasters?: number;
+  /** The shelf price, when the cashier changed it. Presence means an override. */
+  originalUnitPricePiasters?: number;
+  /** The scanned quantity, when the cashier changed it. */
+  originalQuantity?: number;
+  /** Why the price or quantity was changed. */
+  overrideReason?: string | null;
 }
 
 export interface CreateSalePaymentInput {
@@ -225,10 +232,30 @@ export class CreateSaleCommand {
     private readonly taxRuleRepo: TaxRuleRepository | null = null,
     private readonly reconciliation: SaleReconciliationPort | null = null,
     private readonly variantSnapshots: VariantSnapshotPort | null = null,
+    private readonly overrideRecorder: SaleLineOverridePort | null = null,
+    private readonly settings: SalesSettingsPort = DEFAULT_SALES_SETTINGS,
   ) {}
 
   async execute(input: CreateSaleInput): Promise<CreateSaleResult> {
     if (input.lines.length === 0) throw new Error('Sale must contain at least one line');
+
+    // A changed price or quantity is an authority act, not an edit. When the
+    // shop has not switched overrides on, the sale stops here with a code the
+    // register can explain rather than quietly charging the shelf price.
+    const overriddenLines = input.lines.filter(
+      (l) => l.originalUnitPricePiasters !== undefined || l.originalQuantity !== undefined,
+    );
+    if (overriddenLines.length > 0) {
+      const enabled = (await this.settings.areLineOverridesEnabled?.(input.companyId)) ?? false;
+      if (!enabled) {
+        throw new SaleTotalsError(
+          'OVERRIDE_NOT_ALLOWED',
+          'line',
+          'Changing a price or a quantity is switched off for this shop. Ask the owner to enable it in settings.',
+          { lines: overriddenLines.length },
+        );
+      }
+    }
 
     // 1. Idempotency check (BR-SAL-001)
     const existing = await this.orderRepo.findByClientTxnId(input.clientTxnId, input.companyId);
@@ -450,6 +477,41 @@ export class CreateSaleCommand {
       })),
     });
     await this.orderRepo.save(order);
+
+    // Every override is written after the sale is durable, and never merged into
+    // the line: the original value stays in the record even if the line is
+    // edited again, so the history reads in order.
+    for (const [idx, line] of input.lines.entries()) {
+      const orderLine = order.lines[idx];
+      const occurredAt = new Date().toISOString();
+      const record = async (
+        field: 'unit_price' | 'quantity',
+        originalValue: number,
+        newValue: number,
+      ): Promise<void> => {
+        if (!this.overrideRecorder) return;
+        await this.overrideRecorder.append({
+          id: Identifier.generate(),
+          companyId: input.companyId,
+          branchId: input.branchId,
+          orderId: order.id,
+          clientTxnId: input.clientTxnId,
+          productVariantId: line.productVariantId,
+          field,
+          originalValue,
+          newValue,
+          overriddenByUserId: input.cashierId,
+          reason: line.overrideReason ?? null,
+          occurredAt,
+        });
+      };
+      if (line.originalUnitPricePiasters !== undefined) {
+        await record('unit_price', line.originalUnitPricePiasters, orderLine.unitPricePiasters);
+      }
+      if (line.originalQuantity !== undefined) {
+        await record('quantity', line.originalQuantity, orderLine.quantity);
+      }
+    }
 
     const events: unknown[] = [
       new OrderCompleted({

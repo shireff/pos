@@ -23,6 +23,11 @@ export const CreateSaleLineSchema = z.object({
   discountAmountPiasters: z.number().int().nonnegative().optional(),
   taxAmountPiasters: z.number().int().nonnegative().optional(),
   costSnapshotPiasters: z.number().int().nonnegative().optional(),
+  /** The shelf price, when the cashier changed it. */
+  originalUnitPricePiasters: z.number().int().nonnegative().optional(),
+  /** The scanned quantity, when the cashier changed it. */
+  originalQuantity: z.number().int().positive().optional(),
+  overrideReason: z.string().min(1).optional().nullable(),
 });
 
 export const CreateSalePaymentSchema = z.object({

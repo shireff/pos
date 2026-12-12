@@ -86,6 +86,32 @@ export interface SaleReconciliationPort {
 
 export interface SalesSettingsPort {
   getRefundApprovalThresholdPiasters(companyId: string): Promise<number>;
+  /**
+   * Whether a cashier may change a price or a quantity on the sale screen.
+   * Optional so a settings source that predates the switch keeps working; when
+   * it is absent, overrides are not allowed.
+   */
+  areLineOverridesEnabled?(companyId: string): Promise<boolean>;
+}
+
+/** One change a cashier made to a sale line, kept forever. */
+export interface SaleLineOverrideRecord {
+  id: string;
+  companyId: string;
+  branchId: string;
+  orderId: string;
+  clientTxnId: string;
+  productVariantId: string;
+  field: 'unit_price' | 'quantity';
+  originalValue: number;
+  newValue: number;
+  overriddenByUserId: string;
+  reason: string | null;
+  occurredAt: string;
+}
+
+export interface SaleLineOverridePort {
+  append(record: SaleLineOverrideRecord): Promise<void>;
 }
 
 export interface PaymentTransactionRepository {
