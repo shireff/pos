@@ -110,6 +110,30 @@ export interface SaleLineOverrideRecord {
   occurredAt: string;
 }
 
+/** A charge put on a customer's account by a sale. */
+export interface CreditSaleChargeInput {
+  companyId: string;
+  branchId: string;
+  customerId: string;
+  orderId: string;
+  clientTxnId: string;
+  amountPiasters: number;
+  approvedByUserId?: string | null;
+  dueDate?: string | null;
+}
+
+/**
+ * Puts a credit sale on the customer's account, enforcing the limit on the way.
+ *
+ * The port is the whole transaction from the sale's point of view: either the
+ * charge is recorded and the sale may proceed, or it refuses with a code and the
+ * sale does not happen. A charge that is not recorded is a shop giving goods
+ * away.
+ */
+export interface CustomerCreditPort {
+  chargeForSale(input: CreditSaleChargeInput): Promise<{ balancePiasters: number; limitPiasters: number }>;
+}
+
 export interface SaleLineOverridePort {
   append(record: SaleLineOverrideRecord): Promise<void>;
 }

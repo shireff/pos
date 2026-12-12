@@ -27,10 +27,10 @@ Evidence was read, not assumed: every `Today` cell names a file that exists on t
 | Cash and shift | 11 | 3 | 2 | 6 |
 | Inventory | 13 | 5 | 4 | 4 |
 | Suppliers and purchasing | 10 | 6 | 1 | 3 |
-| Customers | 9 | 3 | 2 | 4 |
+| Customers | 9 | 4 | 2 | 3 |
 | Egypt tax and compliance | 8 | 2 | 2 | 4 |
 | Devices and offline | 11 | 7 | 0 | 4 |
-| **Total** | **109** | **44** | **20** | **45** |
+| **Total** | **109** | **45** | **20** | **44** |
 
 One gap stops a shop from trading on day one: weighed goods (§1). Cash over-tender with change and zero-total sales are built, and every sale now reconciles its totals before anything is written (§11). The order for the rest is in §12.
 
@@ -167,10 +167,10 @@ What changes between store types is not the sale, it is the flow.
 | Register a customer and find them by phone | `CreateCustomerCommand`, `SearchCustomersQuery`, `/v1/customers` | Implemented | — |
 | Earn loyalty points on a sale | `AccrueLoyaltyPointsCommand` + `LoyaltyPort`, but `POST /v1/orders` passes `loyaltyPort = null` | Partial | No points are ever earned at the till in production. The loyalty programme exists on paper only. |
 | Redeem points, reverse on return | `RedeemLoyaltyPointsCommand`, `ReverseLoyaltyPointsCommand`, `/v1/customers/:id/loyalty/*` | Implemented | — |
-| Credit limit: stop a customer going over | `CreditLimitGuardService` and `CreditLedger` are implemented and unit-tested; the sale path never calls them | Missing | See §2: credit sales bypass the limit entirely, so the limit the owner set does not exist. |
-| Ageing: who owes what, for how long | nothing: no due dates, no ageing buckets | Missing | The owner cannot chase the right debts, which is how a shop's working capital disappears. |
+| Credit limit: stop a customer going over | `CreditStatementService` folds the append-only entries into a balance; `MongoCustomerCreditPort` reads the limit from the customer record, decides (refuse by default, or allow with a named approver when the shop sets `SALES_CREDIT_POLICY=allow_with_approval`) and appends the charge before the sale is written; `sales.credit.test.ts`, `credit-statement.test.ts` | Implemented | — |
+| Ageing: who owes what, for how long | a credit charge now records a `due_date` (migration `042_credit_ledger_due_date`), but nothing buckets the entries by age yet | Partial | The data is there to age; the report the owner would chase debts with is not. |
 | Per-customer price list / trade discount | nothing | Missing | See §1 wholesale. |
-| Customer statement | `GET /v1/customers/:id/credit/history` | Partial | It lists entries, but without a running balance and ageing it is not a statement the customer would accept. |
+| Customer statement | `GET /v1/customers/:id/credit/history` lists the entries, and the balance is now the fold of them rather than the latest entry | Partial | The numbers agree with the history now, but there is still no printable statement with a running balance per line. |
 | Merge duplicate customers | `MergeCustomersCommand`, `/v1/customers/merge` | Implemented | — |
 
 ## 9. Egypt tax and compliance
@@ -211,6 +211,7 @@ What changes between store types is not the sale, it is the flow.
 - **Idempotency** is enforced (`orders` unique index on `(company_id, client_txn_id)`, `IdempotencyService.assertUnique`) but it *throws* on a replay instead of returning the original order, which is what API.md §4.2 promises a retrying client. A retry after a timeout shows the cashier an error for a sale that succeeded.
 - **Approval thresholds arrive from the client** on returns (`refundApprovalThresholdPiasters`) and adjustments (`approvalThreshold`). A control that the controlled party can set is not a control.
 - **Bundle and loyalty are wired off at the route** (`bundlePort = null`, `loyaltyPort = null` in `orders/route.ts`, `returns/route.ts`, `approve/route.ts`), so two documented rules (BR-INV-003, BR-SAL-007) do not run in production even though their unit tests pass.
+- **A credit balance is derived, never stored** (`CreditStatementService.fold`). It used to be read from the latest entry with a limit hard-coded to zero, which reported the wrong debt and would have refused every credit sale.
 - **Totals reconciliation** runs before any write (`SaleTotalsReconciler`): a sale that does not add up is refused with a code, a field and a sentence the cashier can act on, the basket stays open, and every attempt is recorded with the sale's identity and the four figures in `sale_reconciliation_log`. A one-piaster rounding difference is absorbed, not reported.
 - **Money is integer piasters everywhere** (`packages/shared-kernel/src/money.ts`), which is right, and it is what makes change and rounding cheap to add correctly.
 - **Audit entries** are written for void, return approval, adjustments, discounts, merges and backups; not for return creation, shift close or drawer opens.

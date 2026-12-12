@@ -1,41 +1,43 @@
-import { CreditLedger } from '@packages/domain-crm';
+import { CreditLedger, CreditStatementService } from '@packages/domain-crm';
 import { CreditLedgerBalanceRepository } from '@packages/application-crm';
-import { getMongoDb } from '../src/mongo-connection';
+import { MongoCreditLedgerEntryRepository } from './credit-ledger-entry.repository';
+import { MongoCustomerRepository } from './customer.repository';
 
+/**
+ * A customer's credit standing, derived rather than stored.
+ *
+ * This used to read the latest entry and report its amount as the balance, and
+ * hard-code a limit of zero. Two charges in a row therefore left the balance at
+ * the second one, and every credit sale was refused because the limit was always
+ * zero. The balance is now the fold of the append-only entries, and the limit is
+ * the one on the customer record the owner actually set.
+ *
+ * There is no `save`: a balance is not a field to write. Charges and payments are
+ * appended as entries, and this reads them back.
+ */
 export class MongoCreditLedgerBalanceRepository implements CreditLedgerBalanceRepository {
-  private collection() {
-    return getMongoDb().then((db) => db.collection<any>('credit_ledger_entries'));
-  }
+  public constructor(
+    private readonly entries = new MongoCreditLedgerEntryRepository(),
+    private readonly customers = new MongoCustomerRepository(),
+  ) {}
 
   async findByCustomer(customerId: string, companyId: string): Promise<CreditLedger | null> {
-    const db = await getMongoDb();
-    const doc = await db
-      .collection<any>('credit_ledger_entries')
-      .find({ customer_id: customerId, company_id: companyId })
-      .sort({ occurred_at: -1 })
-      .limit(1)
-      .next();
-    if (!doc) return null;
+    const customer = await this.customers.findById(customerId, companyId);
+    const entries = await this.entries.findByCustomer(customerId, companyId, 10000, 0);
+    if (!customer && entries.length === 0) return null;
+
+    const statement = CreditStatementService.fold(entries);
     return CreditLedger.reconstitute({
-      companyId: doc.company_id,
-      customerId: doc.customer_id,
-      balancePiasters: doc.amount_piasters ?? 0,
-      creditLimitPiasters: 0,
+      companyId,
+      customerId,
+      balancePiasters: statement.balancePiasters,
+      creditLimitPiasters: customer?.creditLimitPiasters ?? 0,
     });
   }
 
-  async save(ledger: CreditLedger): Promise<void> {
-    const db = await getMongoDb();
-    const snap = ledger as any;
-    await db.collection<any>('credit_ledger_entries').updateOne(
-      { customer_id: snap.customerId, company_id: snap.companyId },
-      {
-        $set: {
-          amount_piasters: snap.balancePiasters,
-          updated_at: new Date(),
-        },
-      },
-      { upsert: true },
+  async save(): Promise<void> {
+    throw new Error(
+      'A credit balance is derived from credit_ledger_entries and cannot be written; append an entry instead',
     );
   }
 }

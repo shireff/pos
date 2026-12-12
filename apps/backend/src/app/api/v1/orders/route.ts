@@ -2,16 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateSaleCommand,
   SaleTotalsError,
+  CreditSaleRefusedError,
 } from '@packages/application-sales';
 import {
   MongoSaleReconciliationLog,
   MongoSaleLineOverrideRepository,
+  MongoCustomerCreditPort,
 } from '@packages/infrastructure-mongodb';
 import { assertSalesPermission, getActorId, getCompanyId } from '../../../../lib/sales-permissions';
 import { handleApiError, ValidationError, DomainError } from '../../../../lib/errors';
 import { getSalesRepos, resolveWarehouseId } from '../sales/sales.deps';
 import { CreateSaleSchema } from '../sales/sales.schemas';
 import {
+  creditSalePolicy,
   lineOverridesEnabled,
   refundApprovalThresholdPiasters,
 } from '../sales/sales.settings';
@@ -87,6 +90,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         getRefundApprovalThresholdPiasters: () => Promise.resolve(refundApprovalThresholdPiasters()),
         areLineOverridesEnabled: () => Promise.resolve(lineOverridesEnabled()),
       },
+      new MongoCustomerCreditPort(() => creditSalePolicy()),
     );
     const { order } = await command.execute({
       companyId,
@@ -117,6 +121,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       })),
       discountRuleIds: data.discountRuleIds,
       couponCode: data.couponCode ?? null,
+      creditApprovedByUserId: data.creditApprovedByUserId ?? null,
     });
 
     // The ZATCA invoice is recorded before the response, because everything it
@@ -134,6 +139,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // A sale whose totals do not add up is a coded refusal the register can
     // explain ("the discount is larger than the items"), not a raw 500.
     if (error instanceof SaleTotalsError) {
+      return handleApiError(new DomainError(error.code, error.message, 422), request);
+    }
+    if (error instanceof CreditSaleRefusedError) {
       return handleApiError(new DomainError(error.code, error.message, 422), request);
     }
     return handleApiError(error as unknown, request);

@@ -37,6 +37,7 @@ export class MongoCreditLedgerEntryRepository implements CreditLedgerRepository 
       reference_id: snap.referenceId,
       payment_method: snap.paymentMethod,
       reference_number: snap.referenceNumber,
+      due_date: snap.dueDate ? new Date(snap.dueDate) : null,
       occurred_at: new Date(snap.occurredAt),
       created_at: new Date(snap.createdAt),
     });
@@ -66,6 +67,7 @@ export class MongoCreditLedgerEntryRepository implements CreditLedgerRepository 
       referenceId: doc.reference_id ?? null,
       paymentMethod: doc.payment_method ?? null,
       referenceNumber: doc.reference_number ?? null,
+      dueDate: doc.due_date ? doc.due_date.toISOString() : null,
       occurredAt: doc.occurred_at?.toISOString() || new Date().toISOString(),
       createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
     });

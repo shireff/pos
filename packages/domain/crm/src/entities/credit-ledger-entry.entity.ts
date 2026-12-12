@@ -11,6 +11,8 @@ export interface CreditLedgerEntryProps {
   referenceId: string | null;
   paymentMethod: string | null;
   referenceNumber: string | null;
+  /** When a charge is expected to be paid. Null for payments and adjustments. */
+  dueDate: string | null;
   occurredAt: string;
   createdAt: string;
 }
@@ -25,6 +27,7 @@ export class CreditLedgerEntry {
   public readonly referenceId: string | null;
   public readonly paymentMethod: string | null;
   public readonly referenceNumber: string | null;
+  public readonly dueDate: string | null;
   public readonly occurredAt: string;
   public readonly createdAt: string;
 
@@ -38,6 +41,7 @@ export class CreditLedgerEntry {
     this.referenceId = props.referenceId;
     this.paymentMethod = props.paymentMethod;
     this.referenceNumber = props.referenceNumber;
+    this.dueDate = props.dueDate ?? null;
     this.occurredAt = props.occurredAt;
     this.createdAt = props.createdAt;
   }
@@ -51,6 +55,7 @@ export class CreditLedgerEntry {
     referenceId?: string | null;
     paymentMethod?: string | null;
     referenceNumber?: string | null;
+    dueDate?: string | null;
     occurredAt?: string;
   }): CreditLedgerEntry {
     return new CreditLedgerEntry({
@@ -63,6 +68,7 @@ export class CreditLedgerEntry {
       referenceId: props.referenceId ?? null,
       paymentMethod: props.paymentMethod ?? null,
       referenceNumber: props.referenceNumber ?? null,
+      dueDate: props.dueDate ?? null,
       occurredAt: props.occurredAt ?? new Date().toISOString(),
       createdAt: new Date().toISOString(),
     });

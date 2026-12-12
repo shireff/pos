@@ -39,7 +39,8 @@
     "041_tax_exemption_schema",
     "042_sales_line_item_snapshot",
     "043_print_template",
-    "044_settings_and_sale_overrides_schema"
+    "044_settings_and_sale_overrides_schema",
+    "045_credit_ledger_due_date"
   ],
   "collections": [
     {
@@ -570,6 +571,7 @@
         "company_id",
         "created_at",
         "customer_id",
+        "due_date",
         "event_type",
         "occurred_at",
         "payment_method",

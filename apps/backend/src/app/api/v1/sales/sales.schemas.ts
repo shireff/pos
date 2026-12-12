@@ -46,6 +46,8 @@ export const CreateSaleSchema = z.object({
   shiftSessionId: z.string().min(1).optional().nullable(),
   discountRuleIds: z.array(z.string().min(1)).optional(),
   couponCode: z.string().min(1).optional().nullable(),
+  /** Manager who approved a sale beyond the customer's credit limit. */
+  creditApprovedByUserId: z.string().min(1).optional().nullable(),
   lines: z.array(CreateSaleLineSchema).min(1),
   payments: z.array(CreateSalePaymentSchema).min(1),
 });

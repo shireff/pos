@@ -28,9 +28,8 @@ export class RecordCreditPaymentCommand {
       throw new Error('Credit ledger not found for customer');
     }
 
-    ledger.applyPayment(input.amountPiasters);
-    await this.creditLedgerRepo.save(ledger);
-
+    // The payment is one append-only entry; the balance is the fold of them, so
+    // there is no stored total to keep in step.
     const entry = CreditLedgerEntry.create({
       companyId: input.companyId,
       customerId: input.customerId,
@@ -45,9 +44,11 @@ export class RecordCreditPaymentCommand {
 
     await this.creditEntryRepo.append(entry);
 
+    const after = await this.creditLedgerRepo.findByCustomer(input.customerId, input.companyId);
+
     return {
       entry,
-      newBalance: ledger.balancePiasters,
+      newBalance: after?.balancePiasters ?? 0,
     };
   }
 }

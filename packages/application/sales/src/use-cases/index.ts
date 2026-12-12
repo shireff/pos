@@ -44,6 +44,7 @@ import {
   SaleReconciliationPort,
   SaleReconciliationEntry,
   SaleLineOverridePort,
+  CustomerCreditPort,
 } from '../ports';
 import { DiscountEngine, CartContext } from '@packages/domain-promotions';
 import { TaxRuleSet, TaxCalculationService } from '@packages/domain-tax';
@@ -162,6 +163,17 @@ function computeLoyaltyPoints(refundAmountPiasters: number): number {
  * the cashier can act on, so the register can say which figure is wrong and the
  * caller can log it rather than showing a raw failure.
  */
+/** A credit sale the shop's own credit rules will not allow. */
+export class CreditSaleRefusedError extends Error {
+  public constructor(
+    public readonly code: 'CREDIT_LIMIT_EXCEEDED' | 'CREDIT_APPROVAL_REQUIRED' | 'CREDIT_NEEDS_CUSTOMER',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'CreditSaleRefusedError';
+  }
+}
+
 export class SaleTotalsError extends Error {
   public constructor(
     public readonly code: string,
@@ -212,6 +224,8 @@ export interface CreateSaleInput {
   payments: CreateSalePaymentInput[];
   discountRuleIds?: string[];
   couponCode?: string | null;
+  /** Manager who approved a sale beyond the customer's credit limit, when the shop allows that. */
+  creditApprovedByUserId?: string | null;
 }
 
 export interface CreateSaleResult {
@@ -234,6 +248,7 @@ export class CreateSaleCommand {
     private readonly variantSnapshots: VariantSnapshotPort | null = null,
     private readonly overrideRecorder: SaleLineOverridePort | null = null,
     private readonly settings: SalesSettingsPort = DEFAULT_SALES_SETTINGS,
+    private readonly customerCredit: CustomerCreditPort | null = null,
   ) {}
 
   async execute(input: CreateSaleInput): Promise<CreateSaleResult> {
@@ -378,6 +393,30 @@ export class CreateSaleCommand {
     } else {
       const tenderResult = TenderValidator.validate(input.payments, amountDue);
       if (tenderResult.isFail()) throw new Error(tenderResult.getError());
+    }
+
+    // 3b. A credit sale puts the money on the customer's account. It is posted
+    // before anything is written, so a sale the limit refuses leaves no order,
+    // no stock movement and no phantom debt behind.
+    const creditTendered = input.payments
+      .filter((p) => p.tenderType === 'customer_credit')
+      .reduce((sum, p) => sum + p.amountPiasters, 0);
+    if (creditTendered > 0 && this.customerCredit) {
+      if (!input.customerId) {
+        throw new CreditSaleRefusedError(
+          'CREDIT_NEEDS_CUSTOMER',
+          'A sale on account needs a customer: choose the customer this debt belongs to.',
+        );
+      }
+      await this.customerCredit.chargeForSale({
+        companyId: input.companyId,
+        branchId: input.branchId,
+        customerId: input.customerId,
+        orderId: input.clientTxnId,
+        clientTxnId: input.clientTxnId,
+        amountPiasters: creditTendered,
+        approvedByUserId: input.creditApprovedByUserId ?? null,
+      });
     }
 
     // 4. Expired batch guard (BR-INV-008)

@@ -31,3 +31,16 @@ export function refundApprovalThresholdPiasters(): number {
 export function lineOverridesEnabled(): boolean {
   return process.env.SALES_ALLOW_LINE_OVERRIDES?.trim().toLowerCase() === 'true';
 }
+
+/**
+ * What a credit sale does when it would take the customer past their limit.
+ *
+ * 'refuse' is the default and the safe answer. 'allow_with_approval' lets the
+ * sale through only with a named approver, which is recorded on the charge.
+ * Per client, as every option is.
+ */
+export function creditSalePolicy(): 'refuse' | 'allow_with_approval' {
+  return process.env.SALES_CREDIT_POLICY?.trim().toLowerCase() === 'allow_with_approval'
+    ? 'allow_with_approval'
+    : 'refuse';
+}

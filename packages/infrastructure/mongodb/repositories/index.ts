@@ -755,3 +755,4 @@ export {
 } from './e-invoicing.repository';
 export * from './sale-reconciliation-log.repository';
 export * from './sale-line-override.repository';
+export * from './customer-credit.repository';
