@@ -18,7 +18,8 @@ const COLLECTIONS = ['order_lines', 'return_lines'] as const;
 export const up = async (db: Db): Promise<void> => {
   for (const name of COLLECTIONS) {
     const [existing] = await db.listCollections({ name }).toArray();
-    const schema = existing?.options?.validator?.$jsonSchema;
+    const options = (existing as { options?: Record<string, any> } | undefined)?.options;
+    const schema = options?.validator?.$jsonSchema;
     if (!schema?.properties) continue;
     if (schema.properties.product_name && schema.properties.sku) continue;
 
@@ -31,7 +32,7 @@ export const up = async (db: Db): Promise<void> => {
     await db.command({
       collMod: name,
       validator: { $jsonSchema: { ...schema, properties } },
-      validationLevel: existing?.options?.validationLevel ?? 'strict',
+      validationLevel: options?.validationLevel ?? 'strict',
       validationAction: 'error',
     });
   }

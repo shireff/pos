@@ -1,4 +1,4 @@
-import { Db } from 'mongodb';
+import { Db, Int32 } from 'mongodb';
 import {
   BackupManifest,
   BackupManifestStorage,

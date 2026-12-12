@@ -132,6 +132,7 @@ export class MongoOrderRepository implements OrderRepository {
       })),
       returns.map((r) => ({
         id: r.id,
+        companyId: r.companyId,
         originalOrderId: r.originalOrderId,
         returnedByUserId: r.returnedByUserId,
         approvedByUserId: r.approvedByUserId,
@@ -157,6 +158,7 @@ export class MongoOrderRepository implements OrderRepository {
   private mapReturn(_db: Db, r: any): Return {
     return Return.reconstitute({
       id: r._id.toString(),
+      companyId: r.company_id,
       originalOrderId: r.original_order_id,
       returnedByUserId: r.returned_by_user_id,
       approvedByUserId: r.approved_by_user_id ?? null,

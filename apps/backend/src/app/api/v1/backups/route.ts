@@ -38,7 +38,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    await assertCatalogPermission(request, 'backup.create');
+    // The catalogue grants backup.trigger_manual; backup.create exists nowhere in
+    // it, so no role could ever hold it and no one could take a backup.
+    await assertCatalogPermission(request, 'backup.trigger_manual');
 
     const ctx = getAuthContext(request);
     const db = await getMongoDb();

@@ -740,6 +740,7 @@ export class ProcessReturnCommand {
     const autoApproved = decision === 'auto_approve';
 
     const returnEntity = Return.create({
+      companyId: input.companyId,
       originalOrderId: order.id,
       returnedByUserId: input.returnedByUserId,
       reason: input.reason,

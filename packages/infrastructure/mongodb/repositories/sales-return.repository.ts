@@ -1,3 +1,4 @@
+import { Int32 } from 'mongodb';
 import { Return, ReturnLine } from '@packages/domain-sales';
 import { getMongoDb } from '../src/mongo-connection';
 import { ReturnRepository } from '@packages/application-sales';
@@ -47,6 +48,7 @@ export class MongoReturnRepository implements ReturnRepository {
 
     const snap = Return.reconstitute({
       id: r._id.toString(),
+      companyId: r.company_id,
       originalOrderId: r.original_order_id,
       returnedByUserId: r.returned_by_user_id,
       approvedByUserId: r.approved_by_user_id ?? null,
@@ -77,35 +79,50 @@ export class MongoReturnRepository implements ReturnRepository {
       { _id: snap.id },
       {
         $set: {
-          company_id: snap.companyId ?? null,
+          company_id: snap.companyId,
           original_order_id: snap.originalOrderId,
           returned_by_user_id: snap.returnedByUserId,
-          approved_by_user_id: snap.approvedByUserId,
           reason: snap.reason,
           refund_method: snap.refundMethod,
           status: snap.status,
-          refund_amount_piasters: snap.refundAmountPiasters,
+          // The schema types the refund as int32: a plain JS number arrives as a
+          // double and is refused, which is what stopped the first return.
+          refund_amount_piasters: new Int32(snap.refundAmountPiasters),
           updated_at: now,
+          ...(snap.approvedByUserId ? { approved_by_user_id: snap.approvedByUserId } : {}),
         },
         $setOnInsert: { created_at: now },
+        // approved_by_user_id is a string in the schema, so a return nobody has
+        // approved yet has no such field rather than a null.
+        ...(snap.approvedByUserId ? {} : { $unset: { approved_by_user_id: '' } }),
       },
       { upsert: true },
     );
 
     for (const line of snap.lines as ReturnLine[]) {
+      // int32 in the schema, and the optional references are strings: an absent
+      // batch, name or sku is no field at all, not a null. One $set, built once,
+      // because two $set keys in one update collide.
+      const lineSet: Record<string, unknown> = {
+        return_id: line.returnId,
+        original_order_line_id: line.originalOrderLineId,
+        product_variant_id: line.productVariantId,
+        quantity: line.quantity,
+        refund_amount_piasters: new Int32(line.refundAmountPiasters),
+      };
+      const lineUnset: Record<string, ''> = {};
+      if (line.batchId) lineSet.batch_id = line.batchId;
+      else lineUnset.batch_id = '';
+      if (line.productName) lineSet.product_name = line.productName;
+      else lineUnset.product_name = '';
+      if (line.sku) lineSet.sku = line.sku;
+      else lineUnset.sku = '';
+
       await db.collection<any>('return_lines').updateOne(
         { _id: line.id },
         {
-          $set: {
-            return_id: line.returnId,
-            original_order_line_id: line.originalOrderLineId,
-            product_variant_id: line.productVariantId,
-            batch_id: line.batchId,
-            quantity: line.quantity,
-            refund_amount_piasters: line.refundAmountPiasters,
-            product_name: line.productName,
-            sku: line.sku,
-          },
+          $set: lineSet,
+          ...(Object.keys(lineUnset).length > 0 ? { $unset: lineUnset } : {}),
         },
         { upsert: true },
       );

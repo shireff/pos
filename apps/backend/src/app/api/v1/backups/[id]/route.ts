@@ -33,7 +33,7 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
 
 export async function DELETE(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
-    await assertCatalogPermission(request, 'backup.create');
+    await assertCatalogPermission(request, 'backup.trigger_manual');
 
     const { id } = await params;
     const ctx = getAuthContext(request);

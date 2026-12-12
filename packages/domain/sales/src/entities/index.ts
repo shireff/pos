@@ -180,6 +180,14 @@ export class ReturnLine {
 
 export interface ReturnProps {
   id: string;
+  /**
+   * The tenant the return belongs to.
+   *
+   * A return without one was written with company_id null: the validator refused
+   * it, so no return could be recorded at all, and the query that lists returns
+   * pending approval would have matched every tenant's rows at once.
+   */
+  companyId: string;
   originalOrderId: string;
   returnedByUserId: string;
   approvedByUserId: string | null;
@@ -195,6 +203,7 @@ export interface ReturnProps {
 
 export class Return {
   public readonly id: string;
+  public readonly companyId: string;
   public readonly originalOrderId: string;
   public readonly returnedByUserId: string;
   public approvedByUserId: string | null;
@@ -209,6 +218,7 @@ export class Return {
 
   private constructor(props: ReturnProps) {
     this.id = props.id;
+    this.companyId = props.companyId;
     this.originalOrderId = props.originalOrderId;
     this.returnedByUserId = props.returnedByUserId;
     this.approvedByUserId = props.approvedByUserId ?? null;
