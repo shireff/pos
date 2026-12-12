@@ -1,0 +1,169 @@
+import axios, { AxiosError } from 'axios';
+import { clearSession, readSession } from './session';
+
+const baseURL: string = import.meta.env.PLATFORM_ADMIN_API_BASE_URL ?? '';
+const PREFIX = '/api/platform-admin';
+
+export const http = axios.create({ baseURL, timeout: 20000 });
+
+http.interceptors.request.use((config) => {
+  const session = readSession();
+  if (session) config.headers.Authorization = `Bearer ${session.accessToken}`;
+  config.headers['Accept-Language'] = 'en';
+  return config;
+});
+
+http.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError) => {
+    // A rejected realm is not a logged-out tenant: clear the admin session and
+    // let the login screen explain which realm refused.
+    const code = (error.response?.data as { error?: { code?: string } })?.error?.code;
+    if (
+      error.response?.status === 401 &&
+      (code === 'PLATFORM_ADMIN_TOKEN_INVALID' ||
+        code === 'PLATFORM_ADMIN_TOKEN_MISSING' ||
+        code === 'TENANT_TOKEN_ON_PLATFORM_ROUTE')
+    ) {
+      clearSession();
+    }
+    return Promise.reject(error);
+  },
+);
+
+export interface ApiError {
+  code: string;
+  message: string;
+}
+
+export function toApiError(error: unknown): ApiError {
+  if (axios.isAxiosError(error)) {
+    const body = (error.response?.data as { error?: { code?: string; message?: string } })?.error;
+    return {
+      code: body?.code ?? 'NETWORK_ERROR',
+      message: body?.message ?? error.message,
+    };
+  }
+  return { code: 'UNKNOWN', message: (error as Error)?.message ?? 'Unexpected error' };
+}
+
+// ─── Shapes the backend returns ───────────────────────────────────────────────
+
+export interface ClientView {
+  companyId: string;
+  name: string;
+  businessType: string;
+  createdAt: string;
+  tenant: { slug: string | null; hasOwnerUser: boolean; provisioningComplete: boolean };
+  subscription: {
+    status: string;
+    planId: string | null;
+    planName: string | null;
+    trialEndsAt: string | null;
+    trialDaysRemaining: number | null;
+    trialExpired: boolean;
+    entitlement: 'full' | 'plan' | 'locked';
+    writeLocked: boolean;
+  };
+  licenseKey: { present: boolean; lastValidatedAt: string | null; gracePeriodEndsAt: string | null; withinGracePeriod: boolean };
+  posTerminals: {
+    registered: number;
+    allowedPosTerminals: number;
+    allowMultiplePos: boolean;
+    effectivePosTerminals: number;
+    isConfigured: boolean;
+    source: 'license';
+    remaining: number;
+  };
+}
+
+export interface LicenseView {
+  id: string;
+  companyId: string;
+  licenseNumber: string;
+  status: 'pending' | 'active' | 'suspended' | 'expired' | 'revoked';
+  licenseName: string | null;
+  pointsOfSaleLimit: number;
+  allowMultiplePos: boolean;
+  validFrom: string;
+  validTo: string;
+  approvedBy: string | null;
+}
+
+export interface PrintSettingsSection {
+  status: string;
+  pendingSource: string;
+  fields: Array<{ key: string; label: string; type: string; values?: string[]; readOnly?: boolean }>;
+  values: Record<string, unknown> | null;
+}
+
+export interface ClientHealth {
+  reachable: boolean;
+  reachableWindowMinutes: number;
+  lastSeenAt: string | null;
+  lastSyncedAt: string | null;
+  version: string | null;
+  versionSource: string;
+  activeTerminals: number;
+  readOnly: true;
+}
+
+// ─── Calls ───────────────────────────────────────────────────────────────────
+
+export async function login(email: string, password: string) {
+  const { data } = await http.post(`${PREFIX}/auth/login`, { email, password });
+  return data.data as { challengeToken: string; admin: { id: string; name: string; email: string; role: string } };
+}
+
+export async function verifyMfa(mfaChallengeToken: string, code: string) {
+  const { data } = await http.post(`${PREFIX}/auth/mfa-verify`, { mfaChallengeToken, code });
+  return data.data as { accessToken: string; admin: { id: string; name: string; email: string; role: string } };
+}
+
+export async function listClients(search = ''): Promise<ClientView[]> {
+  const { data } = await http.get(`${PREFIX}/clients`, { params: search ? { search } : {} });
+  return data.data.clients as ClientView[];
+}
+
+export async function getClient(companyId: string): Promise<ClientView> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}`);
+  return data.data.client as ClientView;
+}
+
+export async function setPosLimits(
+  companyId: string,
+  body: { allowedPosTerminals: number; allowMultiplePos: boolean; reason: string },
+) {
+  const { data } = await http.patch(`${PREFIX}/clients/${companyId}/pos-limits`, body);
+  return data.data as { posTerminals: ClientView['posTerminals']; changed: boolean };
+}
+
+export async function getPrinting(companyId: string): Promise<PrintSettingsSection> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}/printing`);
+  return data.data.printing as PrintSettingsSection;
+}
+
+export async function getHealth(companyId: string): Promise<ClientHealth> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}/health`);
+  return data.data.health as ClientHealth;
+}
+
+export async function listLicenses(status?: string): Promise<LicenseView[]> {
+  const { data } = await http.get(`${PREFIX}/licenses`, { params: status ? { status } : {} });
+  return data.data.licenses as LicenseView[];
+}
+
+export async function approveLicense(id: string, body: { licenseName?: string; reason?: string }) {
+  const { data } = await http.post(`${PREFIX}/licenses/${id}/approve`, body);
+  return data.data.license as LicenseView;
+}
+
+export async function suspendLicense(id: string, reason: string) {
+  const { data } = await http.post(`${PREFIX}/licenses/${id}/suspend`, { reason });
+  return data.data.license as LicenseView;
+}
+
+export async function revokeLicense(id: string, reason: string) {
+  const { data } = await http.post(`${PREFIX}/licenses/${id}/revoke`, { reason });
+  return data.data.license as LicenseView;
+}

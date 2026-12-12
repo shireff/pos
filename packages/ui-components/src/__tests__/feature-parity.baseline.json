@@ -14,7 +14,6 @@
     "android:purchasing",
     "android:reports",
     "android:suppliers",
-    "desktop:admin",
     "desktop:ai-insights",
     "desktop:catalog",
     "desktop:categories",
@@ -43,7 +42,6 @@
     "android:purchasing": 2,
     "android:reports": 1,
     "android:suppliers": 2,
-    "desktop:admin": 1,
     "desktop:ai-insights": 3,
     "desktop:catalog": 2,
     "desktop:categories": 1,
@@ -59,7 +57,6 @@
     "desktop:suppliers": 2
   },
   "missingIn": [
-    "android:admin",
     "android:discounts",
     "android:settings",
     "desktop:backup",

@@ -1,0 +1,543 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  approveLicense,
+  getClient,
+  getHealth,
+  getPrinting,
+  listClients,
+  listLicenses,
+  login,
+  revokeLicense,
+  setPosLimits,
+  suspendLicense,
+  toApiError,
+  verifyMfa,
+  type ApiError,
+  type ClientHealth,
+  type ClientView,
+  type LicenseView,
+  type PrintSettingsSection,
+} from './api';
+import { clearSession, readSession, writeSession, type AdminSession } from './session';
+
+type Tab = 'clients' | 'licenses';
+
+export default function App() {
+  const [session, setSession] = useState<AdminSession | null>(() => readSession());
+
+  const signOut = useCallback(() => {
+    clearSession();
+    setSession(null);
+  }, []);
+
+  if (!session) return <SignIn onSignedIn={setSession} />;
+
+  return <Panel session={session} onSignOut={signOut} />;
+}
+
+// ─── Sign in (password, then mandatory TOTP) ─────────────────────────────────
+
+function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submitPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await login(email, password);
+      setChallengeToken(result.challengeToken);
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!challengeToken) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await verifyMfa(challengeToken, code);
+      const session: AdminSession = { accessToken: result.accessToken, admin: result.admin };
+      writeSession(session);
+      onSignedIn(session);
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="centered">
+      <form className="card narrow" onSubmit={challengeToken ? submitCode : submitPassword}>
+        <h1>Master panel</h1>
+        <p className="muted">
+          Vendor access only. This is a separate sign-in from any client account, and a client
+          token is refused here.
+        </p>
+
+        {challengeToken ? (
+          <>
+            <label htmlFor="code">Authenticator code</label>
+            <input
+              id="code"
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              placeholder="123456"
+            />
+          </>
+        ) : (
+          <>
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoFocus
+            />
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </>
+        )}
+
+        {error && (
+          <p className="error">
+            {error.message} <code>{error.code}</code>
+          </p>
+        )}
+
+        <button type="submit" disabled={busy || (challengeToken ? code.length < 6 : !email || !password)}>
+          {busy ? 'Working…' : challengeToken ? 'Verify' : 'Continue'}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+// ─── Panel ───────────────────────────────────────────────────────────────────
+
+function Panel({ session, onSignOut }: { session: AdminSession; onSignOut: () => void }) {
+  const [tab, setTab] = useState<Tab>('licenses');
+  const [selected, setSelected] = useState<string | null>(null);
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <strong>Master panel</strong>
+        <nav>
+          <button className={tab === 'licenses' ? 'tab active' : 'tab'} onClick={() => setTab('licenses')}>
+            Licences
+          </button>
+          <button className={tab === 'clients' ? 'tab active' : 'tab'} onClick={() => setTab('clients')}>
+            Clients
+          </button>
+        </nav>
+        <span className="muted">{session.admin.email}</span>
+        <button className="ghost" onClick={onSignOut}>
+          Sign out
+        </button>
+      </header>
+
+      <main className="content">
+        {tab === 'licenses' ? (
+          <LicenceQueue onOpenClient={(companyId) => { setSelected(companyId); setTab('clients'); }} />
+        ) : selected ? (
+          <ClientDetail companyId={selected} onBack={() => setSelected(null)} />
+        ) : (
+          <ClientList onSelect={setSelected} />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function ClientList({ onSelect }: { onSelect: (companyId: string) => void }) {
+  const [clients, setClients] = useState<ClientView[]>([]);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState<ApiError | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listClients(search)
+      .then((rows) => {
+        if (!cancelled) setClients(rows);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(toApiError(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [search]);
+
+  return (
+    <section>
+      <div className="row">
+        <h2>Clients</h2>
+        <input
+          placeholder="Search by name"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+      {error && <p className="error">{error.message}</p>}
+      <table>
+        <thead>
+          <tr>
+            <th>Client</th>
+            <th>Status</th>
+            <th>Entitlement</th>
+            <th>POS</th>
+            <th>Provisioning</th>
+          </tr>
+        </thead>
+        <tbody>
+          {clients.map((client) => (
+            <tr key={client.companyId} onClick={() => onSelect(client.companyId)}>
+              <td>
+                <strong>{client.name}</strong>
+                <div className="muted small">{client.tenant.slug ?? 'no tenant slug'}</div>
+              </td>
+              <td>
+                <span className={`badge ${client.subscription.status}`}>{client.subscription.status}</span>
+              </td>
+              <td>{client.subscription.entitlement}</td>
+              <td>
+                {client.posTerminals.registered}/{client.posTerminals.effectivePosTerminals}
+              </td>
+              <td>
+                {client.tenant.provisioningComplete ? (
+                  <span className="ok">complete</span>
+                ) : (
+                  <span className="warn">incomplete</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {clients.length === 0 && <p className="muted">No clients yet.</p>}
+    </section>
+  );
+}
+
+function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => void }) {
+  const [client, setClient] = useState<ClientView | null>(null);
+  const [printing, setPrinting] = useState<PrintSettingsSection | null>(null);
+  const [health, setHealth] = useState<ClientHealth | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      const [loaded, printingSection, healthView] = await Promise.all([
+        getClient(companyId),
+        getPrinting(companyId),
+        getHealth(companyId),
+      ]);
+      setClient(loaded);
+      setPrinting(printingSection);
+      setHealth(healthView);
+      setError(null);
+    } catch (caught) {
+      setError(toApiError(caught));
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  if (error) return <p className="error">{error.message}</p>;
+  if (!client) return <p className="muted">Loading…</p>;
+
+  return (
+    <section>
+      <div className="row">
+        <button className="ghost" onClick={onBack}>
+          ← Clients
+        </button>
+        <h2>{client.name}</h2>
+      </div>
+
+      <div className="grid">
+        <div className="card">
+          <h3>Licence</h3>
+          <p>
+            Status <strong>{client.subscription.status}</strong> · entitlement{' '}
+            <strong>{client.subscription.entitlement}</strong>
+          </p>
+          <p className="muted small">
+            Plan {client.subscription.planName ?? '—'} · trial ends{' '}
+            {client.subscription.trialEndsAt ?? '—'}
+          </p>
+          <p className="muted small">
+            Licence key {client.licenseKey.present ? 'present' : 'absent'}
+            {client.licenseKey.withinGracePeriod ? ' · in grace period' : ''}
+          </p>
+        </div>
+
+        <PosLimitsCard client={client} onSaved={(message) => { setNotice(message); void reload(); }} />
+
+        <div className="card">
+          <h3>Printing</h3>
+          {printing ? (
+            printing.status === 'pending-print-lane' ? (
+              <p className="muted">
+                Not configurable yet: the print lane owns this shape and has not reported it.
+                Nothing is guessed here.
+              </p>
+            ) : (
+              printing.fields.map((field) => (
+                <p key={field.key}>
+                  {field.label}: <code>{String(printing.values?.[field.key] ?? '—')}</code>
+                </p>
+              ))
+            )
+          ) : (
+            <p className="muted">Loading…</p>
+          )}
+        </div>
+
+        <div className="card">
+          <h3>Health</h3>
+          {health ? (
+            <>
+              <p>
+                {health.reachable ? <span className="ok">reachable</span> : <span className="warn">not seen recently</span>}
+              </p>
+              <p className="muted small">Last seen {health.lastSeenAt ?? 'never'}</p>
+              <p className="muted small">Last sync {health.lastSyncedAt ?? 'never'}</p>
+              <p className="muted small">
+                Version {health.version ?? 'unreported'} · {health.activeTerminals} terminals
+              </p>
+              <p className="muted small">Read-only: nothing here can change the client's data.</p>
+            </>
+          ) : (
+            <p className="muted">Loading…</p>
+          )}
+        </div>
+      </div>
+
+      {notice && <p className="ok">{notice}</p>}
+    </section>
+  );
+}
+
+function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (message: string) => void }) {
+  const [allowed, setAllowed] = useState(String(client.posTerminals.allowedPosTerminals));
+  const [multiple, setMultiple] = useState(client.posTerminals.allowMultiplePos);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setAllowed(String(client.posTerminals.allowedPosTerminals));
+    setMultiple(client.posTerminals.allowMultiplePos);
+  }, [client.posTerminals.allowedPosTerminals, client.posTerminals.allowMultiplePos]);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await setPosLimits(client.companyId, {
+        allowedPosTerminals: Number(allowed),
+        allowMultiplePos: multiple,
+        reason,
+      });
+      setReason('');
+      onSaved(
+        result.changed
+          ? `Point-of-sale limit saved: ${result.posTerminals.effectivePosTerminals} terminal(s).`
+          : 'No change.',
+      );
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="card" onSubmit={save}>
+      <h3>Points of sale</h3>
+      <p className="muted small">
+        {client.posTerminals.registered} registered · {client.posTerminals.effectivePosTerminals}{' '}
+        permitted · source: {client.posTerminals.source}
+      </p>
+      <label htmlFor="allowed">Allowed terminals</label>
+      <input
+        id="allowed"
+        type="number"
+        min={1}
+        value={allowed}
+        onChange={(event) => setAllowed(event.target.value)}
+      />
+      <label className="checkbox">
+        <input type="checkbox" checked={multiple} onChange={(event) => setMultiple(event.target.checked)} />
+        May run more than one point of sale
+      </label>
+      <label htmlFor="reason">Reason (required, audited)</label>
+      <input id="reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+      {error && (
+        <p className="error">
+          {error.message} <code>{error.code}</code>
+        </p>
+      )}
+      <button type="submit" disabled={busy || reason.trim().length === 0 || Number(allowed) < 1}>
+        {busy ? 'Saving…' : 'Save limit'}
+      </button>
+    </form>
+  );
+}
+
+function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => void }) {
+  const [licenses, setLicenses] = useState<LicenseView[]>([]);
+  const [status, setStatus] = useState('pending');
+  const [error, setError] = useState<ApiError | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      setLicenses(await listLicenses(status || undefined));
+      setError(null);
+    } catch (caught) {
+      setError(toApiError(caught));
+    }
+  }, [status]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const act = async (action: () => Promise<LicenseView>, message: string) => {
+    try {
+      await action();
+      setNotice(message);
+      await reload();
+    } catch (caught) {
+      setError(toApiError(caught));
+    }
+  };
+
+  return (
+    <section>
+      <div className="row">
+        <h2>Licences</h2>
+        <select value={status} onChange={(event) => setStatus(event.target.value)}>
+          <option value="">All</option>
+          <option value="pending">Pending</option>
+          <option value="active">Active</option>
+          <option value="suspended">Suspended</option>
+          <option value="expired">Expired</option>
+          <option value="revoked">Revoked</option>
+        </select>
+      </div>
+
+      {error && (
+        <p className="error">
+          {error.message} <code>{error.code}</code>
+        </p>
+      )}
+      {notice && <p className="ok">{notice}</p>}
+
+      <table>
+        <thead>
+          <tr>
+            <th>Number</th>
+            <th>Name</th>
+            <th>Status</th>
+            <th>POS</th>
+            <th>Valid to</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {licenses.map((license) => (
+            <tr key={license.id}>
+              <td>
+                <code>{license.licenseNumber}</code>
+              </td>
+              <td>
+                {license.licenseName ?? '—'}
+                <div className="muted small">
+                  <a href="#" onClick={(event) => { event.preventDefault(); onOpenClient(license.companyId); }}>
+                    open client
+                  </a>
+                </div>
+              </td>
+              <td>
+                <span className={`badge ${license.status}`}>{license.status}</span>
+              </td>
+              <td>
+                {license.pointsOfSaleLimit}
+                {license.allowMultiplePos ? '+' : ''}
+              </td>
+              <td className="small">{license.validTo.slice(0, 10)}</td>
+              <td className="actions">
+                {license.status === 'pending' && (
+                  <button
+                    onClick={() =>
+                      act(
+                        () => approveLicense(license.id, { reason: 'approved in master panel' }),
+                        `Licence ${license.licenseNumber} approved.`,
+                      )
+                    }
+                  >
+                    Approve
+                  </button>
+                )}
+                {license.status === 'active' && (
+                  <button
+                    className="ghost"
+                    onClick={() => {
+                      const reason = window.prompt('Reason for suspending this licence?');
+                      if (reason) {
+                        void act(() => suspendLicense(license.id, reason), `Licence ${license.licenseNumber} suspended.`);
+                      }
+                    }}
+                  >
+                    Suspend
+                  </button>
+                )}
+                {license.status !== 'revoked' && (
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      const reason = window.prompt('Reason for revoking this licence? This is terminal.');
+                      if (reason) {
+                        void act(() => revokeLicense(license.id, reason), `Licence ${license.licenseNumber} revoked.`);
+                      }
+                    }}
+                  >
+                    Revoke
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {licenses.length === 0 && <p className="muted">Nothing in this state.</p>}
+    </section>
+  );
+}
