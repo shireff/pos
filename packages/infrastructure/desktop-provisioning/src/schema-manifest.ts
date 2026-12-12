@@ -2,9 +2,9 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Db } from 'mongodb';
-import { fileURLToPath } from 'url';
 import type { RecordedSchema } from './recording-db';
 import { ProvisioningError } from './errors';
+import { moduleRelative } from './runtime-paths';
 
 export interface SchemaIndexSpec {
   readonly name: string;
@@ -70,7 +70,7 @@ export function buildExpectedSchema(recorded: RecordedSchema, migrationNames: st
 export function expectedSchemaPath(): string {
   const candidates = [
     process.env.SMART_RETAIL_SCHEMA_MANIFEST,
-    fileURLToPath(new URL('../schema/expected-schema.json', import.meta.url)),
+    moduleRelative('../schema/expected-schema.json'),
     process.execPath
       ? `${path.dirname(process.execPath)}${path.sep}resources${path.sep}schema${path.sep}expected-schema.json`
       : undefined,

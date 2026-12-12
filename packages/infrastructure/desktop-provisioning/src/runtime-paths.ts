@@ -6,9 +6,21 @@ import { layoutFor, resolveDataRoot } from './paths';
 
 export const MIGRATIONS_DIR_ENV = 'SMART_RETAIL_MIGRATIONS_DIR';
 
+/**
+ * A path relative to this module, when the module knows where it is.
+ *
+ * `import.meta.url` does not exist in a CommonJS bundle, which is how the
+ * installer ships this code, so every module-relative candidate is optional.
+ */
+export function moduleRelative(relative: string): string | undefined {
+  const url = (import.meta as { url?: string }).url;
+  if (!url) return undefined;
+  return fileURLToPath(new URL(relative, url));
+}
+
 /** The migrations as they sit in a repository checkout. */
-function repositoryMigrationsDir(): string {
-  return fileURLToPath(new URL('../../../mongodb/migrations', import.meta.url));
+function repositoryMigrationsDir(): string | undefined {
+  return moduleRelative('../../../mongodb/migrations');
 }
 
 /** The migrations as an installed desktop build ships them. */

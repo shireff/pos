@@ -8,6 +8,7 @@ import App from './app/App';
 import { store } from './lib/store';
 import { LocaleProvider, ToastProvider } from '@packages/ui-components';
 import { setLocale } from '@packages/shared-kernel';
+import { desktopStartupProblem } from './bootstrap/startup-gate';
 
 const container = document.getElementById('root');
 if (!container) {
@@ -15,14 +16,31 @@ if (!container) {
 }
 
 const root = ReactDOM.createRoot(container);
-root.render(
-  <React.StrictMode>
-    <Provider store={store}>
-      <LocaleProvider locale="ar" onChange={(locale) => setLocale(locale)}>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </LocaleProvider>
-    </Provider>
-  </React.StrictMode>,
-);
+
+// Refuse to start on an installation whose database is not where it should be,
+// instead of coming up empty and looking like the shop lost its data.
+void desktopStartupProblem().then((startupProblem) => {
+  if (startupProblem) {
+    root.render(
+      <div
+        dir="auto"
+        style={{ fontFamily: 'system-ui, sans-serif', padding: '2rem', lineHeight: 1.6 }}
+      >
+        <h1 style={{ fontSize: '1.25rem' }}>Smart Retail OS</h1>
+        <pre style={{ whiteSpace: 'pre-wrap' }}>{startupProblem}</pre>
+      </div>,
+    );
+    return;
+  }
+  root.render(
+    <React.StrictMode>
+      <Provider store={store}>
+        <LocaleProvider locale="ar" onChange={(locale) => setLocale(locale)}>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </LocaleProvider>
+      </Provider>
+    </React.StrictMode>,
+  );
+});

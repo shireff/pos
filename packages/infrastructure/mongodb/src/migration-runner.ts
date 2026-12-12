@@ -35,9 +35,20 @@ export class MigrationRunner {
 
   public constructor(db: Db, migrationsDir?: string) {
     this.db = db;
-    const __filename = fileURLToPath(import.meta.url);
-    const __dirname = path.dirname(__filename);
-    this.migrationsDir = migrationsDir ?? path.resolve(__dirname, '..', 'migrations');
+    this.migrationsDir = migrationsDir ?? MigrationRunner.defaultMigrationsDir();
+  }
+
+  /**
+   * The migrations shipped next to this module.
+   *
+   * `import.meta.url` does not exist when this code is bundled to CommonJS,
+   * which is how the installer ships it; an explicit directory is always passed
+   * there, so the fallback is only reached in a plain source checkout.
+   */
+  private static defaultMigrationsDir(): string {
+    const url = (import.meta as { url?: string }).url;
+    if (url) return path.resolve(path.dirname(fileURLToPath(url)), '..', 'migrations');
+    return path.resolve(process.cwd(), 'migrations');
   }
 
   /**

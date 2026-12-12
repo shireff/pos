@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import { provisionLocalInstance } from '../provision';
 import { resolveDataRoot } from '../paths';
 
@@ -9,6 +10,11 @@ function argument(name: string): string | undefined {
 async function main(): Promise<void> {
   const json = process.argv.includes('--json');
   const root = argument('root') ?? resolveDataRoot();
+  // The installer passes these explicitly; it must not depend on the working
+  // directory or on inherited environment variables.
+  if (argument('migrations')) process.env.SMART_RETAIL_MIGRATIONS_DIR = argument('migrations');
+  if (argument('schema')) process.env.SMART_RETAIL_SCHEMA_MANIFEST = argument('schema');
+  const messageFile = argument('message-file');
   try {
     const result = await provisionLocalInstance({
       root,
@@ -28,6 +34,9 @@ async function main(): Promise<void> {
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    // The installer reads this file to show the exact message, including the
+    // free-space requirement, instead of a generic NSIS error dialog.
+    if (messageFile) fs.writeFileSync(messageFile, message, 'utf-8');
     if (json) console.error(JSON.stringify({ ok: false, message }));
     else console.error(`\n${message}`);
     process.exitCode = (error as { code?: string }).code === 'PREFLIGHT_FAILED' ? 3 : 1;

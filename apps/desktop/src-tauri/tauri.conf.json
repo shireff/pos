@@ -32,7 +32,12 @@
         "removeFile": true,
         "renameFile": true,
         "copyFile": true,
-        "scope": ["$APPDATA/*", "$APPDATA/**", "$DOCUMENT/*", "$DOCUMENT/**"]
+        "scope": [
+          "$APPDATA/*",
+          "$APPDATA/**",
+          "$DOCUMENT/*",
+          "$DOCUMENT/**"
+        ]
       },
       "path": {
         "all": true
@@ -42,13 +47,15 @@
       },
       "protocol": {
         "asset": true,
-        "assetScope": ["**"]
+        "assetScope": [
+          "**"
+        ]
       }
     },
     "bundle": {
       "active": true,
       "category": "Business",
-      "copyright": "© 2026 Smart Retail OS",
+      "copyright": "\u00a9 2026 Smart Retail OS",
       "deb": {
         "depends": []
       },
@@ -61,7 +68,7 @@
         "icons/icon.ico"
       ],
       "identifier": "com.smart-retail-os.desktop",
-      "longDescription": "Smart Retail OS — Enterprise point-of-sale and inventory management system for Egyptian retail businesses.",
+      "longDescription": "Smart Retail OS \u2014 Enterprise point-of-sale and inventory management system for Egyptian retail businesses.",
       "macOS": {
         "entitlements": null,
         "exceptionDomain": "",
@@ -69,13 +76,27 @@
         "providerShortName": null,
         "signingIdentity": null
       },
-      "resources": [],
+      "resources": [
+        "binaries/runtime/mongod.exe",
+        "binaries/runtime/node.exe",
+        "binaries/runtime/vendor.json",
+        "binaries/provisioner/**/*"
+      ],
       "shortDescription": "Smart Retail OS Desktop",
       "targets": "all",
       "windows": {
         "certificateThumbprint": null,
         "digestAlgorithm": "sha256",
-        "timestampUrl": ""
+        "timestampUrl": "",
+        "nsis": {
+          "installMode": "perMachine",
+          "installerHooks": "windows/installer-hooks.nsh",
+          "languages": [
+            "English",
+            "Arabic"
+          ],
+          "displayLanguageSelector": true
+        }
       }
     },
     "security": {

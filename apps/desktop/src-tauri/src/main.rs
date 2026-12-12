@@ -104,12 +104,70 @@ fn desktop_health_status() -> serde_json::Value {
     })
 }
 
+// ─── Local data folder gate ───────────────────────────────────────────────────
+
+/// The product's data folder. Mirrors DEFAULT_DATA_ROOT in
+/// packages/infrastructure/desktop-provisioning/src/paths.ts; the installer and
+/// the provisioning bundle write it, and the app refuses to start without it.
+const DATA_ROOT: &str = r"C:\SmartRetailOS";
+
+fn data_root_problem(root: &str) -> Option<String> {
+    let root_path = std::path::Path::new(root);
+    if !root_path.exists() {
+        return Some(format!(
+            "Smart Retail OS cannot start.\n\nThe data folder {root} does not exist.\n\n\
+             Reconnect the drive or restore the folder from a backup, then start the app again.\n\
+             The app will not create a second, empty database."
+        ));
+    }
+    if !root_path.is_dir() {
+        return Some(format!("Smart Retail OS cannot start.\n\n{root} is not a folder."));
+    }
+    let config = root_path.join("config").join("desktop.json");
+    let state = root_path.join("config").join("provisioning-state.json");
+    if !config.exists() || !state.exists() {
+        return Some(format!(
+            "Smart Retail OS cannot start.\n\nThe folder {root} exists but the database has not \
+             been provisioned. Run the installer again."
+        ));
+    }
+    let data = root_path.join("data");
+    match fs::read_dir(&data) {
+        Ok(entries) => {
+            if entries.count() == 0 {
+                return Some(format!(
+                    "Smart Retail OS cannot start.\n\nThe database folder {root}\\data is empty. \
+                     Restore it from a backup before starting the app."
+                ));
+            }
+        }
+        Err(_) => {
+            return Some(format!(
+                "Smart Retail OS cannot start.\n\nThe database folder {root}\\data is missing or \
+                 not readable. Restore it from a backup before starting the app."
+            ));
+        }
+    }
+    None
+}
+
+/// Reports the data folder state to the frontend so it can show the same message
+/// the native check uses. Read-only: it never creates or repairs anything.
+#[tauri::command]
+fn data_root_status() -> serde_json::Value {
+    match data_root_problem(DATA_ROOT) {
+        None => serde_json::json!({ "ok": true, "dataRoot": DATA_ROOT, "message": null }),
+        Some(message) => serde_json::json!({ "ok": false, "dataRoot": DATA_ROOT, "message": message }),
+    }
+}
+
 // ─── Main ────────────────────────────────────────────────────────────────────
 
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             health_check,
+            data_root_status,
             get_app_data_dir,
             get_auth_session,
             save_auth_session,
@@ -117,6 +175,12 @@ fn main() {
             desktop_health_status,
         ])
         .setup(|app| {
+            // Refuse to start on an installation whose database is not where it
+            // should be. Coming up empty would look like a shop that lost its data.
+            if let Some(problem) = data_root_problem(DATA_ROOT) {
+                eprintln!("{problem}");
+                std::process::exit(1);
+            }
             if let Some(data_dir) = app.path_resolver().app_data_dir() {
                 std::fs::create_dir_all(&data_dir).map_err(|e| {
                     eprintln!("[Smart Retail OS] Failed to create data dir: {e}");
