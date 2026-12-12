@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   approveLicense,
+  changeClientUserRole,
+  createClientUser,
   downloadClientBackup,
   getClient,
   getClientBackup,
@@ -9,6 +11,7 @@ import {
   getPrinting,
   setClientSetting,
   listClients,
+  listClientUsers,
   listLicenses,
   login,
   restoreClientBackup,
@@ -21,7 +24,9 @@ import {
   type ApiError,
   type ClientBackup,
   type ClientHealth,
+  type ClientRole,
   type ClientSetting,
+  type ClientUser,
   type ClientView,
   type LicenseView,
   type PrintSettingsSection,
@@ -306,6 +311,8 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
         </div>
 
         <PosLimitsCard client={client} onSaved={(message) => { setNotice(message); void reload(); }} />
+
+        <UsersCard companyId={client.companyId} />
 
         <SettingsCard
           companyId={client.companyId}
@@ -729,6 +736,231 @@ function SettingsCard({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * What the product calls its roles.
+ *
+ * The catalogue is the client's own, read from the tenant; nothing here invents
+ * a role. `Company Administrator` is the product's name for what the owner calls
+ * an admin or a head cashier — one role, one set of permissions — so it is shown
+ * with both names rather than given a second row.
+ */
+function roleLabel(name: string): string {
+  if (name === 'Company Administrator') return 'Admin (head cashier)';
+  if (name === 'Owner') return 'Owner';
+  if (name === 'Cashier') return 'Cashier';
+  return name;
+}
+
+const ROLE_ORDER = ['Owner', 'Company Administrator', 'Cashier'];
+
+function sortRoles(roles: ClientRole[]): ClientRole[] {
+  return [...roles].sort((a, b) => {
+    const ai = ROLE_ORDER.indexOf(a.name);
+    const bi = ROLE_ORDER.indexOf(b.name);
+    if (ai === -1 && bi === -1) return a.name.localeCompare(b.name);
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+}
+
+/**
+ * The client's users, and what each of them is.
+ *
+ * A user always has a role: it is chosen when the user is created and can be
+ * changed afterwards without recreating the person. Changing it replaces the
+ * assignment, so a demotion demotes.
+ */
+function UsersCard({ companyId }: { companyId: string }) {
+  const [users, setUsers] = useState<ClientUser[]>([]);
+  const [roles, setRoles] = useState<ClientRole[]>([]);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', roleId: '' });
+
+  const reload = useCallback(async () => {
+    try {
+      const loaded = await listClientUsers(companyId);
+      setUsers(loaded.users);
+      setRoles(sortRoles(loaded.roles));
+      setError(null);
+    } catch (caught) {
+      setError(toApiError(caught));
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const changeRole = async (user: ClientUser, roleId: string) => {
+    const role = roles.find((candidate) => candidate.id === roleId);
+    const reason = window.prompt(
+      `Why is ${user.name} becoming ${role ? roleLabel(role.name) : 'this role'}?`,
+    );
+    if (!reason) return;
+
+    setBusy(true);
+    try {
+      await changeClientUserRole(companyId, user.id, { roleId, reason });
+      await reload();
+      setNotice(`${user.name} is now ${role ? roleLabel(role.name) : 'updated'}.`);
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const role = roles.find((candidate) => candidate.id === form.roleId);
+    const reason = window.prompt(
+      `Why is ${form.name || 'this user'} being added as ${role ? roleLabel(role.name) : 'a user'}?`,
+    );
+    if (!reason) return;
+
+    setBusy(true);
+    try {
+      await createClientUser(companyId, { ...form, reason });
+      setForm({ name: '', email: '', phone: '', password: '', roleId: '' });
+      setAdding(false);
+      await reload();
+      setNotice('User added.');
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card settings">
+      <div className="row">
+        <h3>Users</h3>
+        <button className="ghost" onClick={() => setAdding((value) => !value)}>
+          {adding ? 'Cancel' : 'Add user'}
+        </button>
+      </div>
+
+      {error && (
+        <p className="error">
+          {error.message} <code>{error.code}</code>
+        </p>
+      )}
+      {notice && <p className="ok">{notice}</p>}
+
+      {users.length === 0 && <p className="muted">No users yet.</p>}
+
+      {users.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((user) => (
+              <tr key={user.id}>
+                <td>
+                  <strong>{user.name}</strong>
+                  <div className="muted small">{user.email}</div>
+                </td>
+                <td>
+                  <select
+                    value={user.roleIds[0] ?? ''}
+                    disabled={busy}
+                    onChange={(event) => void changeRole(user, event.target.value)}
+                  >
+                    {roles.map((role) => (
+                      <option key={role.id} value={role.id}>
+                        {roleLabel(role.name)}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>{user.isActive ? <span className="ok">active</span> : <span className="warn">inactive</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {adding && (
+        <form onSubmit={submit} style={{ marginBlockStart: '12px' }}>
+          <div className="user-form">
+            <div>
+              <label htmlFor="user-name">Name</label>
+              <input
+                id="user-name"
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="user-email">Email</label>
+              <input
+                id="user-email"
+                type="email"
+                value={form.email}
+                onChange={(event) => setForm({ ...form, email: event.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="user-phone">Phone (optional)</label>
+              <input
+                id="user-phone"
+                value={form.phone}
+                onChange={(event) => setForm({ ...form, phone: event.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="user-password">Initial password</label>
+              <input
+                id="user-password"
+                type="password"
+                value={form.password}
+                onChange={(event) => setForm({ ...form, password: event.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="user-role">What is this user?</label>
+              <select
+                id="user-role"
+                value={form.roleId}
+                onChange={(event) => setForm({ ...form, roleId: event.target.value })}
+              >
+                <option value="">Choose a role…</option>
+                {roles.map((role) => (
+                  <option key={role.id} value={role.id}>
+                    {roleLabel(role.name)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={
+              busy ||
+              !form.name.trim() ||
+              !form.email.trim() ||
+              form.password.length < 8 ||
+              !form.roleId
+            }
+          >
+            Add user
+          </button>
+        </form>
+      )}
     </div>
   );
 }

@@ -78,6 +78,9 @@ const NotificationPreferencesPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
+const UsersPage = lazy(() =>
+  import('../features/settings/UsersPage').then((m) => ({ default: m.UsersPage })),
+);
 const LicenseSettingsPage = lazy(() =>
   import('../features/settings/LicenseSettingsPage').then((m) => ({
     default: m.LicenseSettingsPage,
@@ -118,7 +121,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'returns'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -427,7 +430,14 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className={`top-nav__item${activeView === 'settings' ? ' active' : ''}`}
+                className={`top-nav__item${activeView === 'users' ? ' active' : ''}`}
+              onClick={() => setActiveView('users')}
+            >
+              <Icon name="users" size={16} /> Users
+            </button>
+            <button
+              type="button"
+              className={`top-nav__item${activeView === 'settings' ? ' active' : ''}`}
               onClick={() => setActiveView('settings')}
             >
               <Icon name="settings" size={16} /> Settings
@@ -450,7 +460,7 @@ export default function App() {
               </div>
           </nav>
           <Suspense fallback={<RouteSkeleton />}>
-          {activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'reports' ? (
+          {activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
             // The dashboard is the most a person may see, decided by the same
             // codes the API enforces rather than by a role list nothing filled.
             permissions.can('reports.all_branches')

@@ -127,6 +127,22 @@ export interface ClientHealth {
   readOnly: true;
 }
 
+export interface ClientUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  isActive: boolean;
+  roleIds: string[];
+  roleNames: string[];
+}
+
+export interface ClientRole {
+  id: string;
+  name: string;
+  isSystemRole: boolean;
+}
+
 export interface ClientSetting {
   key: string;
   value: boolean | string | number;
@@ -216,6 +232,37 @@ export async function setClientSetting(
 ) {
   const { data } = await http.patch(`${PREFIX}/clients/${companyId}/settings`, body);
   return data.data.setting as ClientSetting;
+}
+
+export async function listClientUsers(
+  companyId: string,
+): Promise<{ users: ClientUser[]; roles: ClientRole[] }> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}/users`);
+  return { users: data.data.users as ClientUser[], roles: data.data.roles as ClientRole[] };
+}
+
+export async function createClientUser(
+  companyId: string,
+  body: {
+    name: string;
+    email: string;
+    phone?: string;
+    password: string;
+    roleId: string;
+    reason: string;
+  },
+): Promise<ClientUser> {
+  const { data } = await http.post(`${PREFIX}/clients/${companyId}/users`, body);
+  return data.data.user as ClientUser;
+}
+
+export async function changeClientUserRole(
+  companyId: string,
+  userId: string,
+  body: { roleId: string; reason: string },
+): Promise<ClientUser> {
+  const { data } = await http.patch(`${PREFIX}/clients/${companyId}/users/${userId}`, body);
+  return data.data.user as ClientUser;
 }
 
 export async function listLicenses(status?: string): Promise<LicenseView[]> {

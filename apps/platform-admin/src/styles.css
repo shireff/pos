@@ -110,3 +110,11 @@ label.switch input { width: auto; margin: 0; }
 
 /* The settings list is prose-heavy: it reads across the grid, not in a column. */
 .card.settings { grid-column: 1 / -1; }
+
+.user-form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  margin-block-end: 8px;
+}
+td select { min-width: 180px; }

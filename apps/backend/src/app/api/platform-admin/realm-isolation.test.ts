@@ -48,6 +48,8 @@ import { GET as getClient } from './clients/[companyId]/route';
 import { GET as getPosLimits, PATCH as setPosLimits } from './clients/[companyId]/pos-limits/route';
 import { GET as getPrinting, PATCH as setPrinting } from './clients/[companyId]/printing/route';
 import { GET as getHealth } from './clients/[companyId]/health/route';
+import { GET as listClientUsers, POST as createClientUser } from './clients/[companyId]/users/route';
+import { PATCH as changeClientUserRole } from './clients/[companyId]/users/[userId]/route';
 
 type Handler = (
   request: NextRequest,
@@ -135,6 +137,26 @@ const ENDPOINTS: Endpoint[] = [
     path: '/api/platform-admin/clients/company-1/printing',
     body: { anything: true },
     call: setPrinting as unknown as Handler,
+  },
+  {
+    name: 'list client users',
+    method: 'GET',
+    path: '/api/platform-admin/clients/company-1/users',
+    call: listClientUsers as unknown as Handler,
+  },
+  {
+    name: 'create client user',
+    method: 'POST',
+    path: '/api/platform-admin/clients/company-1/users',
+    body: { name: 'x', email: 'x@y.test', password: 'long-enough', roleId: 'r', reason: 'x' },
+    call: createClientUser as unknown as Handler,
+  },
+  {
+    name: 'change client user role',
+    method: 'PATCH',
+    path: '/api/platform-admin/clients/company-1/users/user-1',
+    body: { roleId: 'r', reason: 'x' },
+    call: changeClientUserRole as unknown as Handler,
   },
   {
     name: 'get client health',

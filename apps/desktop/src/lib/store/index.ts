@@ -15,6 +15,7 @@ import taxRulesReducer from './taxRulesSlice';
 import priceChangesReducer from './priceChangesSlice';
 import licenseReducer from './licenseSlice';
 import settingsReducer from './settingsSlice';
+import usersReducer from './usersSlice';
 
 export const store = configureStore({
   reducer: {
@@ -34,6 +35,7 @@ export const store = configureStore({
     priceChanges: priceChangesReducer,
     license: licenseReducer,
     settings: settingsReducer,
+    users: usersReducer,
   },
 });
 
