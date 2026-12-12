@@ -233,6 +233,12 @@ export const AUDIT_ACTION_CODES = [
     event: 'BackupRestored',
     description: 'A backup was restored over the live data.',
   },
+  {
+    code: 'backup.schedule_changed',
+    category: 'Backup',
+    event: 'BackupScheduleChanged',
+    description: 'The daily backup time, or which automatic backups are on, was changed.',
+  },
 
   // ── Sync ─────────────────────────────────────────────────────────────────
   {

@@ -5,6 +5,7 @@ import { handleApiError, ValidationError } from '../../../../../lib/errors';
 import { getActorId, getCompanyId } from '../../../../../lib/auth';
 import { assertTenantPermission } from '../../../../../lib/tenant-permissions';
 import { MongoReceiptSettingsStore, serializeReceiptSettings } from '../../../../../lib/receipt-settings-store';
+import { triggerSettingsChangeBackup } from '../../../../../lib/backup/rolling-backup';
 
 const store = new MongoReceiptSettingsStore();
 
@@ -54,6 +55,10 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
       before: serializeReceiptSettings(before),
       after: serializeReceiptSettings(after),
     });
+
+    // The shop's rolling backup is refreshed on every settings change, so the
+    // file it would restore matches the settings it is running under.
+    void triggerSettingsChangeBackup(companyId);
 
     return NextResponse.json({ success: true, data: { receipt: serializeReceiptSettings(after) } });
   } catch (error) {

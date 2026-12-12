@@ -505,5 +505,6 @@ fails `audit-action-codes.test.ts`.
 | `subscription.changed` | Subscription and licence | SubscriptionChanged | A subscription, plan or trial changed. |
 | `backup.triggered` | Backup | BackupTriggered | A backup was created. |
 | `backup.restored` | Backup | BackupRestored | A backup was restored over the live data. |
+| `backup.schedule_changed` | Backup | BackupScheduleChanged | The daily backup time, or which automatic backups are on, was changed. |
 | `sync.conflict_resolved` | Sync | SyncConflictResolved | A sync conflict was resolved by hand. |
 <!-- AUDIT-ACTION-CODES:END -->
