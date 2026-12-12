@@ -104,6 +104,21 @@ export function SettingsScreen(): React.ReactElement {
     void dispatch(fetchSettings());
   }, [dispatch]);
 
+  // A value the master panel changed arrives on the transport the sync layer
+  // declares; the screen asks again when the window is brought back to the
+  // front, which is the fallback for a till that was offline when it changed.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'hidden') void dispatch(fetchSettings());
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [dispatch]);
+
   return (
     <div className="page">
       <div className="page-header">

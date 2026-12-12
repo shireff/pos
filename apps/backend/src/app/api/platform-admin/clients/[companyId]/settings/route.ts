@@ -5,6 +5,9 @@ import { ValidationError, handleApiError } from '../../../../../../lib/errors';
 import { requirePlatformAdminActor } from '../../../../../../lib/platform-admin-actor';
 import { platformAdminActionRepository } from '../../../../../../lib/platform-admin-audit';
 import { findSettingDefinition } from '@packages/domain-settings';
+import { HybridLogicalClock } from '@packages/shared-kernel';
+import { getMongoDb } from '../../../../../../lib/cloud-db';
+import { appendFieldLevelSyncEvent } from '../../../../../../lib/sync-outbox';
 import { settingsService } from '../../../../../../lib/settings';
 
 /**
@@ -101,6 +104,22 @@ export async function PATCH(
         }),
       }),
     );
+
+    // The till keeps its own copy of the shop's settings, so a value the master
+    // panel changes has to travel to it the same way every other field change
+    // does: one event on the company's outbox, which the client's inbox applies
+    // when its transport delivers it. Without this a cashier's screen kept the
+    // old value until someone reloaded it.
+    const db = await getMongoDb();
+    await appendFieldLevelSyncEvent({
+      db,
+      companyId,
+      entityType: 'settings',
+      entityId: parsed.data.key,
+      eventType: 'SettingChanged',
+      fields: { value: resolved.value, source: resolved.source },
+      hlc: HybridLogicalClock.generateInitial('server').advance(),
+    });
 
     return NextResponse.json({ success: true, data: { setting: resolved } }, { status: 200 });
   } catch (error) {
