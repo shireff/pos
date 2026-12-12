@@ -522,3 +522,25 @@ leaves on. The HTML path prints the chip only when the layout knows the document
 fits one page and omits it when it does not: a footer that lies about the page
 count is worse than a footer missing one item, on a document an inspector may
 hold.
+
+### 9.4 Three bands, not a stack
+
+The page is a flex column of three bands, and the middle one grows:
+
+- **Top, fixed:** the edge bar, the header band and the title block. They sit at
+  the top of the sheet and do not move.
+- **Middle, flexible:** the items region. It takes whatever height is left, so a
+  three-line invoice has its empty space *below the items* rather than after the
+  totals, and a thirty-line invoice consumes that space instead of pushing the
+  money off the page.
+- **Bottom, anchored to the foot:** the totals, then the code in its box, then the
+  footer rule and the footer line. The grand total bar sits directly under the
+  subtotal, the code box directly under the totals, and the footer under the code.
+  Nothing in this band floats in the middle of the sheet.
+
+Built as a flex column with a growing middle, never as a stack of blocks with
+margins: margins are what produced the void the owner objected to.
+
+When the basket is long enough to reach the bottom band, the items region stops
+growing and the document runs to a second page with the totals and the code on the
+last one. That is normal behaviour for a long invoice, not a failure.
