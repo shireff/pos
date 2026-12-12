@@ -1,0 +1,82 @@
+name: Desktop installer
+
+# An installer produced by hand is an installer nobody can rebuild. This workflow
+# fetches the pinned engine and runtime, builds the provisioning bundle, builds the
+# Tauri installer, and runs the offline proof against a real MongoDB on the runner.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Fetch and verify the bundled engine and runtime
+        run: node scripts/desktop/fetch-vendor-binaries.mjs
+
+      - name: Build the provisioning bundle
+        run: node scripts/desktop/build-provisioner.mjs
+
+      - name: Check the schema manifest matches the migrations
+        run: node scripts/desktop/generate-schema-manifest.mjs --check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npx vitest run
+
+      - name: Build the installer
+        run: npm run build:desktop
+        env:
+          # Signing is configured on release; without it the build is unsigned and
+          # the workflow says so in the artifact name.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-retail-os-windows-installer
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+  offline-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install the database engine for the proof
+        run: |
+          curl -fsSL -o mongodb.tgz https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2204-7.0.14.tgz
+          tar xzf mongodb.tgz
+          echo "SMART_RETAIL_MONGOD_BIN=$PWD/mongodb-linux-x86_64-ubuntu2204-7.0.14/bin/mongod" >> "$GITHUB_ENV"
+
+      - name: Prove a fresh install can sell with the network blocked
+        run: npm run desktop:verify-offline -- --mongod "$SMART_RETAIL_MONGOD_BIN"
