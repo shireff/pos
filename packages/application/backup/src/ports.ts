@@ -7,6 +7,7 @@ import {
   RetentionConfig,
   BackupManifest,
   BackupType,
+  BackupCollectionSnapshot,
 } from '@packages/infrastructure-backup';
 
 /**
@@ -60,4 +61,14 @@ export interface BackupPorts {
   retention: RetentionConfig;
 }
 
-export type { BackupManifest, BackupType };
+export type {
+  BackupManifest,
+  BackupType,
+  BackupCollectionSnapshot,
+  BackupManifestStorage,
+  BackupDataSource,
+  RestoreTarget,
+  BackupKeyProvider,
+  CleanupPolicy,
+  RetentionConfig,
+};
