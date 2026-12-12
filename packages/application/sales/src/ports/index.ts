@@ -325,3 +325,19 @@ export interface VariantSnapshot {
 export interface VariantSnapshotPort {
   findSnapshots(companyId: string, variantIds: readonly string[]): Promise<Map<string, VariantSnapshot>>;
 }
+
+// ─── Tax exemption (Phase 11 extension) ──────────────────────────────────────
+
+/**
+ * Reads the exemption a product carries today, for the sale path.
+ *
+ * The sale asks the product record rather than the till, so a client cannot
+ * claim an exemption the shop never set. The answer is snapshotted onto the
+ * order line and never consulted again for that sale.
+ */
+export interface TaxExemptionReaderPort {
+  findForProducts(
+    companyId: string,
+    productIds: string[],
+  ): Promise<Map<string, { treatment: 'exempt' | 'zero_rated'; entryCode: string }>>;
+}

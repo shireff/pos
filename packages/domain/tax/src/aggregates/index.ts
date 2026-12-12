@@ -1,4 +1,23 @@
 import { TaxRule } from '../entities';
+import type { ExemptionTreatment } from '../exemptions/types';
+
+/**
+ * What the engine was told about a line's exemption, as the product recorded it.
+ *
+ * Passed in rather than looked up: the engine is pure, and a sale must apply the
+ * treatment in force when the sale happened, not one fetched now.
+ */
+export interface LineExemption {
+  readonly treatment: ExemptionTreatment;
+  readonly entryCode: string;
+}
+
+/** How a line ended up being taxed, and under what. */
+export interface LineTaxResolution {
+  readonly taxPiasters: number;
+  readonly treatment: 'standard' | ExemptionTreatment;
+  readonly exemptionCode: string | null;
+}
 
 /**
  * TaxRuleSet is a company-scoped collection of active tax rules.
@@ -41,6 +60,32 @@ export class TaxRuleSet {
    * Supports additive (multiple rules sum) and compound (each rule applies to base + prior tax) modes.
    * Returns 0 if no applicable rule is found (tax-exempt).
    */
+  /**
+   * Resolves a line's tax together with the treatment that produced it.
+   *
+   * An exemption wins over every rule: a product the shop marked exempt is not
+   * taxed because a rule happens to match its category. `zero_rated` keeps the
+   * tax line (at zero) and says so, which is what a ZATCA invoice has to show;
+   * `exempt` means there is no tax line at all. Neither is inferred from a zero
+   * result: a zero-rated line and an exempt line are different documents.
+   */
+  public resolveLineTax(
+    subtotalPiasters: number,
+    productVariantId: string,
+    categoryId: string | null,
+    mode: 'additive' | 'compound' = 'additive',
+    exemption: LineExemption | null = null,
+  ): LineTaxResolution {
+    if (exemption) {
+      return { taxPiasters: 0, treatment: exemption.treatment, exemptionCode: exemption.entryCode };
+    }
+    return {
+      taxPiasters: this.calculateLineTax(subtotalPiasters, productVariantId, categoryId, mode),
+      treatment: 'standard',
+      exemptionCode: null,
+    };
+  }
+
   public calculateLineTax(
     subtotalPiasters: number,
     productVariantId: string,

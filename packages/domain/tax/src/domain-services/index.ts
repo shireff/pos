@@ -1,4 +1,4 @@
-import { TaxRuleSet } from '../aggregates';
+import { TaxRuleSet, type LineExemption, type LineTaxResolution } from '../aggregates';
 
 /**
  * TaxCalculationService provides order-level tax computation.
@@ -15,6 +15,30 @@ export class TaxCalculationService {
   }
 
   /**
+   * Resolves every line, exemption included, keeping the treatment with the
+   * amount. This is what the sale path uses: the treatment is written onto the
+   * order line, so a reprint or a return never has to re-derive it.
+   */
+  public resolveLines(
+    lines: Array<{
+      productVariantId: string;
+      categoryId: string | null;
+      subtotalPiasters: number;
+      exemption?: LineExemption | null;
+    }>,
+  ): LineTaxResolution[] {
+    return lines.map((line) =>
+      this.ruleSet.resolveLineTax(
+        line.subtotalPiasters,
+        line.productVariantId,
+        line.categoryId,
+        this.mode,
+        line.exemption ?? null,
+      ),
+    );
+  }
+
+  /**
    * Calculates the tax amount for each line and returns the per-line tax map.
    */
   public calculateOrderTax(
@@ -26,12 +50,13 @@ export class TaxCalculationService {
   ): Map<string, number> {
     const result = new Map<string, number>();
     for (const line of lines) {
-      const tax = this.ruleSet.calculateLineTax(
+      const tax = this.ruleSet.resolveLineTax(
         line.subtotalPiasters,
         line.productVariantId,
         line.categoryId,
         this.mode,
-      );
+        'exemption' in line ? ((line as { exemption?: LineExemption | null }).exemption ?? null) : null,
+      ).taxPiasters;
       result.set(line.productVariantId, tax);
     }
     return result;

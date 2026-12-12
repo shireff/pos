@@ -40,6 +40,7 @@ import {
   CouponRepository,
   TaxRuleRepository,
   VariantSnapshotPort,
+  TaxExemptionReaderPort,
   SalesSettingsPort,
   SaleReconciliationPort,
   SaleReconciliationEntry,
@@ -249,6 +250,7 @@ export class CreateSaleCommand {
     private readonly overrideRecorder: SaleLineOverridePort | null = null,
     private readonly settings: SalesSettingsPort = DEFAULT_SALES_SETTINGS,
     private readonly customerCredit: CustomerCreditPort | null = null,
+    private readonly taxExemptionReader: TaxExemptionReaderPort | null = null,
   ) {}
 
   async execute(input: CreateSaleInput): Promise<CreateSaleResult> {
@@ -281,6 +283,12 @@ export class CreateSaleCommand {
 
     let lineDiscounts: number[] = input.lines.map((l) => l.discountAmountPiasters ?? 0);
     let lineTaxes: number[] = input.lines.map((l) => l.taxAmountPiasters ?? 0);
+    // What each line was taxed as, kept beside the amount: a line the shop
+    // marked exempt records that fact, not only a zero.
+    let lineTreatments: Array<'standard' | 'exempt' | 'zero_rated'> = input.lines.map(
+      () => 'standard',
+    );
+    let lineExemptionCodes: Array<string | null> = input.lines.map(() => null);
     // True once the configured tax rules produced the tax: only then is there a
     // rate for the invoice's own tax figure to disagree with.
     let taxFromRules = false;
@@ -337,15 +345,33 @@ export class CreateSaleCommand {
         const taxService = new TaxCalculationService(ruleSet, 'additive');
 
         taxFromRules = true;
-        lineTaxes = input.lines.map((l) => {
+
+        // The exemption comes from the product record, not from the caller: a
+        // till that claimed an exemption the shop never set would print a tax
+        // invoice the shop cannot defend.
+        const exemptions = this.taxExemptionReader
+          ? await this.taxExemptionReader.findForProducts(
+              input.companyId,
+              input.lines.map((l) => l.productId),
+            )
+          : new Map<string, { treatment: 'exempt' | 'zero_rated'; entryCode: string }>();
+
+        const resolved = input.lines.map((l, idx) => {
           const lineSubtotal = l.unitPricePiasters * l.quantity;
-          const discountedSubtotal = Math.max(0, lineSubtotal - (lineDiscounts[input.lines.indexOf(l)] || 0));
-          return taxService.calculateTotal([{
-            productVariantId: l.productVariantId,
-            categoryId: null,
-            subtotalPiasters: discountedSubtotal,
-          }]);
+          const discountedSubtotal = Math.max(0, lineSubtotal - (lineDiscounts[idx] || 0));
+          return taxService.resolveLines([
+            {
+              productVariantId: l.productVariantId,
+              categoryId: null,
+              subtotalPiasters: discountedSubtotal,
+              exemption: exemptions.get(l.productId) ?? null,
+            },
+          ])[0];
         });
+
+        lineTaxes = resolved.map((line) => line.taxPiasters);
+        lineTreatments = resolved.map((line) => line.treatment);
+        lineExemptionCodes = resolved.map((line) => line.exemptionCode);
       }
     }
 
@@ -458,6 +484,8 @@ export class CreateSaleCommand {
       costSnapshotPiasters: l.costSnapshotPiasters ?? 0,
       productName: snapshots.get(l.productVariantId)?.name,
       sku: snapshots.get(l.productVariantId)?.sku ?? null,
+      taxTreatment: lineTreatments[idx] ?? 'standard',
+      taxExemptionCode: lineExemptionCodes[idx] ?? null,
     }));
 
     // 5. Inventory outward movement (bundle-aware, atomic per line)

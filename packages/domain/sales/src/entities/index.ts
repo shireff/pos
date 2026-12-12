@@ -25,6 +25,16 @@ export interface OrderLineProps {
   productName?: string;
   /** The variant's SKU at sale time, when it had one. */
   sku?: string | null;
+  /**
+   * The tax treatment this line was sold under, recorded at the time of sale.
+   *
+   * Stored, not re-derived: a product's exemption can change after the sale and
+   * an issued invoice must keep saying what it said. Orders written before
+   * exemptions existed read back as `standard`.
+   */
+  taxTreatment?: 'standard' | 'exempt' | 'zero_rated';
+  /** The schedule entry the line was exempted under, when it was. */
+  taxExemptionCode?: string | null;
 }
 
 export class OrderLine {
@@ -39,6 +49,8 @@ export class OrderLine {
   public readonly costSnapshotPiasters: number;
   public readonly productName: string;
   public readonly sku: string | null;
+  public readonly taxTreatment: 'standard' | 'exempt' | 'zero_rated';
+  public readonly taxExemptionCode: string | null;
 
   private constructor(props: OrderLineProps) {
     if (props.quantity <= 0) throw new Error('OrderLine quantity must be positive');
@@ -54,6 +66,12 @@ export class OrderLine {
     const name = (props.productName ?? '').trim();
     this.productName = name === '' ? props.productVariantId : name;
     this.sku = props.sku ?? null;
+    this.taxTreatment = props.taxTreatment ?? 'standard';
+    this.taxExemptionCode = props.taxExemptionCode ?? null;
+    if (this.taxTreatment !== 'standard' && this.taxAmountPiasters !== 0)
+      throw new Error('An exempt or zero-rated line cannot carry tax');
+    if (this.taxTreatment === 'standard' && this.taxExemptionCode)
+      throw new Error('A standard-rated line cannot name an exemption');
   }
 
   public static create(props: Omit<OrderLineProps, 'id'>): OrderLine {
