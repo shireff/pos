@@ -9,10 +9,20 @@ import type { SaleReconciliationEntry, SaleReconciliationPort } from '@packages/
  * Notes on sales that proceeded (rounding absorbed, exempt lines, unknown cost)
  * are kept so the books can explain themselves months later.
  */
+/**
+ * The stored shape. `_id` is derived from the sale rather than generated, so a
+ * retried write for the same attempt cannot append a second row and turn one
+ * refusal at the counter into two in the log.
+ */
+interface SaleReconciliationDocument {
+  _id: string;
+  [field: string]: unknown;
+}
+
 export class MongoSaleReconciliationLog implements SaleReconciliationPort {
   async record(entry: SaleReconciliationEntry): Promise<void> {
     const db = await getMongoDb();
-    await db.collection('sale_reconciliation_log').insertOne({
+    await db.collection<SaleReconciliationDocument>('sale_reconciliation_log').insertOne({
       _id: `${entry.companyId}:${entry.clientTxnId}:${entry.recordedAt}`,
       company_id: entry.companyId,
       branch_id: entry.branchId,
