@@ -15,6 +15,7 @@
  * the model is the contract.
  */
 import { useMemo } from 'react';
+import { translate, useLocale } from '../i18n';
 import {
   blockDefinition,
   fieldDefinition,
@@ -52,63 +53,49 @@ export interface PrintTemplateEditorProps {
   readonly error?: string | null;
 }
 
-const TEXT = {
-  ar: {
-    title: 'تخطيط الفاتورة',
-    subtitle: 'كل ما تغيّره هنا يُطبَّق على فواتير هذا العميل وحده.',
-    preview: 'معاينة',
-    save: 'حفظ',
-    saving: 'جارٍ الحفظ…',
-    reset: 'استعادة التخطيط القياسي',
-    blocks: 'الأقسام',
-    up: 'أعلى',
-    down: 'أسفل',
-    show: 'إظهار',
-    hide: 'إخفاء',
-    size: 'الحجم',
-    smaller: 'أصغر',
-    larger: 'أكبر',
-    locked: 'لا يمكن إزالة هذا العنصر',
-    protectedHint: 'مطلوب في المستند الضريبي',
-    upgradeTitle: 'يوجد تخطيط قياسي أحدث',
-    upgradeAction: 'معاينة التخطيط الجديد',
-    nothing: 'لا توجد تغييرات غير محفوظة.',
-    unsaved: 'تغييرات غير محفوظة.',
-    composition: 'شكل الصفحة',
-    centred: 'في الوسط',
-    split: 'على الجانب',
-    edited: 'معدّل',
-  },
-  en: {
-    title: 'Invoice layout',
-    subtitle: 'Everything you change here applies to this client only.',
-    preview: 'Preview',
-    save: 'Save',
-    saving: 'Saving…',
-    reset: 'Back to the standard layout',
-    blocks: 'Sections',
-    up: 'Up',
-    down: 'Down',
-    show: 'Show',
-    hide: 'Hide',
-    size: 'Size',
-    smaller: 'Smaller',
-    larger: 'Larger',
-    locked: 'This cannot be removed',
-    protectedHint: 'required on a tax document',
-    upgradeTitle: 'A newer standard layout is available',
-    upgradeAction: 'Preview the new layout',
-    nothing: 'No unsaved changes.',
-    unsaved: 'Unsaved changes.',
-    composition: 'Page composition',
-    centred: 'Centred',
-    split: 'Split',
-    edited: 'edited',
-  },
-} as const;
 
 function label(definition: { readonly label: { readonly ar: string; readonly en: string } }, locale: 'ar' | 'en'): string {
   return locale === 'ar' ? definition.label.ar : definition.label.en;
+}
+
+/**
+ * Every dictionary key this editor uses.
+ *
+ * Exported so a test can prove each one exists in both languages: a key that is
+ * missing renders as its own dotted name to the owner, and a screen that says
+ * `printing.editor.title` is worse than one that says nothing.
+ */
+export const PRINT_EDITOR_KEYS = [
+  'title',
+  'subtitle',
+  'preview',
+  'save',
+  'saving',
+  'reset',
+  'blocks',
+  'up',
+  'down',
+  'show',
+  'hide',
+  'size',
+  'smaller',
+  'larger',
+  'locked',
+  'upgradeTitle',
+  'upgradeAction',
+  'nothing',
+  'unsaved',
+  'composition',
+  'centred',
+  'split',
+  'edited',
+] as const;
+
+export type PrintEditorKey = (typeof PRINT_EDITOR_KEYS)[number];
+
+/** The editor's own words, from the product dictionary rather than a local table. */
+function t(locale: 'ar' | 'en', key: PrintEditorKey): string {
+  return translate(locale, `printing.editor.${key}`);
 }
 
 /** One field: the eye, the words, the size. */
@@ -127,14 +114,13 @@ function FieldRow({
   locale: 'ar' | 'en';
   onChange: (operation: TemplateEditOperation) => void;
 }): JSX.Element {
-  const text = TEXT[locale];
   const locked = isFieldProtected(field.id, protection);
   const scale = field.scale ?? 1;
   const inputId = `field-text-${field.id}`;
 
   return (
     <div className={`pt-field${field.visible ? '' : ' pt-field--hidden'}`}>
-      <label className="pt-field__toggle" title={locked ? text.locked : field.visible ? text.hide : text.show}>
+      <label className="pt-field__toggle" title={locked ? t(locale, 'locked') : field.visible ? t(locale, 'hide') : t(locale, 'show')}>
         <input
           type="checkbox"
           checked={field.visible}
@@ -149,7 +135,7 @@ function FieldRow({
           }
         />
         <span>{label(definition, locale)}</span>
-        {locked ? <span className="pt-lock" aria-label={text.locked}>{'🔒'}</span> : null}
+        {locked ? <span className="pt-lock" aria-label={t(locale, 'locked')}>{'🔒'}</span> : null}
       </label>
 
       {definition.editableText ? (
@@ -161,7 +147,7 @@ function FieldRow({
             id={inputId}
             type="text"
             dir={locale === 'ar' ? 'rtl' : 'ltr'}
-            placeholder={text.edited}
+            placeholder={t(locale, 'edited')}
             value={field.text ?? ''}
             onChange={(event) =>
               onChange({
@@ -178,7 +164,7 @@ function FieldRow({
       <div className="pt-field__size">
         <button
           type="button"
-          aria-label={text.smaller}
+          aria-label={t(locale, 'smaller')}
           disabled={scale <= MIN_FIELD_SCALE}
           onClick={() =>
             onChange({
@@ -191,10 +177,10 @@ function FieldRow({
         >
           A−
         </button>
-        <span aria-label={text.size}>{scale.toFixed(1)}×</span>
+        <span aria-label={t(locale, 'size')}>{scale.toFixed(1)}×</span>
         <button
           type="button"
-          aria-label={text.larger}
+          aria-label={t(locale, 'larger')}
           disabled={scale >= MAX_FIELD_SCALE}
           onClick={() =>
             onChange({
@@ -214,21 +200,21 @@ function FieldRow({
 
 /** The editor. */
 export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Element {
-  const locale = props.locale ?? 'ar';
-  const text = TEXT[locale];
+  const app = useLocale();
+  const locale = props.locale ?? app.locale;
   const preview = useMemo(() => props.renderPreview(props.template), [props.renderPreview, props.template]);
 
   return (
     <section className="pt-editor" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <header className="pt-editor__head">
         <div>
-          <h2>{text.title}</h2>
-          <p className="pt-editor__hint">{text.subtitle}</p>
+          <h2>{t(locale, 'title')}</h2>
+          <p className="pt-editor__hint">{t(locale, 'subtitle')}</p>
         </div>
         <div className="pt-editor__actions">
           {props.onReset ? (
             <button type="button" className="pt-button pt-button--ghost" onClick={props.onReset}>
-              {text.reset}
+              {t(locale, 'reset')}
             </button>
           ) : null}
           {props.onSave ? (
@@ -238,7 +224,7 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
               onClick={props.onSave}
               disabled={props.saving === true || props.dirty === false}
             >
-              {props.saving ? text.saving : text.save}
+              {props.saving ? t(locale, 'saving') : t(locale, 'save')}
             </button>
           ) : null}
         </div>
@@ -246,10 +232,10 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
 
       {props.upgrade ? (
         <div className="pt-upgrade">
-          <span>{text.upgradeTitle}</span>
+          <span>{t(locale, 'upgradeTitle')}</span>
           {props.onAdoptShipped ? (
             <button type="button" className="pt-button pt-button--ghost" onClick={props.onAdoptShipped}>
-              {text.upgradeAction}
+              {t(locale, 'upgradeAction')}
             </button>
           ) : null}
         </div>
@@ -267,9 +253,9 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
 
       <div className="pt-editor__body">
         <div className="pt-blocks">
-          <h3>{text.blocks}</h3>
+          <h3>{t(locale, 'blocks')}</h3>
           <div className="pt-composition">
-            <span>{text.composition}</span>
+            <span>{t(locale, 'composition')}</span>
             <label>
               <input
                 type="radio"
@@ -277,7 +263,7 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
                 checked={props.template.composition === 'centred'}
                 onChange={() => props.onChange({ type: 'set-composition', composition: 'centred' })}
               />
-              {text.centred}
+              {t(locale, 'centred')}
             </label>
             <label>
               <input
@@ -286,7 +272,7 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
                 checked={props.template.composition === 'split'}
                 onChange={() => props.onChange({ type: 'set-composition', composition: 'split' })}
               />
-              {text.split}
+              {t(locale, 'split')}
             </label>
           </div>
 
@@ -318,7 +304,7 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
                       type="button"
                       onClick={() => props.onChange({ type: 'move-block', block: block.id, toIndex: index - 1 })}
                       disabled={index === 0}
-                      aria-label={text.up}
+                      aria-label={t(locale, 'up')}
                     >
                       ↑
                     </button>
@@ -326,7 +312,7 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
                       type="button"
                       onClick={() => props.onChange({ type: 'move-block', block: block.id, toIndex: index + 1 })}
                       disabled={index === props.template.blocks.length - 1}
-                      aria-label={text.down}
+                      aria-label={t(locale, 'down')}
                     >
                       ↓
                     </button>
@@ -353,14 +339,14 @@ export function PrintTemplateEditor(props: PrintTemplateEditorProps): JSX.Elemen
         </div>
 
         <div className="pt-preview">
-          <h3>{text.preview}</h3>
+          <h3>{t(locale, 'preview')}</h3>
           <iframe
             className="pt-preview__frame"
-            title={text.preview}
+            title={t(locale, 'preview')}
             srcDoc={preview}
             sandbox="allow-same-origin"
           />
-          <p className="pt-editor__hint">{props.dirty ? text.unsaved : text.nothing}</p>
+          <p className="pt-editor__hint">{props.dirty ? t(locale, 'unsaved') : t(locale, 'nothing')}</p>
         </div>
       </div>
     </section>

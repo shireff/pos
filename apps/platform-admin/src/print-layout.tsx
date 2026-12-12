@@ -32,11 +32,21 @@ export function PrintLayoutEditor({ companyId, onSaved }: { companyId: string; o
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
 
-  const preview = useMemo(() => createInvoicePreviewRenderer(), []);
+  // The preview is the client's page, so it is built from the client's market:
+  // its currency and its printing language. Until the layout has loaded there is
+  // no client to draw, and the panel shows its loading line instead of guessing.
+  const preview = useMemo(
+    () =>
+      view
+        ? createInvoicePreviewRenderer({ locale: view.locale, currencyCode: view.currencyCode })
+        : null,
+    [view],
+  );
   // The Arabic face arrives a moment after the first paint; re-rendering then is
   // what turns the preview from a layout sketch into the printed page.
   const [, setFontLoaded] = useState(false);
   useEffect(() => {
+    if (!preview) return;
     let live = true;
     void preview.ready.then(() => {
       if (live) setFontLoaded(true);
@@ -139,7 +149,7 @@ export function PrintLayoutEditor({ companyId, onSaved }: { companyId: string; o
         violations={violations}
         upgrade={view?.upgrade}
         onAdoptShipped={reset}
-        renderPreview={(template) => preview.render(template)}
+        renderPreview={(template) => preview?.render(template) ?? ''}
         onSave={save}
         onReset={reset}
         dirty={dirty}

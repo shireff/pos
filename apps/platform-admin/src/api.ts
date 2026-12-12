@@ -108,6 +108,9 @@ export interface PrintTemplateView {
   source: 'tenant' | 'default';
   shippedVersion: string;
   eInvoicingEnabled: boolean;
+  /** The client's market, so the preview prints this client's page. */
+  currencyCode: string;
+  locale: 'ar' | 'en';
   protection: { eInvoicingEnabled: boolean };
   violations: readonly TemplateViolation[];
   fallbackReason?: { ar: string; en: string };

@@ -614,3 +614,19 @@ that only one renderer knows is a rule the other one breaks.
 
 Thermal paper keeps the plain flow: 48 columns have no bands, no chip and no
 box, and a receipt is read from the top down.
+
+### 9.8 The editor and the preview speak the product's languages
+
+The layout editor and its preview print words, so their words come from the
+product dictionary like every other screen: `printing.editor.*` for the
+editor's own labels and buttons, `printing.preview.*` for the sample page the
+preview draws. Both key lists are exported from their modules so a test can
+prove each key exists in Arabic and in English; a key that is missing renders as
+its own dotted name, which is worse than a blank.
+
+The preview draws the client's page, not the operator's screen: its language and
+its currency come from the company record through the print-template view
+(default_language, default_currency), and the currency label comes from the money
+module, which owns that table for the till and for paper. There is no default
+currency in the preview: a symbol guessed in the code is wrong in the other
+market the product runs in.

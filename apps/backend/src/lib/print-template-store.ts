@@ -64,6 +64,12 @@ export interface PrintTemplateView {
   readonly source: 'tenant' | 'default';
   readonly shippedVersion: string;
   readonly eInvoicingEnabled: boolean;
+  /**
+   * The client's own currency and language, so the panel's preview prints the
+   * page this client prints rather than a guess about the market.
+   */
+  readonly currencyCode: string;
+  readonly locale: 'ar' | 'en';
   /** Fields and blocks that may not be removed, so the screen can lock them. */
   readonly protection: { readonly eInvoicingEnabled: boolean };
   readonly violations: readonly TemplateViolation[];
@@ -102,6 +108,20 @@ export class MongoPrintTemplateStore {
     return company?.eta_enabled === true;
   }
 
+  /**
+   * The client's market, read from the company record: the currency it writes on
+   * paper and the language it prints in. The same two fields the menu and the
+   * till read, so the panel's preview cannot show a different market.
+   */
+  private async market(companyId: string): Promise<{ currencyCode: string; locale: 'ar' | 'en' }> {
+    const db = await getMongoDb();
+    const company = await db.collection<CompanyRow>('companies').findOne({ _id: companyId });
+    return {
+      currencyCode: typeof company?.default_currency === 'string' ? company.default_currency : 'EGP',
+      locale: company?.default_language === 'ar' ? 'ar' : 'en',
+    };
+  }
+
   private async record(companyId: string): Promise<StoredPrintTemplateRecord | null> {
     const db = await getMongoDb();
     const company = await db.collection<CompanyRow>('companies').findOne({ _id: companyId });
@@ -118,6 +138,7 @@ export class MongoPrintTemplateStore {
   /** The layout to print with, resolved and repaired, with everything to explain it. */
   public async load(companyId: string): Promise<PrintTemplateView> {
     const eInvoicingEnabled = await this.eInvoicingEnabled(companyId);
+    const market = await this.market(companyId);
     const record = await this.record(companyId);
     const resolved = resolveTenantPrintTemplate({
       stored: record?.template ?? null,
@@ -130,6 +151,8 @@ export class MongoPrintTemplateStore {
       source: resolved.source,
       shippedVersion: SHIPPED_TEMPLATE_VERSION,
       eInvoicingEnabled,
+      currencyCode: market.currencyCode,
+      locale: market.locale,
       protection: { eInvoicingEnabled },
       violations: resolved.violations,
       ...(resolved.fallbackReason ? { fallbackReason: resolved.fallbackReason } : {}),
@@ -218,12 +241,15 @@ export class MongoPrintTemplateStore {
       context: { eInvoicingEnabled },
       documentKind: saved.documentKind,
     });
+    const market = await this.market(input.companyId);
     return {
       template: resolved.template,
       revision,
       source: 'tenant',
       shippedVersion: SHIPPED_TEMPLATE_VERSION,
       eInvoicingEnabled,
+      currencyCode: market.currencyCode,
+      locale: market.locale,
       protection: { eInvoicingEnabled },
       violations,
       updatedAt: now,
