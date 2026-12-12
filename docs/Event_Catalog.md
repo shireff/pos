@@ -88,6 +88,19 @@ For each event: **Description**, **Producer** (Bounded Context/Command), **Consu
 - **Idempotency:** Idempotent per `deviceId`.
 - **Priority:** N/A (audit-only, though could be surfaced as informational).
 
+### CompanyUpdated
+
+- **Description:** A field of the tenant's own row changed: a setting the platform set for that client, the shop's name, or the print layout it prints with.
+- **Producer:** `publishCompanyUpdate` (`apps/backend/src/lib/company-sync.ts`), called by every writer of the `companies` document — the master panel's layout save and reset today, and any future settings write.
+- **Consumers:** Sync engine (the client's replica), Audit Log writer.
+- **Payload:** `{ companyId, fields changed (per-field HLC), changedByUserId, occurredAt }`. It is one event for the row, not one per setting: a setting is a field of the document, so the next one costs a new key in `fields`.
+- **Trigger:** Any write to the tenant's own row (Configuration_System.md §3).
+- **Offline behavior:** The write completes on the server first and the event follows it (BR-SYN-008); a client that is offline receives it on its next sync round.
+- **Sync behavior:** Class B field-merge on `companies`: two people changing two different settings of one client both survive, and only the same field edited twice is a conflict. The document is addressed by `entityType: 'companies'`, `entityId: companyId`, which is what the client's inbox applies to its own row.
+- **Failure handling:** A failed outbox append is surfaced to the caller rather than swallowed, because a shop left on a stale row is exactly the failure this event exists to prevent.
+- **Idempotency:** Per `eventId`; a replayed event is a no-op on the client.
+- **Priority:** N/A.
+
 ## 3. Catalog & Inventory Context
 
 ### ProductCreated / ProductUpdated / ProductArchived

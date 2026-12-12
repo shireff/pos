@@ -26,6 +26,7 @@ import {
 } from '@packages/domain-printing';
 import { DomainError } from './errors';
 import { getMongoDb } from './cloud-db';
+import { publishCompanyUpdate } from './company-sync';
 
 /** How many previous layouts are kept, so a bad edit can be looked at. */
 const HISTORY_LIMIT = 5;
@@ -67,11 +68,12 @@ export class PrintTemplateRevisionConflictError extends DomainError {
   }
 }
 
-interface CompanyRow {
-  readonly _id: string;
-  readonly eta_enabled?: boolean;
-  readonly print_template?: Record<string, unknown>;
-}
+/**
+ * The tenant row, typed with the string `_id` the product uses. Mongo's default
+ * `ObjectId` filter type rejects `{ _id: companyId }`, and casting at each call
+ * would hide the one thing worth stating: ids here are strings, on both ends.
+ */
+type CompanyRow = Record<string, unknown> & { _id: string };
 
 export class MongoPrintTemplateStore {
   /** The tenant's e-invoicing flag, which decides what may not be removed. */
@@ -151,30 +153,42 @@ export class MongoPrintTemplateStore {
 
     const db = await getMongoDb();
     const company = await db.collection<CompanyRow>('companies').findOne({ _id: input.companyId });
-    const previous = company?.print_template as { history?: unknown[]; template?: unknown } | undefined;
+    const previous = company?.print_template as { template?: unknown; history?: unknown[] } | undefined;
     const history = Array.isArray(previous?.history) ? previous.history : [];
+
+    // The stored record, in the shape the row keeps it. It is also what is
+    // published: the shop's machine receives the same sub-document the server
+    // holds, so the till reads one layout and not a second, reduced copy of it.
+    const stored = {
+      template: saved,
+      revision,
+      updated_at: now,
+      ...(input.updatedBy ? { updated_by: input.updatedBy } : {}),
+      // The shop's data: every save keeps what it replaced, so an edit that goes
+      // wrong can be read back rather than reconstructed.
+      history: [
+        ...history,
+        ...(previous?.template || record?.template
+          ? [{ template: previous?.template ?? record?.template, revision: currentRevision, replaced_at: now }]
+          : []),
+      ].slice(-HISTORY_LIMIT),
+    };
 
     await db.collection<CompanyRow>('companies').updateOne(
       { _id: input.companyId },
-      {
-        $set: {
-          print_template: {
-            template: saved,
-            revision,
-            updated_at: now,
-            ...(input.updatedBy ? { updated_by: input.updatedBy } : {}),
-            // The shop's data: every save keeps what it replaced, so an edit that
-            // goes wrong can be read back rather than reconstructed.
-            history: [
-              ...history,
-              ...(previous?.template || record?.template
-                ? [{ template: previous?.template ?? record?.template, revision: currentRevision, replaced_at: now }]
-                : []),
-            ].slice(-HISTORY_LIMIT),
-          },
-        },
-      },
+      { $set: { print_template: stored } },
     );
+
+    // The layout is written; now it has to reach the shop. Publishing after the
+    // write keeps the rule the rest of the product follows (domain write first,
+    // event second), and a failure here is surfaced rather than swallowed: a
+    // layout the owner believes he set, and a till that never received it, is the
+    // exact confusion this call exists to end.
+    await publishCompanyUpdate({
+      companyId: input.companyId,
+      fields: { print_template: stored },
+      changedByUserId: input.updatedBy ?? null,
+    });
 
     const resolved = resolveTenantPrintTemplate({
       stored: saved,
@@ -207,10 +221,23 @@ export class MongoPrintTemplateStore {
       throw new PrintTemplateRevisionConflictError(currentRevision);
     }
     const db = await getMongoDb();
+    const stored = {
+      template: null,
+      revision: currentRevision + 1,
+      updated_at: new Date().toISOString(),
+    };
     await db.collection<CompanyRow>('companies').updateOne(
       { _id: input.companyId },
-      { $set: { print_template: { template: null, revision: currentRevision + 1, updated_at: new Date().toISOString() } } },
+      { $set: { print_template: stored } },
     );
+
+    // A reset is a change like any other: the shop has to stop printing the layout
+    // it was given, or it keeps printing a page its owner has taken away.
+    await publishCompanyUpdate({
+      companyId: input.companyId,
+      fields: { print_template: stored },
+      changedByUserId: input.updatedBy ?? null,
+    });
     return this.load(input.companyId);
   }
 }

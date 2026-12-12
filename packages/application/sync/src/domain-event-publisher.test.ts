@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { DomainEventBase, EventBus } from '@packages/shared-kernel';
+import { CompanyUpdated } from '@packages/domain-sync';
 import type { SyncEvent } from '@packages/domain-sync';
 import {
   DomainEventPublisherAdapter,
@@ -126,5 +127,53 @@ describe('DomainEventPublisherAdapter', () => {
     await new NoopDomainEventPublisher().publish([new WidgetCreated('w-1', 'first')], 'company-1');
 
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe('DomainEventPublisherAdapter — replicated documents', () => {
+  it('names the document and stamps every changed field with the event clock', async () => {
+    const events: SyncEvent[] = [];
+    const publisher = new DomainEventPublisherAdapter(
+      new EventBus(),
+      recordingOutbox(events),
+      'server',
+    );
+
+    await publisher.publish(
+      [
+        new CompanyUpdated({
+          companyId: 'company-1',
+          fields: { name: 'Shop Two', print_template: { revision: 1 } },
+        }),
+      ],
+      'company-1',
+    );
+
+    const payload = events[0].payload as {
+      entityType: string;
+      entityId: string;
+      fields: Record<string, { value: unknown; hlc: unknown }>;
+    };
+    expect(payload.entityType).toBe('companies');
+    expect(payload.entityId).toBe('company-1');
+    expect(payload.fields.name.value).toBe('Shop Two');
+    expect(payload.fields.print_template.value).toEqual({ revision: 1 });
+    expect(payload.fields.name.hlc).toEqual(events[0].hlcTimestamp);
+    expect(payload.fields.print_template.hlc).toEqual(events[0].hlcTimestamp);
+  });
+
+  it('leaves an event that replicates nothing without a document', async () => {
+    const events: SyncEvent[] = [];
+    const publisher = new DomainEventPublisherAdapter(
+      new EventBus(),
+      recordingOutbox(events),
+      'device-1',
+    );
+
+    await publisher.publish([new WidgetCreated('w-1', 'first')], 'company-1');
+
+    const payload = events[0].payload as Record<string, unknown>;
+    expect(payload.entityType).toBeUndefined();
+    expect(payload.fields).toBeUndefined();
   });
 });

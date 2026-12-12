@@ -1,6 +1,6 @@
 import { HybridLogicalClock } from '@packages/shared-kernel';
 import type { DomainEventBase, EventBus } from '@packages/shared-kernel';
-import { SyncEvent } from '@packages/domain-sync';
+import { SyncEvent, isFieldLevelSyncEvent } from '@packages/domain-sync';
 import type { OutboxStore } from './ports/engine.ports';
 
 /**
@@ -41,6 +41,13 @@ export interface DomainEventPublisher {
  * than taken from the `eventBus` singleton: EXECUTION_RULES §4 forbids service
  * locators, and a singleton would make the bus untestable and shared across
  * tenants in the same process.
+ *
+ * The outbox row is what the client's inbox applies, and the inbox addresses a
+ * document by `payload.entityType`, `payload.entityId` and `payload.fields` (each
+ * field a `{ value, hlc }` state). An event that declares its replicated document
+ * (FieldLevelSyncEvent) therefore gets those three keys as well as the envelope.
+ * Without them a published event is a record of a change that no peer can apply,
+ * which is how a setting written on the server stayed on the server.
  */
 export class DomainEventPublisherAdapter implements DomainEventPublisher {
   private clock: HybridLogicalClock;
@@ -70,6 +77,7 @@ export class DomainEventPublisherAdapter implements DomainEventPublisher {
             aggregateType: event.aggregateType,
             occurredAt: event.occurredAt,
             event,
+            ...DomainEventPublisherAdapter.replicationPayload(event, this.clock),
           },
           hlcTimestamp: this.clock,
           deviceId: this.deviceId,
@@ -79,6 +87,30 @@ export class DomainEventPublisherAdapter implements DomainEventPublisher {
 
       await this.bus.publish(event);
     }
+  }
+
+  /**
+   * The field-level part of the outbox payload, empty for an event that does not
+   * replicate a document.
+   *
+   * Every field of one event shares the event's clock: they were written together,
+   * so they are one causal position, and a merge must not prefer one over another
+   * because of the order they happen to be listed in.
+   */
+  private static replicationPayload(
+    event: DomainEventBase,
+    clock: HybridLogicalClock,
+  ): Record<string, unknown> {
+    if (!isFieldLevelSyncEvent(event)) return {};
+
+    const { entityType, entityId, fields } = event.syncTarget;
+    return {
+      entityType,
+      entityId,
+      fields: Object.fromEntries(
+        Object.entries(fields).map(([name, value]) => [name, { value, hlc: clock }]),
+      ),
+    };
   }
 }
 
