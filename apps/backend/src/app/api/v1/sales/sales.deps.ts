@@ -13,9 +13,16 @@ import {
   MongoTaxRuleRepository,
 } from '@packages/infrastructure-mongodb';
 import { MongoVariantSnapshotReader } from '../../../../lib/sales-variant-snapshot';
+import type { OrderRepository } from '@packages/application-sales';
+import { LedgerPostingOrderRepository } from '../../../../lib/accounting-sale-ledger';
+import { getAccountingDeps } from '../../../../lib/accounting-deps';
 
 export interface SalesRepos {
-  orderRepo: MongoOrderRepository;
+  /**
+   * The interface, not the Mongo class: the sale path is decorated with the
+   * ledger posting, and every caller only needs the contract.
+   */
+  orderRepo: OrderRepository;
   returnRepo: MongoReturnRepository;
   shiftRepo: MongoShiftSessionRepository;
   stockMovementRepo: MongoStockMovementEventRepository;
@@ -32,7 +39,12 @@ export interface SalesRepos {
 
 export function getSalesRepos(): SalesRepos {
   return {
-    orderRepo: new MongoOrderRepository(),
+    // Every sale written through this repository is posted to the ledger first:
+    // the order cannot exist without its entry, on every path that sells.
+    orderRepo: new LedgerPostingOrderRepository(
+      new MongoOrderRepository(),
+      getAccountingDeps().saleLedger,
+    ),
     returnRepo: new MongoReturnRepository(),
     shiftRepo: new MongoShiftSessionRepository(),
     stockMovementRepo: new MongoStockMovementEventRepository(),

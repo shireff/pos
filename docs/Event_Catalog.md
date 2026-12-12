@@ -508,4 +508,7 @@ fails `audit-action-codes.test.ts`.
 | `backup.restored` | Backup | BackupRestored | A backup was restored over the live data. |
 | `backup.schedule_changed` | Backup | BackupScheduleChanged | The daily backup time, or which automatic backups are on, was changed. |
 | `sync.conflict_resolved` | Sync | SyncConflictResolved | A sync conflict was resolved by hand. |
+| `accounting.voucher.posted` | Accounting | VoucherPosted | A receipt or payment voucher was posted and moved money in the books. |
+| `accounting.voucher.reversed` | Accounting | VoucherReversed | A posted voucher was reversed by a contra voucher, with the reason recorded. |
+| `accounting.chart.changed` | Accounting | ChartOfAccountsChanged | The chart of accounts was seeded or an account was added to it. |
 <!-- AUDIT-ACTION-CODES:END -->

@@ -224,6 +224,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '056_supplier_cash_and_archive',
     note: 'Gives every company the cash supplier a purchase falls back to, and suppliers is_cash/is_archived/archived_at; the validator also stops refusing a null email and an empty phone, so a supplier without one could not be saved.',
   },
+  {
+    name: '057_accounting_schema',
+    note: 'The books: accounts (the chart of accounts), journal_entries (append-only double entry), vouchers (سندات قبض وصرف), expense_categories, and the counters that hand out entry and voucher numbers.',
+  },
 ];
 
 /**

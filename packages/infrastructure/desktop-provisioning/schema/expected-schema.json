@@ -51,7 +51,8 @@
     "053_customer_tax_identity",
     "054_order_buyer_identity",
     "055_company_country_and_order_customer_name",
-    "056_supplier_cash_and_archive"
+    "056_supplier_cash_and_archive",
+    "057_accounting_schema"
   ],
   "collections": [
     {
@@ -106,6 +107,57 @@
             "enqueued_at": 1
           },
           "options": {}
+        }
+      ]
+    },
+    {
+      "name": "accounting_counters",
+      "fields": [
+        "_id",
+        "seq",
+        "updated_at"
+      ],
+      "indexes": []
+    },
+    {
+      "name": "accounts",
+      "fields": [
+        "_id",
+        "branch_id",
+        "code",
+        "company_id",
+        "created_at",
+        "is_active",
+        "is_system",
+        "name",
+        "name_en",
+        "parent_id",
+        "role",
+        "type",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "accounts_company_code",
+          "key": {
+            "company_id": 1,
+            "code": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "accounts_company_code"
+          }
+        },
+        {
+          "name": "accounts_company_role",
+          "key": {
+            "company_id": 1,
+            "role": 1,
+            "branch_id": 1
+          },
+          "options": {
+            "name": "accounts_company_role"
+          }
         }
       ]
     },
@@ -799,6 +851,31 @@
       ]
     },
     {
+      "name": "expense_categories",
+      "fields": [
+        "_id",
+        "account_id",
+        "company_id",
+        "created_at",
+        "is_system",
+        "name",
+        "name_en"
+      ],
+      "indexes": [
+        {
+          "name": "expense_categories_name",
+          "key": {
+            "company_id": 1,
+            "name": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "expense_categories_name"
+          }
+        }
+      ]
+    },
+    {
       "name": "goods_receipt_discrepancies",
       "fields": [
         "_id",
@@ -902,6 +979,62 @@
             "snapshot_date": 1
           },
           "options": {}
+        }
+      ]
+    },
+    {
+      "name": "journal_entries",
+      "fields": [
+        "_id",
+        "branch_id",
+        "company_id",
+        "created_at",
+        "created_by_user_id",
+        "entry_number",
+        "lines",
+        "memo",
+        "occurred_at",
+        "posted_at",
+        "reversed_by_entry_id",
+        "reverses_entry_id",
+        "source_id",
+        "source_reference",
+        "source_type",
+        "total_credits_piasters",
+        "total_debits_piasters"
+      ],
+      "indexes": [
+        {
+          "name": "journal_entries_account",
+          "key": {
+            "company_id": 1,
+            "lines.account_id": 1
+          },
+          "options": {
+            "name": "journal_entries_account"
+          }
+        },
+        {
+          "name": "journal_entries_company_date",
+          "key": {
+            "company_id": 1,
+            "occurred_at": 1
+          },
+          "options": {
+            "name": "journal_entries_company_date"
+          }
+        },
+        {
+          "name": "journal_entries_source",
+          "key": {
+            "company_id": 1,
+            "source_type": 1,
+            "source_id": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "journal_entries_source"
+          }
         }
       ]
     },
@@ -2837,6 +2970,57 @@
       ]
     },
     {
+      "name": "vouchers",
+      "fields": [
+        "_id",
+        "amount_piasters",
+        "approved_by_user_id",
+        "branch_id",
+        "cash_account_id",
+        "company_id",
+        "contra_account_id",
+        "created_at",
+        "created_by_user_id",
+        "description",
+        "expense_category_id",
+        "journal_entry_id",
+        "kind",
+        "occurred_at",
+        "party_name",
+        "reversal_reason",
+        "reversed_by_voucher_id",
+        "reverses_voucher_id",
+        "series_number",
+        "series_value",
+        "status"
+      ],
+      "indexes": [
+        {
+          "name": "vouchers_company_date",
+          "key": {
+            "company_id": 1,
+            "occurred_at": -1
+          },
+          "options": {
+            "name": "vouchers_company_date"
+          }
+        },
+        {
+          "name": "vouchers_series",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "kind": 1,
+            "series_value": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "vouchers_series"
+          }
+        }
+      ]
+    },
+    {
       "name": "warehouses",
       "fields": [
         "_id",
@@ -3031,7 +3215,7 @@
     }
   ],
   "totals": {
-    "collections": 86,
-    "indexes": 156
+    "collections": 91,
+    "indexes": 164
   }
 }

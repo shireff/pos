@@ -254,6 +254,25 @@ export const AUDIT_ACTION_CODES = [
     event: 'SyncConflictResolved',
     description: 'A sync conflict was resolved by hand.',
   },
+  // ── Accounting ───────────────────────────────────────────────────────────
+  {
+    code: 'accounting.voucher.posted',
+    category: 'Accounting',
+    event: 'VoucherPosted',
+    description: 'A receipt or payment voucher was posted and moved money in the books.',
+  },
+  {
+    code: 'accounting.voucher.reversed',
+    category: 'Accounting',
+    event: 'VoucherReversed',
+    description: 'A posted voucher was reversed by a contra voucher, with the reason recorded.',
+  },
+  {
+    code: 'accounting.chart.changed',
+    category: 'Accounting',
+    event: 'ChartOfAccountsChanged',
+    description: 'The chart of accounts was seeded or an account was added to it.',
+  },
 ] as const satisfies readonly AuditActionDefinition[];
 
 /** Every audit action code. Derived from the table, never declared separately. */

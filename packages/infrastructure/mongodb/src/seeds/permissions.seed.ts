@@ -93,6 +93,10 @@ export const permissionCodes = [
 
   // Reports & Dashboards
   'reports.view.sales',
+  'accounting.view',
+  'accounting.voucher.post',
+  'accounting.voucher.reverse',
+  'accounting.chart.manage',
   'reports.view.financial',
   'reports.view.inventory',
   'reports.view.employees',
