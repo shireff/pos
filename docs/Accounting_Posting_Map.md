@@ -191,3 +191,44 @@ figure its postings produce. The figures from the last run:
 A second test closes the year and asserts that no revenue or expense account keeps
 a balance and that the year's profit (5400) lands in 32. A third posts a service
 sale and asserts the entry is two lines, drawer and revenue, with nothing in stock.
+
+## 4. The accounts the business types added
+
+Each of these exists because a stock event or a settlement had no account, and each
+landed with the posting that uses it:
+
+| code | account | class | side | posted by |
+|---|---|---|---|---|
+| 44 | إيرادات الخدمات | revenue | credit | a service sale, when the line is labour |
+| 45 | مردودات المشتريات | asset (contra inventory) | credit | a purchase return |
+| 46 | خصم مكتسب | expense (contra) | credit | a supplier settlement discount |
+| 531 | هالك صلاحية | expense | debit | an expiry write-off |
+| 532 | تلف | expense | debit | a damage write-off |
+| 54 | فروق الجرد | expense | debit | a count difference, either way |
+| 55 | عمولات الدفع الإلكتروني | expense | debit | the fee a settlement says it kept |
+| 56 | خصم مسموح به | expense | debit | a customer settlement discount |
+| 116 | مصروفات مدفوعة مقدماً | asset | debit | a payment voucher for rent paid ahead |
+| 117 | أمانات مدفوعة | asset | debit | a payment voucher for a deposit paid |
+| 216 | ضريبة خصم وإضافة | liability | credit | paying a supplier with tax withheld |
+| 217 | أمانات محتجزة | liability | credit | a receipt voucher for a deposit held |
+
+### The postings
+
+| event | debit | credit |
+|---|---|---|
+| expiry write-off, cost 12 | 531 12 | 113 12 |
+| damage write-off, cost 8 | 532 8 | 113 8 |
+| count shortage 3 | 54 3 | 113 3 |
+| count surplus 2 | 113 2 | 54 2 |
+| purchase return, 50 net and 7 tax | 211 57 | 45 50, 115 7 |
+| settlement fee 2.50 | 55 2.50 | 1112 2.50 |
+| discount allowed 2 | 56 2 | 112 2 |
+| discount received 1.50 | 211 1.50 | 46 1.50 |
+| supplier payment, 100 invoice, 97 paid, 2 withheld, 1 discount | 211 100 | 1111 97, 216 2, 46 1 |
+
+Three rules hold across all of them: a fee is what the settlement says and never a
+rate we compute; a write-off names its reason and its document, and the reason picks
+the account; and withholding tax and settlement discounts keep their own accounts,
+never netted into revenue, so both sides of an invoice read at their own amount.
+
+`accounting.cycle.test.ts` posts each of these and asserts the ledger line by line.

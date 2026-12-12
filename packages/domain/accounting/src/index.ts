@@ -13,3 +13,5 @@ export * from './domain-services/cash-book';
 export * from './domain-services/expense-report';
 export * from './domain-services/amount-in-words';
 export * from './domain-services/posting-map';
+export * from './domain-services/settlement';
+export * from './domain-services/stock-and-settlement';

@@ -55,7 +55,19 @@ export type AccountRole =
   | 'employee_advances'
   | 'safe'
   | 'sales_returns'
-  | 'customer_advances';
+  | 'customer_advances'
+  | 'service_revenue'
+  | 'purchase_returns'
+  | 'discount_received'
+  | 'discount_allowed'
+  | 'expiry_write_off'
+  | 'damage_write_off'
+  | 'stock_count_variance'
+  | 'payment_fees'
+  | 'prepaid_expenses'
+  | 'withholding_tax'
+  | 'deposits_paid'
+  | 'deposits_held';
 
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
   'cash',
@@ -77,6 +89,18 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
   'safe',
   'sales_returns',
   'customer_advances',
+  'service_revenue',
+  'purchase_returns',
+  'discount_received',
+  'discount_allowed',
+  'expiry_write_off',
+  'damage_write_off',
+  'stock_count_variance',
+  'payment_fees',
+  'prepaid_expenses',
+  'withholding_tax',
+  'deposits_paid',
+  'deposits_held',
 ];
 
 export function isAccountRole(value: unknown): value is AccountRole {

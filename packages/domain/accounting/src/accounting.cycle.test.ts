@@ -9,6 +9,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   Account,
+  PaymentFeePosting,
+  PurchaseReturnPosting,
+  SettlementDiscountPosting,
+  StockCountVariancePosting,
+  StockWriteOffPosting,
+  SupplierPaymentPosting,
   ChartOfAccounts,
   ClosingEntry,
   CustomerAdvancePosting,
@@ -414,5 +420,157 @@ describe('a service shop', () => {
     expect(codes).toEqual(['1111.1', '41']);
     expect(entry.totalDebits).toBe(50000);
     expect(entry.totalCredits).toBe(50000);
+  });
+});
+
+describe('a stock event and a settlement always reach the books', () => {
+  const chart = chartOf();
+  const code = (entry: JournalEntry): Array<[string, number, number]> =>
+    entry.lines.map((line) => [line.accountCode, line.debitPiasters, line.creditPiasters]);
+
+  it('writes off expiry and damage to their own accounts, and a count difference to its own', () => {
+    const expiry = post(
+      chart,
+      StockWriteOffPosting.lines(
+        { kind: 'expiry', costPiasters: 1200, reference: 'EXP-1', reason: 'انتهاء الصلاحية' },
+        chart,
+      ),
+      'writeoff-1',
+      '2026-05-01T10:00:00.000Z',
+    );
+    expect(code(expiry)).toEqual([
+      ['531', 1200, 0],
+      ['113', 0, 1200],
+    ]);
+
+    const damage = post(
+      chart,
+      StockWriteOffPosting.lines(
+        { kind: 'damage', costPiasters: 800, reference: 'DMG-1', reason: 'كسر في النقل' },
+        chart,
+      ),
+      'writeoff-2',
+      '2026-05-01T11:00:00.000Z',
+    );
+    expect(code(damage)).toEqual([
+      ['532', 800, 0],
+      ['113', 0, 800],
+    ]);
+
+    const shortage = post(
+      chart,
+      StockCountVariancePosting.lines({ differencePiasters: 300, reference: 'COUNT-1' }, chart),
+      'count-1',
+      '2026-05-02T10:00:00.000Z',
+    );
+    expect(code(shortage)).toEqual([
+      ['54', 300, 0],
+      ['113', 0, 300],
+    ]);
+
+    const surplus = post(
+      chart,
+      StockCountVariancePosting.lines({ differencePiasters: -200, reference: 'COUNT-2' }, chart),
+      'count-2',
+      '2026-05-02T11:00:00.000Z',
+    );
+    expect(code(surplus)).toEqual([
+      ['113', 200, 0],
+      ['54', 0, 200],
+    ]);
+  });
+
+  it('refuses a write-off with no reason, because the reason picks the account', () => {
+    expect(() =>
+      StockWriteOffPosting.lines({ kind: 'expiry', costPiasters: 100, reference: 'X', reason: '  ' }, chart),
+    ).toThrow(/why the stock left/);
+  });
+
+  it('sends a purchase return to the contra account and the input tax back off', () => {
+    const entry = post(
+      chart,
+      PurchaseReturnPosting.lines(
+        { netPiasters: 5000, taxPiasters: 700, totalPiasters: 5700, reference: 'PR-1' },
+        chart,
+      ),
+      'purchase-return-1',
+      '2026-05-03T10:00:00.000Z',
+    );
+    expect(code(entry)).toEqual([
+      ['45', 0, 5000],
+      ['115', 0, 700],
+      ['211', 5700, 0],
+    ]);
+  });
+
+  it('posts the fee the settlement says, and nothing when it says nothing', () => {
+    const bank = chart.requireRole('bank');
+    const entry = post(
+      chart,
+      PaymentFeePosting.lines({ feePiasters: 250, settlementAccountId: bank.id, reference: 'SET-1' }, chart),
+      'fee-1',
+      '2026-05-04T10:00:00.000Z',
+    );
+    expect(code(entry)).toEqual([
+      ['55', 250, 0],
+      ['1112', 0, 250],
+    ]);
+    expect(PaymentFeePosting.lines({ feePiasters: 0, settlementAccountId: bank.id, reference: 'SET-2' }, chart)).toEqual([]);
+  });
+
+  it('keeps a settlement discount on its own account instead of netting it', () => {
+    const allowed = post(
+      chart,
+      SettlementDiscountPosting.allowed({ discountPiasters: 200, reference: 'INV-9' }, chart),
+      'discount-1',
+      '2026-05-05T10:00:00.000Z',
+    );
+    expect(code(allowed)).toEqual([
+      ['56', 200, 0],
+      ['112', 0, 200],
+    ]);
+
+    const received = post(
+      chart,
+      SettlementDiscountPosting.received({ discountPiasters: 150, reference: 'PO-9' }, chart),
+      'discount-2',
+      '2026-05-05T11:00:00.000Z',
+    );
+    expect(code(received)).toEqual([
+      ['211', 150, 0],
+      ['46', 0, 150],
+    ]);
+  });
+
+  it('pays a supplier with withholding and a discount, and refuses a payment that does not settle the invoice', () => {
+    const entry = post(
+      chart,
+      SupplierPaymentPosting.lines(
+        {
+          branchId: BRANCH,
+          invoicePiasters: 10000,
+          paidPiasters: 9700,
+          withheldPiasters: 200,
+          discountPiasters: 100,
+          reference: 'PO-10',
+        },
+        chart,
+      ),
+      'supplier-payment-1',
+      '2026-05-06T10:00:00.000Z',
+    );
+    expect(code(entry)).toEqual([
+      ['211', 10000, 0],
+      ['1111.1', 0, 9700],
+      ['216', 0, 200],
+      ['46', 0, 100],
+    ]);
+
+    expect(() =>
+      SupplierPaymentPosting.lines(
+        { branchId: BRANCH, invoicePiasters: 10000, paidPiasters: 9000, withheldPiasters: 0, discountPiasters: 0, reference: 'PO-11' },
+        chart,
+      ),
+    ).toThrow(/settles 9000/);
   });
 });
