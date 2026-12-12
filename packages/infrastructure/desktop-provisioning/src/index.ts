@@ -8,4 +8,5 @@ export * from './recording-db';
 export * from './instance';
 export * from './provision';
 export * from './startup-guard';
+export * from './license-file';
 export * from './cloud-config';

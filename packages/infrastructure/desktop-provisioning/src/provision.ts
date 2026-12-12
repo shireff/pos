@@ -8,8 +8,8 @@ import { ProvisioningError } from './errors';
 import { estimateFootprint, ONE_YEAR_SINGLE_BRANCH_PROFILE, type DataProfile } from './footprint';
 import { resolveMongodPath, startInstance, type InstanceMode } from './instance';
 import { resolveMigrationsDir } from './runtime-paths';
-import { installOfflineLicense } from './license';
 import { assertDataRootPath, layoutFor, resolveDataRoot } from './paths';
+import { installLicenseFile } from './license-file';
 import { runPreflight, type PreflightResult } from './preflight';
 import {
   buildExpectedSchema,
@@ -31,10 +31,20 @@ export interface ProvisionOptions {
   readonly migrationsDir?: string;
   readonly dryRun?: boolean;
   /** A signed licence file supplied with the installer. Optional. */
-  readonly licensePath?: string;
   readonly replaceLicense?: boolean;
   readonly now?: Date;
   readonly log?: (line: string) => void;
+  /**
+   * The signed license the installer was given. Verified with the public key
+   * before it is written, so an installation with no internet can sell from its
+   * first day and a tampered file never lands in the data folder.
+   */
+  readonly license?: {
+    readonly path: string;
+    readonly publicKey: string;
+    readonly keyId: string;
+    readonly companyId?: string;
+  };
 }
 
 export interface ProvisionStep {
@@ -119,6 +129,20 @@ export async function provisionLocalInstance(options: ProvisionOptions = {}): Pr
   }
   step('directories', `Created ${layout.root} with data, logs, backups and config folders.`);
 
+  if (options.license) {
+    const installed = await installLicenseFile(options.license.path, {
+      layout,
+      publicKey: options.license.publicKey,
+      keyId: options.license.keyId,
+      companyId: options.license.companyId,
+      asOf: options.now,
+    });
+    step(
+      'license',
+      `Installed the signed license ${installed.check.licenseNumber ?? ''} (${installed.check.licenseName ?? 'unnamed'}), valid to ${installed.check.validTo ?? 'unknown'}.`,
+    );
+  }
+
   const written = writeDesktopConfig(layout, config);
   const masterKey = ensureMasterKey(layout);
   step(
@@ -193,20 +217,6 @@ export async function provisionLocalInstance(options: ProvisionOptions = {}): Pr
     await client.close();
   }
 
-  if (options.licensePath) {
-    const licence = await installOfflineLicense({
-      layout,
-      licensePath: options.licensePath,
-      replace: options.replaceLicense,
-      asOf: options.now,
-    });
-    step(
-      'license',
-      licence.keptExisting
-        ? `Kept the existing licence ${licence.path} (${licence.check.status}).`
-        : `Installed the signed licence ${licence.path} (${licence.check.status}, valid to ${licence.check.validTo}).`,
-    );
-  }
 
   const runtime = resolveRuntimeEnvironment(written, masterKey.keyHex);
   step('runtime', runtime.reason);

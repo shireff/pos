@@ -10,11 +10,13 @@
     "typecheck": "tsc --noEmit",
     "provision": "node ../../../scripts/desktop/ts-run.mjs packages/infrastructure/desktop-provisioning/src/cli/provision.ts",
     "verify:offline": "node ../../../scripts/desktop/ts-run.mjs packages/infrastructure/desktop-provisioning/src/cli/verify-offline.ts",
+    "install:license": "node ../../../scripts/desktop/ts-run.mjs packages/infrastructure/desktop-provisioning/src/cli/install-license.ts",
     "schema:manifest": "node ../../../scripts/desktop/generate-schema-manifest.mjs"
   },
   "dependencies": {
     "@packages/application-sales": "*",
     "@packages/application-sync": "*",
+    "@packages/domain-billing": "*",
     "@packages/domain-inventory": "*",
     "@packages/domain-sales": "*",
     "@packages/domain-sync": "*",

@@ -16,6 +16,12 @@ async function main(): Promise<void> {
   if (argument('schema')) process.env.SMART_RETAIL_SCHEMA_MANIFEST = argument('schema');
   const messageFile = argument('message-file');
   try {
+    // The installer hands over the signed license it was given; without one the
+    // installation still works but cannot sell until a license is installed.
+    const licensePath = argument('license');
+    const licensePublicKey = argument('license-public-key');
+    const licenseKeyId = argument('license-key-id') ?? 'platform-license-key-1';
+
     const result = await provisionLocalInstance({
       root,
       mongodPath: argument('mongod'),
@@ -23,9 +29,16 @@ async function main(): Promise<void> {
       dbName: argument('db'),
       mode: process.argv.includes('--service') ? 'service' : 'process',
       dryRun: process.argv.includes('--dry-run'),
-      licensePath: argument('license'),
-      replaceLicense: process.argv.includes('--replace-license'),
       log: json ? undefined : (line) => console.log(line),
+      license:
+        licensePath && licensePublicKey
+          ? {
+              path: licensePath,
+              publicKey: licensePublicKey,
+              keyId: licenseKeyId,
+              companyId: argument('company'),
+            }
+          : undefined,
     });
     if (json) {
       console.log(JSON.stringify(result, null, 2));

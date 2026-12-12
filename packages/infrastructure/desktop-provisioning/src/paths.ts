@@ -19,6 +19,11 @@ export const MONGOD_BIN_ENV = 'SMART_RETAIL_MONGOD_BIN';
 export const CONFIG_FILE_NAME = 'desktop.json';
 export const STATE_FILE_NAME = 'provisioning-state.json';
 export const MASTER_KEY_FILE_NAME = 'master.key';
+/**
+ * The signed license the shop runs under, placed in the data folder at install
+ * time so an installation with no internet can sell from its first day.
+ */
+export const LICENSE_FILE_NAME = 'license.json';
 export const DEFAULT_MONGO_PORT = 27017;
 export const DEFAULT_DB_NAME = DEFAULT_DATABASE_NAME;
 export const MONGO_SERVICE_NAME = 'SmartRetailOS-MongoDB';
@@ -38,6 +43,7 @@ export interface DataLayout {
   readonly mongodLogFile: string;
   readonly mongodPidFile: string;
   readonly masterKeyFile: string;
+  readonly licenseFile: string;
 }
 
 /**
@@ -74,6 +80,7 @@ export function layoutFor(root: string): DataLayout {
     mongodLogFile: path.join(resolved, 'logs', 'mongod.log'),
     mongodPidFile: path.join(resolved, 'logs', 'mongod.pid'),
     masterKeyFile: path.join(configDir, MASTER_KEY_FILE_NAME),
+    licenseFile: path.join(resolved, LICENSE_FILE_NAME),
   };
 }
 
