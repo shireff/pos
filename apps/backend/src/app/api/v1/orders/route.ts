@@ -29,7 +29,7 @@ import {
 import { serializeOrder } from '../sales/serialize';
 import { getLicenseDeps } from '../../../../lib/license-deps';
 import { recordInvoiceForOrder } from '../../../../lib/e-invoicing-sale';
-import { getEInvoicingDeps } from '../../../../lib/e-invoicing-deps';
+import { resolveCompanyMarket } from '../../../../lib/company-market';
 import type { BuyerIdentity, TaxMarket } from '@packages/domain-tax';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -96,18 +96,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // does not exist is refused rather than quietly turned into an anonymous
     // sale: the invoice would name nobody and the shop would not notice.
     let buyer: BuyerIdentity | null = null;
+    let customerName: string | null = null;
     if (data.customerId) {
       const customer = await new MongoCustomerRepository().findById(data.customerId, companyId);
       if (!customer) throw new NotFoundError('customer', data.customerId);
       buyer = customer.taxIdentity;
+      customerName = customer.name;
     }
 
-    // Which market's rule applies. A branch with ZATCA configured is Saudi;
-    // everything else follows the product's default regime, Egypt (BR-TAX-002).
-    // The market decides what a standard invoice must carry, so it is read from
-    // configuration here and never from the request body.
-    const zatcaSettings = await getEInvoicingDeps().settings.findByBranch(companyId, branchId);
-    const market: TaxMarket = zatcaSettings ? 'SA' : 'EG';
+    // Which market's rule applies: the country the shop trades in, recorded on
+    // the tenant when it was provisioned. Never inferred from whether an
+    // integration is switched on — a Saudi shop that has not configured ZATCA
+    // yet is still judged by the Saudi rule.
+    const market: TaxMarket = await resolveCompanyMarket(companyId);
 
     const command = new CreateSaleCommand(
       repos.orderRepo,
@@ -138,6 +139,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       warehouseId,
       clientTxnId: data.clientTxnId,
       customerId: data.customerId ?? null,
+      customerName,
       shiftSessionId: data.shiftSessionId ?? null,
       lines: data.lines.map((l) => ({
         productVariantId: l.productVariantId,

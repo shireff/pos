@@ -128,12 +128,54 @@ export interface ZatcaParty {
  * number, a national ID). So the buyer's VAT number is optional while the
  * seller's is not: the shop always has one, a business customer may not.
  */
+/**
+ * The scheme that says which document a buyer's identification number came from.
+ *
+ * ZATCA's BT-46-1 list (XML Implementation Standard, rule BR-KSA-14): a buyer
+ * that is not VAT registered is identified by one of these, and the number alone
+ * is refused because the same digits mean different things depending on source.
+ */
+export type BuyerIdScheme =
+  | 'TIN'
+  | 'CRN'
+  | 'MOM'
+  | 'MLS'
+  | '700'
+  | 'SAG'
+  | 'NAT'
+  | 'GCC'
+  | 'IQA'
+  | 'PAS'
+  | 'OTH';
+
+/** The schemes BR-KSA-14 accepts, in the order it asks for them. */
+export const BUYER_ID_SCHEMES: readonly BuyerIdScheme[] = [
+  'TIN',
+  'CRN',
+  'MOM',
+  'MLS',
+  '700',
+  'SAG',
+  'NAT',
+  'GCC',
+  'IQA',
+  'PAS',
+  'OTH',
+];
+
 export interface ZatcaBuyerParty {
   readonly name: string;
   readonly vatNumber?: string;
   readonly nationalAddress?: NationalAddress;
   /** Commercial registration number or another ID ZATCA accepts in its place. */
   readonly registrationNumber?: string;
+  /**
+   * The buyer's identification with the scheme that says what it is (BT-46 with
+   * BT-46-1). Preferred over `registrationNumber`, which can only ever mean a
+   * commercial register: a buyer identified by national ID, a 700 number, an
+   * Iqama or a passport sent as a CRN is a different identity on the document.
+   */
+  readonly identification?: { readonly scheme: BuyerIdScheme; readonly value: string };
 }
 
 /**

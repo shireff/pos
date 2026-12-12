@@ -106,9 +106,19 @@ function postalAddress(address: NationalAddress | undefined, city: string): XmlE
 
 function party(name: string, party: ZatcaParty | ZatcaBuyerParty, branchName: string): XmlElement {
   const children: XmlNode[] = [{ name: 'cac:Party', children: [
-    ...(party.registrationNumber
-      ? [{ name: 'cac:PartyIdentification', children: [element('cbc:ID', party.registrationNumber, { schemeID: 'CRN' })] }]
-      : []),
+    // The scheme travels with the number: BR-KSA-14 refuses an identification
+    // without one, and the wrong one describes a different document than the one
+    // the buyer actually holds.
+    ...('identification' in party && party.identification
+      ? [
+          {
+            name: 'cac:PartyIdentification',
+            children: [element('cbc:ID', party.identification.value, { schemeID: party.identification.scheme })],
+          },
+        ]
+      : party.registrationNumber
+        ? [{ name: 'cac:PartyIdentification', children: [element('cbc:ID', party.registrationNumber, { schemeID: 'CRN' })] }]
+        : []),
     postalAddress(party.nationalAddress, branchName),
     ...(party.vatNumber
       ? [

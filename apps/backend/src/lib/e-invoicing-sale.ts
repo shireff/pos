@@ -14,7 +14,7 @@
  */
 import type { Order } from '@packages/domain-sales';
 import type { BuyerIdentity } from '@packages/domain-tax';
-import type { ZatcaBuyerParty, ZatcaInvoiceLine } from '@packages/domain-e-invoicing';
+import type { BuyerIdScheme, ZatcaBuyerParty, ZatcaInvoiceLine } from '@packages/domain-e-invoicing';
 import { getEInvoicingDeps } from './e-invoicing-deps';
 
 /**
@@ -45,6 +45,34 @@ export function invoiceLinesFromOrder(order: Order): ZatcaInvoiceLine[] {
 }
 
 /**
+ * Which of the buyer's identifiers goes on the invoice, and under which scheme.
+ *
+ * BR-KSA-14: a buyer who holds a VAT number is identified by it and needs no
+ * other ID; one who does not is identified by another registered document, and
+ * the scheme has to say which one. The order below is ZATCA's own order, and the
+ * 700 check comes before CRN because a commercial registration that begins with
+ * 700 is a unified national number, not a commercial register.
+ *
+ * Nothing is invented: when the shop recorded no identifier, this returns
+ * undefined and the invoice is refused by the tax rule rather than stamped with
+ * a number that is not the buyer's.
+ */
+function buyerIdentificationFrom(
+  identity: BuyerIdentity,
+): { scheme: BuyerIdScheme; value: string } | undefined {
+  if (identity.taxRegistrationNumber) return undefined;
+  const clean = (value: string | null | undefined): string | undefined => {
+    const trimmed = (value ?? '').replace(/[^A-Za-z0-9]/g, '');
+    return trimmed === '' ? undefined : trimmed;
+  };
+  const crn = clean(identity.commercialRegisterNumber);
+  if (crn) return { scheme: crn.startsWith('700') ? '700' : 'CRN', value: crn };
+  const nationalId = clean(identity.nationalId);
+  if (nationalId) return { scheme: 'NAT', value: nationalId };
+  return undefined;
+}
+
+/**
  * The buyer as ZATCA's UBL profile names them.
  *
  * The buyer comes from the sale's own snapshot, never from the customer record
@@ -61,6 +89,7 @@ export function zatcaBuyerFrom(identity: BuyerIdentity | null | undefined): Zatc
     name: identity.name,
     ...(identity.taxRegistrationNumber ? { vatNumber: identity.taxRegistrationNumber } : {}),
     registrationNumber: identity.commercialRegisterNumber ?? undefined,
+    identification: buyerIdentificationFrom(identity),
     nationalAddress: address
       ? {
           buildingNumber: address.buildingNumber ?? '',

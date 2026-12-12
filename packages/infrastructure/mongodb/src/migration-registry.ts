@@ -216,6 +216,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '054_order_buyer_identity',
     note: 'Declares orders.invoice_kind and orders.buyer, so a sale keeps the document type it was issued as and the buyer as they stood at issue.',
   },
+  {
+    name: '055_company_country_and_order_customer_name',
+    note: 'Declares companies.country_code (the market whose tax rules apply) and orders.customer_name (the name the sale recorded, for a simplified invoice).',
+  },
 ];
 
 /**

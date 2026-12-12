@@ -9,6 +9,14 @@ export interface OrderProps {
   branchId: string;
   cashierId: string;
   customerId: string | null;
+  /**
+   * The customer's name as the sale recorded it.
+   *
+   * Carried on the sale rather than looked up at print time: a simplified
+   * invoice prints the customer's name, and a reprint next month has to print
+   * the name the customer gave, not whatever the record says after a rename.
+   */
+  customerName?: string | null;
   clientTxnId: string; // client-generated, used for idempotency
   shiftSessionId: string | null;
   status: OrderStatus;
@@ -52,6 +60,7 @@ export class Order {
   public readonly branchId: string;
   public readonly cashierId: string;
   public readonly customerId: string | null;
+  public readonly customerName: string | null;
   public readonly clientTxnId: string;
   public readonly shiftSessionId: string | null;
   private _status: OrderStatus;
@@ -78,6 +87,7 @@ export class Order {
     this.branchId = props.branchId;
     this.cashierId = props.cashierId;
     this.customerId = props.customerId;
+    this.customerName = props.customerName ?? null;
     this.clientTxnId = props.clientTxnId;
     this.shiftSessionId = props.shiftSessionId;
     this._status = props.status;
@@ -153,6 +163,7 @@ export class Order {
       branchId: props.branchId,
       cashierId: props.cashierId,
       customerId: props.customerId ?? null,
+      customerName: props.customerName ?? null,
       clientTxnId: props.clientTxnId,
       shiftSessionId: props.shiftSessionId ?? null,
       subtotalPiasters: props.subtotalPiasters,

@@ -36,6 +36,13 @@ export interface ProvisionTenantInput {
   defaultCurrency?: string;
   defaultLanguage?: 'ar' | 'en';
   timezone?: string;
+  /**
+   * The country the shop trades in, which decides whose tax rules its documents
+   * follow. Absent means derived from the currency the licence is sold in — a
+   * tenant billed in SAR is a Saudi tenant — and Egypt otherwise, which is the
+   * product's default regime.
+   */
+  countryCode?: 'EG' | 'SA';
   owner: {
     name: string;
     email: string;
@@ -158,6 +165,7 @@ export class ProvisionTenant {
       defaultCurrency: input.defaultCurrency ?? DEFAULT_CURRENCY,
       defaultLanguage: input.defaultLanguage ?? DEFAULT_LANGUAGE,
       timezone: input.timezone ?? DEFAULT_TIMEZONE,
+      countryCode: input.countryCode ?? (input.defaultCurrency === 'SAR' ? 'SA' : 'EG'),
       etaEnabled: false,
       logoUrl: null,
     });

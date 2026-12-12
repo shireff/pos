@@ -112,6 +112,7 @@ export class MongoOrderRepository implements OrderRepository {
         createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
         updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),
         invoiceNumber: doc.invoice_number ?? null,
+        customerName: doc.customer_name ?? null,
         invoiceKind: doc.invoice_kind ?? 'simplified',
         buyer: doc.buyer ?? null,
       },
@@ -204,6 +205,7 @@ export class MongoOrderRepository implements OrderRepository {
     orderSet.invoice_kind = snap.invoiceKind;
     if (snap.buyer) orderSet.buyer = snap.buyer;
     if (snap.customerId) orderSet.customer_id = snap.customerId;
+    if (snap.customerName) orderSet.customer_name = snap.customerName;
     if (snap.shiftSessionId) orderSet.shift_session_id = snap.shiftSessionId;
     await db.collection<any>('orders').updateOne(
       { _id: snap.id },

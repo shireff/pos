@@ -1,4 +1,5 @@
 import { Identifier } from '@packages/shared-kernel';
+import type { TaxMarket } from '@packages/domain-tax';
 import { TenantSlug } from '../value-objects/tenant-slug';
 
 // ─── Company ─────────────────────────────────────────────────────────────────
@@ -31,6 +32,13 @@ export interface CompanyProps {
   defaultCurrency: string; // ISO 4217 e.g. 'EGP'
   defaultLanguage: 'ar' | 'en';
   timezone: string; // IANA e.g. 'Africa/Cairo'
+  /**
+   * The country the shop trades in, which decides which tax authority's rules
+   * apply to its documents. A tenant's market is a fact about the shop, not a
+   * guess made from which integrations happen to be switched on: a Saudi shop
+   * that has not configured ZATCA yet is still a Saudi shop.
+   */
+  countryCode?: TaxMarket;
   etaEnabled: boolean;
   /**
    * VAT registration number from the tenant's settings. Printed on invoices and
@@ -54,6 +62,7 @@ export class Company {
   private _defaultCurrency: string;
   private _defaultLanguage: 'ar' | 'en';
   private _timezone: string;
+  private _countryCode: TaxMarket;
   private _etaEnabled: boolean;
   private _vatNumber: string | null;
   private _logoUrl: string | null;
@@ -69,6 +78,7 @@ export class Company {
     this._defaultCurrency = props.defaultCurrency;
     this._defaultLanguage = props.defaultLanguage;
     this._timezone = props.timezone;
+    this._countryCode = props.countryCode ?? 'EG';
     this._etaEnabled = props.etaEnabled;
     this._vatNumber = props.vatNumber ?? null;
     this._logoUrl = props.logoUrl;
@@ -119,6 +129,11 @@ export class Company {
   public get defaultLanguage(): 'ar' | 'en' {
     return this._defaultLanguage;
   }
+  /** The country whose tax rules apply to this tenant's documents. */
+  public get countryCode(): TaxMarket {
+    return this._countryCode;
+  }
+
   public get timezone(): string {
     return this._timezone;
   }

@@ -248,6 +248,8 @@ export interface CreateSaleInput {
   warehouseId: string;
   clientTxnId: string;
   customerId?: string | null;
+  /** The customer's name as the till shows it, kept on the sale for the print. */
+  customerName?: string | null;
   shiftSessionId?: string | null;
   lines: CreateSaleLineInput[];
   payments: CreateSalePaymentInput[];
@@ -593,6 +595,7 @@ export class CreateSaleCommand {
       branchId: input.branchId,
       cashierId: input.cashierId,
       customerId: input.customerId ?? null,
+      customerName: input.customerName ?? null,
       clientTxnId: input.clientTxnId,
       shiftSessionId: input.shiftSessionId ?? null,
       invoiceKind,
