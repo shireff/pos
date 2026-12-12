@@ -10,12 +10,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@packages/shared-kernel": "*",
-    "@packages/domain-notifications": "*",
     "@packages/application-notifications": "*",
-    "@packages/infrastructure-mongodb": "*"
+    "@packages/domain-notifications": "*",
+    "@packages/infrastructure-mongodb": "*",
+    "@packages/shared-kernel": "*",
+    "nodemailer": "^10.6.6"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.4.5"
   }
 }
