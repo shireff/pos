@@ -10,6 +10,7 @@ import {
   StatusBadge,
   TenantBrandProvider,
   TenantHeader,
+  LicenseStatusPanel,
 } from '@packages/ui-components';
 import { CapacitorHealthBridge } from '../bootstrap/capacitor-health.bridge';
 import type { AppHealth } from '../bootstrap/capacitor-health.bridge';
@@ -40,12 +41,12 @@ import { BackupRestoreScreen } from '../features/backup/BackupRestoreScreen';
 import { notificationsApi } from '../lib/api/notifications';
 import { NotificationBell } from '@packages/ui-components';
 import { ApiEndpoints } from '../lib/api/endpoints';
-import { fetchLicense } from '../lib/store/licenseSlice';
+import { fetchLicense, requestLicense } from '../lib/store/licenseSlice';
 import { client } from '../lib/api/client';
 
 const bridge = new CapacitorHealthBridge();
 
-type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup';
+type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license';
 
 
 export default function AndroidPage() {
@@ -229,6 +230,8 @@ export default function AndroidPage() {
     { id: 'tax-rules', label: t('taxRules.title'), icon: 'receipt' },
     { id: 'notifications', label: t('notifications.title'), icon: 'bell' },
     { id: 'backup', label: t('backup.title'), icon: 'archive' },
+    // A tablet-only shop has to be able to ask for a license too.
+    { id: 'license', label: t('license.title'), icon: 'shield' },
   ];
 
   return (
@@ -275,6 +278,18 @@ export default function AndroidPage() {
          {activeTab === 'tax-rules' && <TaxRulesPage />}
           {activeTab === 'notifications' && <NotificationsScreen />}
           {activeTab === 'backup' && <BackupRestoreScreen />}
+          {activeTab === 'license' && (
+            <div style={{ padding: 'var(--space-4)' }}>
+              <LicenseStatusPanel
+                licenseNumber={license.license?.licenseNumber}
+                validFrom={license.license?.validFrom}
+                validTo={license.license?.validTo}
+                busy={license.status === 'loading'}
+                onRequest={() => void dispatch(requestLicense())}
+                error={license.error}
+              />
+            </div>
+          )}
        </div>
 
 
