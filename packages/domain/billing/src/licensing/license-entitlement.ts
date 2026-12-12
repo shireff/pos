@@ -18,7 +18,7 @@ export type LicenseDenialCode =
 export interface SellAccessDecision {
   allowed: boolean;
   /** `none` means the company has no license at all. */
-  status: LicenseStatus | 'none';
+  status: LicenseStatus | 'trialing' | 'none';
   code: LicenseDenialCode | null;
 }
 
@@ -152,7 +152,7 @@ export interface LiveTrial {
 export interface CompanySellAccess {
   allowed: boolean;
   /** "trialing" for a live trial, the licence status for a licence, "none" for neither. */
-  status: LicenseStatus | 'none';
+  status: LicenseStatus | 'trialing' | 'none';
   /** Which record let the shop sell, so a caller can say so. */
   source: 'license' | 'trial' | 'none';
   /** The limit in force, from whichever record applies. */
@@ -182,7 +182,7 @@ export function evaluateCompanySellAccess(
         status,
         source: 'license',
         pointsOfSaleLimit: license.pointsOfSaleLimit,
-        endsAt: license.validTo,
+        endsAt: new Date(license.validTo),
       };
     }
   }
