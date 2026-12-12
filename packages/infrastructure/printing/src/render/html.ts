@@ -20,6 +20,7 @@ import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
 import type { PrintDesign } from './flow';
 import { buildFlow, totalCellText, type FlowBlock } from './flow';
 import { encodeQrMatrix } from '../qr/encode';
+import { labelsFor } from '@packages/domain-printing';
 
 export interface HtmlRenderOptions {
   /** Page composition: the centred shop layout, or the split corporate one. */
@@ -103,50 +104,99 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
    */
   const pinnedFooter = document.paper === 'A4';
   /**
-   * One accent and one neutral (Printing.md §8). The accent is a deep teal: it
-   * survives greyscale printing as a mid tone, it is not the blue of a link or
-   * the red of an error, and it reads as ink rather than as decoration.
+   * Sampled from the owner's reference sheets (Printing.md §9.2): one strong blue,
+   * a navy for text, a light fill, a hairline and a fainter row rule, on white.
    */
-  const ACCENT = '#0E4C57';
-  const TINT = '#EFF4F5';
-  const INK = '#11181D';
-  const MUTED = '#5B6A73';
+  const STRONG = '#0B6A9C';
+  const NAVY = '#123A55';
+  const TINT = '#E8F1F7';
+  const GREY = '#6B7A85';
+  const INK = NAVY;
+  const MUTED = GREY;
   const HAIRLINE = '#D7E0E4';
   const FAINT = '#EDF1F3';
 
-  const rows: string[] = [];
-  // The totals sit under the table they summarise; the footer is anchored to the
-  // bottom of the paper. Both are unbreakable groups, so neither can be left as a
-  // lone line on a page, and a short invoice does not open a hole between the
-  // last row and the totals.
-  const totalsFrom = blocks.reduce((last, block, index) => (block.kind === 'totals' ? index : last), -1);
-  const footerFrom = blocks.reduce(
-    (first, block, index) => (index > totalsFrom && block.kind === 'text' ? (first === -1 ? index : first) : first),
-    -1,
-  );
-  // The identity at the top of the page sits in a band of its own: the blocks
-  // before the first rule, in one field of colour with room around them.
+  /**
+   * The sheet is three bands (Printing.md §9.4): a fixed top, a middle that takes
+   * whatever height is left, and end matter anchored to the foot. A three-line
+   * invoice has its empty space under the items rather than after the money, and a
+   * long one consumes that space instead of pushing the totals off the page.
+   */
   const firstRule = blocks.findIndex((block) => block.kind === 'rule');
+  const tableFrom = blocks.findIndex((block) => block.kind === 'table');
+  const totalsFrom = blocks.findIndex((block) => block.kind === 'totals');
   const qrFrom = blocks.findIndex((block) => block.kind === 'qr');
-  // The money and the fiscal code share one band at the foot of the invoice:
-  // money on the reading edge, code in its reserved box on the opposite one. The
-  // separators the flow puts between them are dropped inside the band.
-  const moneyRow = totalsFrom >= 0 && qrFrom > totalsFrom;
-  for (let index = 0; index < blocks.length; index++) {
-    const block = blocks[index];
-    if (index === 0 && firstRule > 0) rows.push('<header class="band">');
-    if (index === firstRule && firstRule > 0) rows.push('</header>');
-    if (moneyRow && index > totalsFrom && index < qrFrom && block.kind === 'rule') continue;
-    if (moneyRow && index === totalsFrom) rows.push('<div class="money-row">');
-    if (index === totalsFrom) rows.push('<div class="totals">');
-    if (index === footerFrom) rows.push('<div class="footer">');
-    rows.push(renderBlock(block, document, align, family));
-    // The money is one object: the panel closes with the totals block, so the
-    // fiscal code and the fine print are not drawn inside it.
-    if (index === totalsFrom) rows.push('</div>');
-    if (moneyRow && index === qrFrom) rows.push('</div>');
-  }
-  if (footerFrom >= 0) rows.push('</div>');
+
+  const headerTexts = blocks.slice(0, firstRule >= 0 ? firstRule : 0).filter((block) => block.kind === 'text');
+  const metaRows = blocks.slice(0, tableFrom >= 0 ? tableFrom : blocks.length).filter((block) => block.kind === 'row');
+
+  const endBlocks = blocks.slice(totalsFrom >= 0 ? totalsFrom : blocks.length);
+  const footerBlocks = blocks.slice(
+    blocks.findIndex((block, index) => index > (qrFrom >= 0 ? qrFrom : totalsFrom) && block.kind === 'text'),
+  ).filter((block) => block.kind === 'text');
+
+  const textOf = (block: (typeof blocks)[number]): string => (block.kind === 'text' ? block.text : '');
+  const titleBlock = blocks.find((block) => block.kind === 'text' && block.emphasis === 'bold');
+  const shopName = headerTexts.length > 0 ? textOf(headerTexts[0]) : document.company.companyName;
+  // One line of metadata, separated by space rather than punctuation, as the
+  // reference sheets have it.
+  const shopLine = headerTexts.slice(1).map(textOf).filter(Boolean).join('   ');
+  const headerPairs = metaRows.slice(0, 2);
+  const bodyPairs = metaRows.slice(2);
+  const labels = labelsFor(document.locale);
+  const kindLabel =
+    document.kind === 'invoice-a4' || document.kind === 'invoice-a5'
+      ? labels.invoiceTitle
+      : document.kind === 'report'
+        ? labels.reportTitle
+        : labels.receiptTitle;
+
+  const pair = (label: string, value: string): string =>
+    `<div class="pair"><span class="cap">${escapeHtml(label)}</span><span class="val">${escapeHtml(value)}</span></div>`;
+  const rowPair = (block: (typeof blocks)[number]): string =>
+    block.kind === 'row' ? pair(block.label, block.value) : '';
+
+  const totalsBlock = endBlocks.find((block) => block.kind === 'totals');
+  const qrBlock = endBlocks.find((block) => block.kind === 'qr');
+  // Everything the header, the title, the end matter and the footer do not
+  // consume is the body: the items table and any block a template adds (a note, a
+  // section heading). Dropping them would silently lose a field the shop added.
+  const consumed = new Set<unknown>([...headerTexts, ...metaRows, titleBlock, totalsBlock, qrBlock, ...footerBlocks]);
+  const middleBlocks = blocks.filter(
+    // A rule with nothing between it and the next band is a stray line: the bands
+    // carry their own hairlines (Printing.md §9.1).
+    (block) => !consumed.has(block) && block.kind !== 'rule',
+  );
+
+  const sheet = [
+    '<header class="band">',
+    `<div class="band-id"><p class="shop">${escapeHtml(shopName)}</p>`,
+    shopLine ? `<p class="shop-line">${escapeHtml(shopLine)}</p>` : '',
+    '</div>',
+    '<div class="band-side">',
+    `<span class="chip">${escapeHtml(kindLabel)}</span>`,
+    `<div class="band-pairs">${headerPairs.map(rowPair).join('')}</div>`,
+    '</div>',
+    '</header>',
+    '<div class="title-block">',
+    `<h1 class="doc-title">${escapeHtml(document.title)}</h1>`,
+    bodyPairs.length > 0
+      ? `<div class="pairs${bodyPairs.length === 1 ? ' single' : ''}">${bodyPairs.map(rowPair).join('')}</div>`
+      : '',
+    '</div>',
+    '<div class="middle">',
+    middleBlocks.map((block) => renderBlock(block, document, align, family)).join('\n'),
+    '</div>',
+    '<div class="bottom">',
+    totalsBlock ? `<div class="totals">${renderBlock(totalsBlock, document, align, family)}</div>` : '',
+    qrBlock ? `<div class="code-box">${renderBlock(qrBlock, document, align, family)}</div>` : '',
+    '<footer class="footer">',
+    footerBlocks.map((block) => renderBlock(block, document, align, family)).join('\n'),
+    '</footer>',
+    '</div>',
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const regularSrc = `data:font/ttf;base64,${toBase64(options.fontBytes)}`;
   const boldSrc = `data:font/ttf;base64,${toBase64(options.boldFontBytes)}`;
@@ -157,228 +207,152 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
 <meta charset="utf-8">
 <title>${escapeHtml(document.title)}${document.reference ? ` — ${escapeHtml(document.reference)}` : ''}</title>
 <style>
-  @font-face {
-    font-family: '${family}';
-    src: url('${regularSrc}') format('truetype');
-    font-weight: 400;
-    font-style: normal;
-  }
-  @font-face {
-    font-family: '${family}';
-    src: url('${boldSrc}') format('truetype');
-    font-weight: 700;
-    font-style: normal;
-  }
-  @page {
-    size: ${document.paper};
-    margin: ${verticalMarginMm}mm ${settings.marginMm}mm;
-  }
+  @font-face { font-family: '${family}'; src: url('${regularSrc}') format('truetype'); font-weight: 400; font-style: normal; }
+  @font-face { font-family: '${family}'; src: url('${boldSrc}') format('truetype'); font-weight: 700; font-style: normal; }
+  @page { size: ${document.paper}; margin: ${verticalMarginMm}mm ${settings.marginMm}mm; }
+
   /*
-   * One accent and one neutral, no palette (Printing.md §8). Everything below is
-   * written with logical properties so the Arabic page and the English page are
-   * the same design mirrored rather than two designs that drift.
+   * The reference design (Printing.md §9): one strong blue, a navy for text, two
+   * very light fills, on white. Every property is logical, so the Arabic sheet and
+   * the English sheet are one design mirrored.
    *
-   * Colour exists only on paper that can carry it: the thermal renderer shares
-   * this language through type, spacing and rules, and knows nothing about
-   * ACCENT or TINT.
+   * Colour is paper-only: the thermal renderer shares the language through type,
+   * spacing and rules and knows nothing about these values.
    */
   html, body {
-    margin: 0;
-    padding: 0;
-    background: #fff;
-    color: ${INK};
+    margin: 0; padding: 0; background: #fff; color: ${NAVY};
     font-family: '${family}';
-    font-size: calc(${(10 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
+    font-size: calc(${(9.8 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
+    line-height: 1.5; -webkit-font-smoothing: antialiased;
   }
   body { padding: ${verticalMarginMm}mm ${settings.marginMm}mm; }
   @media print { body { padding: 0; } }
+
+  /* The bar across the very top, edge to edge: the only thing that touches the
+     paper edge. Fixed, so it repeats on every printed page. */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 2.6mm;
+    background: ${STRONG};
+  }
+
+  /* Three bands: fixed top, growing middle, anchored end matter. */
   .doc {
-    direction: ${direction};
-    text-align: start;
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100vh - ${verticalMarginMm * 2 + 6}mm);
+    direction: ${direction}; text-align: start;
+    display: flex; flex-direction: column;
+    min-height: calc(100vh - ${verticalMarginMm * 2 + 5}mm);
   }
-  @media print {
-    /* Chromium fragments flex containers badly (it moves a whole break-inside:
-       avoid group to the next page even when it fits), so the printed document
-       is normal block flow. The footer is then pinned to the foot of the paper
-       with a fixed band, which Chromium repeats on every printed page. */
-    .doc { display: block; min-height: 0; }
-    /* Pinned to the foot of the paper, and repeated by Chromium on every page,
-       which is what a multi-page invoice wants: each sheet carries the shop and
-       its VAT number. It costs 26mm of flow height, so the body reserves it. */
-    ${pinnedFooter ? '' : '.doc { padding-bottom: 0; }'}
-    .footer {
-      ${pinnedFooter ? 'position: fixed;\n      bottom: 0;\n      left: 0;\n      right: 0;\n      margin-top: 0;\n      padding-top: 3mm;\n      border-top: 0.5pt solid #cfcfcf;' : `margin-top: ${sp(6)};`}
-    }
-  }
+  /* The items region takes its natural height and the end matter is pushed to the
+     foot with an auto margin. That leaves the free space *between the items and
+     the money*, which is what the owner asked for, and it does not grow the sheet
+     past the page the way a growing middle did: a long basket simply flows on and
+     the auto margin collapses to nothing. */
+  .middle { flex: 0 0 auto; }
+  .bottom { margin-top: auto; break-inside: avoid; }
   p { margin: 0; }
   .center { text-align: center; }
 
-  /* ── the header band ──────────────────────────────────────────────────────
-     The shop's identity sits in its own field of colour with room around it,
-     not squeezed above a table. The accent rule closes the band. */
+  /* ── header band: identity on the reading edge, kind and numbers opposite ── */
   .band {
-    background: ${TINT};
-    border-bottom: 2.4pt solid ${ACCENT};
-    padding: ${sp(5)} ${sp(6)} ${sp(4.5)};
-    margin-bottom: ${sp(5)};
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: ${sp(8)}; padding: ${sp(4.5)} 0 ${sp(3.5)};
+    border-bottom: 0.5pt solid ${HAIRLINE};
   }
-  .band p { font-size: calc(${(9.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: ${MUTED}; }
-  .band .title {
-    font-size: calc(${(20 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: 0.01em;
-  }
-  .band .branch {
-    font-size: calc(${(9.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    color: ${MUTED};
-    margin-top: ${sp(1.4)};
-    letter-spacing: 0.02em;
-  }
-  .band .small {
+  .shop { font-size: calc(${(17 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); font-weight: 700; color: ${NAVY}; line-height: 1.2; }
+  .shop-line { font-size: calc(${(8 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: ${GREY}; margin-top: ${sp(1.4)}; }
+  .band-side { text-align: end; }
+  .chip {
+    display: inline-block; background: ${TINT}; color: ${STRONG};
     font-size: calc(${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    color: ${MUTED};
-    margin-top: ${sp(0.6)};
+    font-weight: 700; padding: ${sp(0.8)} ${sp(2.2)}; border-radius: ${sp(0.6)};
   }
+  .band-pairs { display: flex; gap: ${sp(6)}; margin-top: ${sp(2.4)}; justify-content: flex-end; }
 
-  /* ── the document title ───────────────────────────────────────────────────
-     Second weight in the hierarchy: named in the accent, with the reference
-     under it, so the page says what it is before it says what it costs. */
-  .doc-title {
-    font-size: calc(${(15 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    font-weight: 700;
-    color: ${ACCENT};
-    letter-spacing: 0.01em;
-    padding-top: ${sp(1)};
-    padding-bottom: ${sp(2.4)};
+  /* ── label above value, never two columns of equal weight ──────────────── */
+  .pair { display: flex; flex-direction: column; gap: ${sp(0.5)}; }
+  .pair .cap { font-size: calc(${(7.6 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: ${GREY}; letter-spacing: 0.03em; }
+  .pair .val { font-size: calc(${(9.6 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); font-weight: 700; color: ${NAVY}; font-variant-numeric: tabular-nums; }
+
+  .title-block { padding-top: ${sp(3)}; }
+  .doc-title { margin: 0; font-size: calc(${(19 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); font-weight: 700; color: ${NAVY}; letter-spacing: 0.005em; }
+  .pairs {
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: ${sp(10)};
+    margin-top: ${sp(3)};
   }
-  .rule { border: 0; border-top: 0.5pt solid ${HAIRLINE}; margin: ${sp(3)} 0; }
-  /* The band closes with its own accent rule; the flow's separator under it would
-     print a second line 3mm below the first. */
-  header.band + hr.rule { display: none; }
-  .rule:first-of-type { margin-top: 0; }
+  .pairs .pair { padding: ${sp(1.6)} 0; border-bottom: 0.5pt solid ${HAIRLINE}; }
+  .pairs.single { grid-template-columns: 1fr; }
 
-  /* ── meta: quiet label, definite value ─────────────────────────────────── */
+  /* A label and its value at opposite edges of one line. The rule went missing in
+     the rewrite, which printed "Subtotal223.50" with the two jammed together. */
   .row {
-    display: flex;
-    justify-content: space-between;
-    gap: ${sp(8)};
-    padding: ${sp(0.9)} 0;
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: ${sp(8)}; padding: ${sp(1)} 0;
     font-variant-numeric: tabular-nums;
   }
-  .row > .label { color: ${MUTED}; font-size: 0.92em; letter-spacing: 0.01em; }
-  .row > .value { font-variant-numeric: tabular-nums; font-weight: 700; }
-  .strong { font-weight: 700; }
-  .strong > .label { color: ${INK}; }
+  .row > .label { color: ${GREY}; font-size: 0.92em; }
+  .row > .value { color: ${NAVY}; font-variant-numeric: tabular-nums; }
 
+  .rule { border: 0; border-top: 0.5pt solid ${HAIRLINE}; margin: ${sp(3)} 0; }
   .spacer { height: ${sp(4)}; }
 
-  /* ── items: no boxes, no vertical rules, a generous row rhythm ─────────── */
-  table { width: 100%; border-collapse: collapse; margin: ${sp(1)} 0 ${sp(3)}; }
-  th, td { padding: ${sp(2.4)} ${sp(1.6)}; vertical-align: baseline; }
-  th {
-    font-weight: 700;
-    font-size: calc(${(8.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    color: ${ACCENT};
-    letter-spacing: 0.06em;
-    border-bottom: 1.2pt solid ${ACCENT};
-    padding-bottom: ${sp(1.6)};
-    white-space: nowrap;
+  /* ── items: light-filled head, hairline rows, nothing else ─────────────── */
+  table { width: 100%; border-collapse: collapse; margin: ${sp(3)} 0 0; }
+  th, td { padding: ${sp(1.7)} ${sp(1.6)}; vertical-align: baseline; }
+  thead th {
+    background: ${TINT}; color: ${NAVY};
+    font-size: calc(${(8.4 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
+    font-weight: 700; text-align: center; white-space: nowrap;
   }
+  thead th.identity { background: transparent; color: ${GREY}; font-weight: 400; text-align: start; padding-bottom: ${sp(1.2)}; white-space: normal; }
   tbody tr td { border-bottom: 0.4pt solid ${FAINT}; }
-  tbody tr:last-child td { border-bottom: 0.5pt solid ${HAIRLINE}; }
-  td.num, th.num { text-align: ${direction === 'rtl' ? 'left' : 'right'}; font-variant-numeric: tabular-nums; }
-  tr { break-inside: avoid; }
-  th.identity {
-    text-align: start;
-    font-size: calc(${(8 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    font-weight: 400;
-    color: ${MUTED};
-    letter-spacing: 0.02em;
-    border-bottom: 0;
-    padding-bottom: ${sp(1)};
-    white-space: normal;
-  }
+  td.num, th.num { text-align: center; font-variant-numeric: tabular-nums; }
+  /* A line broken in half is what makes a multi-page invoice look broken. */
+  tr { break-inside: avoid; page-break-inside: avoid; }
 
-  /* ── the money: its own object, and the largest figure on the page ─────── */
-  .totals {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    background: ${TINT};
-    border-${direction === 'rtl' ? 'right' : 'left'}: 2.4pt solid ${ACCENT};
-    padding: ${sp(3)} ${sp(4)};
-    /* The money sits on the reading edge; the code takes the opposite one, so the
-       foot of the page is balanced rather than stacked. */
-    margin-${direction === 'rtl' ? 'left' : 'right'}: auto;
-    width: ${paperScale < 1 ? '68%' : '56%'};
-    box-sizing: border-box;
-  }
-  .totals .row { padding: ${sp(1)} 0; }
-  .totals .row > .value { font-weight: 400; }
+  /* ── the money: subtotal line, then the navy bar ───────────────────────── */
+  .totals { break-inside: avoid; page-break-inside: avoid; margin-top: ${sp(3)}; }
+  .totals .row { padding: ${sp(1.4)} 0; }
   .totals .row.strong {
-    border-top: 1pt solid ${ACCENT};
-    margin-top: ${sp(2)};
-    padding-top: ${sp(2.4)};
+    background: ${STRONG}; color: #fff;
+    display: flex; justify-content: space-between; width: 100%; box-sizing: border-box;
+    padding: ${sp(2.4)} ${sp(3)};
+    margin-top: ${sp(1.6)};
     align-items: baseline;
   }
-  .totals .row.strong > .label { color: ${INK}; font-weight: 700; font-size: 1em; }
+  .totals .row.strong > .label { color: #fff; font-weight: 700; }
   .totals .row.strong > .value {
-    font-size: calc(${(16 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    font-weight: 700;
-    color: ${INK};
-    line-height: 1.15;
+    color: #fff; font-weight: 700;
+    font-size: calc(${(13 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
+    font-variant-numeric: tabular-nums;
   }
 
-  /* ── the fiscal code: a reserved area, never floating ──────────────────── */
-  /* The band the money and the code share. It fits on one page by construction,
-     so it can stay a flex row even though the document itself prints as block
-     flow. */
-  .money-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: ${sp(8)};
-    margin-top: ${sp(4)};
-    break-inside: avoid;
+  /* ── the code in its own bordered box, above the footer ────────────────── */
+  .code-box {
+    border: 0.5pt solid ${HAIRLINE}; border-radius: ${sp(1.6)};
+    padding: ${sp(1.8)}; margin: ${sp(2.6)} 0 0;
+    width: fit-content; break-inside: avoid;
   }
-  .money-row .totals { margin: 0; }
-  .money-row .qr { margin: 0; }
-  .qr {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: ${sp(1.6)};
-    break-inside: avoid;
-    border: 0.5pt solid ${HAIRLINE};
-    padding: ${sp(2.6)};
-    width: fit-content;
-  }
+  .qr { display: flex; flex-direction: column; align-items: center; gap: ${sp(1.2)}; }
   .qr svg { display: block; }
-  .qr .small {
-    font-size: calc(${(7.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    color: ${MUTED};
-    letter-spacing: 0.02em;
-  }
+  .qr .small { font-size: calc(${(7.2 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: ${GREY}; }
 
-  /* ── the fine print ────────────────────────────────────────────────────── */
-  .footer { break-inside: avoid; page-break-inside: avoid; margin-top: auto; padding-top: ${paperScale < 1 ? 4 : 6}mm; }
-  .footer .row { padding: ${sp(0.6)} 0; }
-  .footer p, .footer .small {
-    font-size: calc(${(7.8 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
-    color: ${MUTED};
-    letter-spacing: 0.02em;
+  /* ── the footer line ───────────────────────────────────────────────────── */
+  .footer {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: ${sp(6)}; border-top: 0.5pt solid ${HAIRLINE};
+    margin-top: ${sp(3)}; padding-top: ${sp(2)};
+    break-inside: avoid;
   }
-  .footer .row > .label, .footer .row > .value { font-size: inherit; color: ${MUTED}; }
+  .footer p { font-size: calc(${(7.4 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: ${GREY}; }
+  .footer .row { padding: ${sp(0.4)} 0; font-size: calc(${(7.4 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); }
+  .footer .row > .label, .footer .row > .value { font-size: inherit; color: ${GREY}; }
 </style>
 </head>
 <body>
 <div class="doc">
-${rows.join('\n')}
+${sheet}
 </div>
 </body>
 </html>`;
@@ -453,7 +427,7 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
     case 'qr':
       // A5 gives the code 84px (about 22mm) instead of 106px (about 28mm): both
       // are far above the 0.4mm module floor, and the shorter page needs the room.
-      return renderQrSvg(block.payload, block.caption, document.paper === 'A5' ? 84 : 106);
+      return renderQrSvg(block.payload, block.caption, document.paper === 'A5' ? 62 : 68);
     case 'totals':
       return block.rows
         .map((total) => {

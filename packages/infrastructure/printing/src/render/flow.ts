@@ -443,5 +443,8 @@ function applyTotalsLayout(rows: readonly PrintTotalRow[], block: TemplateBlock)
 /** Text of a total row as printed: the grand total carries the currency. */
 export function totalCellText(total: PrintTotalRow, document: PrintDocument): string {
   const amount = formatAmount(total.valuePiasters, document.numerals);
-  return total.kind === 'grand-total' ? `${amount} ${document.currencyCode}` : amount;
+  // One phrase, not two fields: a non-breaking space keeps the currency against
+  // the amount in both directions, where an ordinary space opens a gap that reads
+  // as a separate column (Printing.md §9.1).
+  return total.kind === 'grand-total' ? `${amount}\u00A0${document.currencyCode}` : amount;
 }

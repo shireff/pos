@@ -121,9 +121,11 @@ describe('renderHtml page breaking', () => {
     expect(html).toContain('.totals {');
     expect(html).toContain('break-inside: avoid');
     expect(html).toContain('<div class="totals">');
-    expect(html).toContain('position: fixed');
+    // The footer is the last band of the sheet, not a pinned band: the end matter
+    // is anchored with an auto margin (Printing.md §9.4).
+    expect(html).toContain('margin-top: auto');
     // The totals block is opened before the footer and closed before it ends.
-    expect(html.indexOf('<div class="totals">')).toBeLessThan(html.indexOf('<div class="footer">'));
+    expect(html.indexOf('<div class="totals">')).toBeLessThan(html.indexOf('<footer class="footer">'));
   });
 
   it('scales type down for A5 so a normal invoice fits on one page', () => {
@@ -143,8 +145,8 @@ describe('renderHtml page breaking', () => {
     const a5 = renderHtml(a5Document, { settings, fontBytes: new Uint8Array([0]), boldFontBytes: new Uint8Array([0]) });
     // The size is expressed as a calc so a tenant's layout can multiply it
     // (`--s`), which is how "make the total bigger" reaches this path too.
-    expect(a4).toContain('font-size: calc(10.00pt * var(--s, 1))');
-    expect(a5).toContain('font-size: calc(7.80pt * var(--s, 1))');
+    expect(a4).toContain('font-size: calc(9.80pt * var(--s, 1))');
+    expect(a5).toContain('font-size: calc(7.64pt * var(--s, 1))');
     // The rhythm scales with the paper too. Type alone shrinking left A5 with
     // A4's margins and padding, which is what pushed a short invoice onto a
     // second page even after the type scale was reduced.

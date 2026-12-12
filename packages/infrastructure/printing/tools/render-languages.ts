@@ -14,16 +14,19 @@ import { loadPrintFontNode } from '../src/fonts/load-node';
 
 const tenant = { licensedName: 'شركة الشرق للتجارة', vatNumber: '310123456700003', eInvoicingEnabled: true };
 
-const taxable = 7750 - 250;
+const taxable = 22350 - 250;
 const tax = Math.round(taxable * 0.14);
 const source = {
   orderId: 'ORD-2026-0042',
   lines: [
-    { name: 'حليب طازج', qty: 2, unitPricePiasters: 1500, lineTotalPiasters: 3000 },
-    { name: 'خبز بلدي', qty: 1, unitPricePiasters: 500, lineTotalPiasters: 500 },
+    { name: 'حليب طازج ١ لتر', qty: 2, unitPricePiasters: 1500, lineTotalPiasters: 3000 },
+    { name: 'خبز بلدي', qty: 3, unitPricePiasters: 500, lineTotalPiasters: 1500 },
     { name: 'جبن أبيض', qty: 1, unitPricePiasters: 4250, lineTotalPiasters: 4250 },
+    { name: 'أرز مصري ١ كجم', qty: 2, unitPricePiasters: 3200, lineTotalPiasters: 6400 },
+    { name: 'سكر ناعم ١ كجم', qty: 1, unitPricePiasters: 2800, lineTotalPiasters: 2800 },
+    { name: 'عصير برتقال ١ لتر', qty: 2, unitPricePiasters: 2200, lineTotalPiasters: 4400 },
   ],
-  subtotalPiasters: 7750,
+  subtotalPiasters: 22350,
   discountPiasters: 250,
   taxPiasters: tax,
   grandTotalPiasters: taxable + tax,
@@ -32,9 +35,12 @@ const source = {
 };
 
 const englishLines = [
-  { name: 'Fresh milk', qty: 2, unitPricePiasters: 1500, lineTotalPiasters: 3000 },
-  { name: 'Baladi bread', qty: 1, unitPricePiasters: 500, lineTotalPiasters: 500 },
+  { name: 'Fresh milk 1L', qty: 2, unitPricePiasters: 1500, lineTotalPiasters: 3000 },
+  { name: 'Baladi bread', qty: 3, unitPricePiasters: 500, lineTotalPiasters: 1500 },
   { name: 'White cheese', qty: 1, unitPricePiasters: 4250, lineTotalPiasters: 4250 },
+  { name: 'Egyptian rice 1kg', qty: 2, unitPricePiasters: 3200, lineTotalPiasters: 6400 },
+  { name: 'Fine sugar 1kg', qty: 1, unitPricePiasters: 2800, lineTotalPiasters: 2800 },
+  { name: 'Orange juice 1L', qty: 2, unitPricePiasters: 2200, lineTotalPiasters: 4400 },
 ];
 
 const contextFor = (locale: PrintLocale, linked: boolean) => ({
