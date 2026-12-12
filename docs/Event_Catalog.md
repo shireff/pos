@@ -476,6 +476,12 @@ fails `audit-action-codes.test.ts`.
 | `discount.rule_changed` | Promotions | DiscountRuleCreated | A discount rule was created, updated or deactivated. |
 | `device.registered` | Devices | DeviceRegistered | A device was bound to the company licence. |
 | `device.revoked` | Devices | DeviceRevoked | A device was revoked and can no longer sync. |
+| `license.requested` | Subscription and licence | LicenseRequested | A tenant asked for a licence; it stays pending and unlocks nothing until approved. |
+| `license.issued` | Subscription and licence | LicenseIssued | A licence was issued directly by the platform, active from the start. |
+| `license.approved` | Subscription and licence | LicenseApproved | A pending licence was approved and its name became the tenant name. |
+| `license.suspended` | Subscription and licence | LicenseSuspended | A licence was suspended, which stops selling without deleting anything. |
+| `license.revoked` | Subscription and licence | LicenseRevoked | A licence was revoked permanently. |
+| `license.terms_updated` | Subscription and licence | LicenseTermsUpdated | The dates, limits or name of a licence were changed by the platform. |
 | `subscription.changed` | Subscription and licence | SubscriptionChanged | A subscription, plan or trial changed. |
 | `backup.triggered` | Backup | BackupTriggered | A backup was created. |
 | `backup.restored` | Backup | BackupRestored | A backup was restored over the live data. |

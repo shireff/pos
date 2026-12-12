@@ -463,8 +463,6 @@
         "eta_enabled",
         "is_deleted",
         "name",
-        "pos_limits",
-        "slug",
         "sync_version",
         "timezone",
         "updated_at"
