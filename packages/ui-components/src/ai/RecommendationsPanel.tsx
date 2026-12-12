@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useT } from '../i18n';
 import { InsightCard, type InsightCardProps } from './InsightCard';
 
 export type InsightFeedbackAction = 'accept' | 'reject' | 'modify';
@@ -20,12 +21,6 @@ export interface RecommendationsPanelProps {
     modifiedValue?: string,
   ) => Promise<void> | void;
   loading?: boolean;
-  /**
-   * Translated empty-state text. Passed in rather than looked up here: this
-   * package has no dictionary entries for the recommendations surface yet, and
-   * inventing an English default would put an untranslated string in the UI.
-   */
-  emptyMessage?: string;
   onError?: (error: unknown) => void;
 }
 
@@ -46,9 +41,9 @@ export function RecommendationsPanel({
   onAccept,
   onFeedback,
   loading = false,
-  emptyMessage,
   onError,
 }: RecommendationsPanelProps): React.ReactElement {
+  const t = useT();
   const [resolved, setResolved] = useState<string[]>([]);
 
   const visible = insights.filter((insight) => !resolved.includes(insight.id));
@@ -81,7 +76,7 @@ export function RecommendationsPanel({
   if (visible.length === 0) {
     return (
       <div className="empty-state" data-testid="recommendations-empty">
-        {emptyMessage}
+        {t('ai.insights.empty')}
       </div>
     );
   }
