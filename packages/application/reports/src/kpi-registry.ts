@@ -116,6 +116,91 @@ const KPI_DEFINITIONS: KpiDefinition[] = [
   },
 ];
 
+/**
+ * The shift report's read model. Kept as a named constant so `computeAll` can
+ * leave these definitions to the shift report instead of rendering them against
+ * daily data.
+ */
+export const SHIFT_DATA_SOURCE = 'shift_summary_rollup';
+
+const SHIFT_KPI_DEFINITIONS: KpiDefinition[] = [
+  {
+    name: 'shiftGrossRevenue',
+    label: 'Shift Gross Revenue',
+    formula: (data) => (data.revenuePiasters as number) ?? 0,
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'currency',
+  },
+  {
+    name: 'shiftTransactionCount',
+    label: 'Shift Transactions',
+    formula: (data) => (data.orderCount as number) ?? 0,
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'number',
+  },
+  {
+    name: 'shiftAverageBasket',
+    label: 'Shift Average Basket',
+    formula: (data) => {
+      const count = (data.orderCount as number) ?? 0;
+      if (count === 0) return 0;
+      return ((data.revenuePiasters as number) ?? 0) / count;
+    },
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'currency',
+  },
+  {
+    name: 'shiftReturnsTotal',
+    label: 'Shift Returns',
+    formula: (data) => (data.returnsTotalPiasters as number) ?? 0,
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'currency',
+  },
+  {
+    name: 'shiftOpeningFloat',
+    label: 'Opening Float',
+    formula: (data) => (data.openingFloatPiasters as number) ?? 0,
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'currency',
+  },
+  {
+    name: 'shiftCountedCash',
+    label: 'Counted Cash',
+    formula: (data) => (data.countedCashPiasters as number) ?? 0,
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'currency',
+  },
+  {
+    name: 'shiftExpectedCash',
+    label: 'Expected Cash',
+    formula: (data) => (data.expectedCashPiasters as number) ?? 0,
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'currency',
+  },
+  {
+    name: 'shiftCashVariance',
+    label: 'Cash Variance',
+    formula: (data) => (data.variancePiasters as number) ?? 0,
+    dataSource: SHIFT_DATA_SOURCE,
+    format: 'currency',
+  },
+];
+
+/**
+ * The shift report's KPIs, computed from the figures its report service holds.
+ * Same definitions the registry publishes, so a dashboard and the shift report
+ * quote one label and one formula for "counted cash".
+ */
+export function computeShiftKpis(data: Record<string, unknown>): KpiResult[] {
+  return SHIFT_KPI_DEFINITIONS.map((def) => ({
+    name: def.name,
+    label: def.label,
+    value: def.formula(data),
+    format: def.format,
+    unit: def.unit,
+  }));
+}
+
 export class KpiRegistry {
   constructor(private readonly repos = getReportsRepos()) {}
 
@@ -155,5 +240,5 @@ export class KpiRegistry {
 }
 
 export function getKpiDefinition(name: string): KpiDefinition | undefined {
-  return KPI_DEFINITIONS.find((k) => k.name === name);
+  return [...KPI_DEFINITIONS, ...SHIFT_KPI_DEFINITIONS].find((k) => k.name === name);
 }

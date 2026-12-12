@@ -1,4 +1,5 @@
 export * from './daily-sales-summary.report';
+export * from './shift-summary.report';
 export * from './pnl.report';
 export * from './inventory-valuation.report';
 export * from './stock-movement.report';
