@@ -4,6 +4,10 @@ import {
   formatReportGenerationBenchmark,
   runReportGenerationBenchmark,
 } from './report-generation-benchmark';
+import {
+  formatSyncBacklogBenchmark,
+  runSyncBacklogBenchmark,
+} from './sync-backlog-benchmark';
 
 /**
  * Benchmark driver.
@@ -55,6 +59,22 @@ describeBenchmarks('performance benchmarks (opt-in, RUN_BENCHMARKS=1)', () => {
         expect(entry.summary.p99Ms).toBeGreaterThanOrEqual(entry.summary.p50Ms);
       }
       expect(report.dataset.dailyRollups).toBeGreaterThan(0);
+    },
+    BENCHMARK_TIMEOUT_MS,
+  );
+
+  it(
+    'measures a four-week sync backlog catch-up',
+    async () => {
+      const report = await runSyncBacklogBenchmark();
+
+      console.log(formatSyncBacklogBenchmark(report));
+
+      expect(report.indicativeOnly).toBe(true);
+      expect(report.backlog.events).toBeGreaterThan(0);
+      expect(report.backlog.pages).toBe(Math.ceil(report.backlog.events / report.backlog.pageSize));
+      expect(report.eventsPerSecond).toBeGreaterThan(0);
+      expect(report.catchUpMs).toBeLessThan(report.timeBudgetMs);
     },
     BENCHMARK_TIMEOUT_MS,
   );
