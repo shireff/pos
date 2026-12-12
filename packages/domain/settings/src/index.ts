@@ -1,0 +1,166 @@
+/**
+ * The settings system, reduced to the part that must never be re-decided per
+ * feature: which settings exist, how deep each may be overridden, and what an
+ * unset or ungranted setting resolves to.
+ *
+ * Three layers, as Configuration_System.md requires:
+ *
+ *   platform  what the vendor allows a tenant to use at all
+ *   company   what the tenant owner turns on for their own business
+ *   branch    what a single branch overrides
+ *
+ * A gated setting (`platformGate: true`) is off for everyone until the platform
+ * has allowed it for that tenant. That is not a UI hint: a company or branch
+ * value for a gated setting is ignored while the platform grant is absent, so a
+ * hand-written API call cannot switch on a feature the platform has not sold.
+ */
+
+/** The layer a value is stored at. */
+export type SettingScope = 'platform' | 'company' | 'branch';
+
+/** The value kinds a setting may hold. */
+export type SettingValue = boolean | string | number;
+
+/** One declared setting. */
+export interface SettingDefinition {
+  /** Dotted key, e.g. `tax.exemption.enabled`. */
+  readonly key: string;
+  /** Deepest layer that may hold a value. The platform layer always may. */
+  readonly overridableTo: Exclude<SettingScope, 'platform'>;
+  readonly type: 'boolean' | 'string' | 'number';
+  /** The value when nothing is stored, and when a gate is closed. */
+  readonly defaultValue: SettingValue;
+  /**
+   * True when the platform has to allow this per tenant before the tenant can
+   * use it. Enabling a feature a tenant has not been sold is the mistake this
+   * prevents, so the check lives here rather than in a screen.
+   */
+  readonly platformGate: boolean;
+  readonly labelAr: string;
+  readonly labelEn: string;
+  readonly descriptionAr: string;
+  readonly descriptionEn: string;
+}
+
+/** A stored value at a layer. */
+export interface SettingLayerValue {
+  readonly scope: SettingScope;
+  readonly value: SettingValue;
+}
+
+/** The resolved value and where it came from, so a screen can explain itself. */
+export interface ResolvedSetting {
+  readonly key: string;
+  readonly value: SettingValue;
+  /** The layer the value came from, or `default` when nothing applied. */
+  readonly source: SettingScope | 'default';
+  /** True when a gate is closed and a stored tenant value is therefore ignored. */
+  readonly blockedByPlatform: boolean;
+}
+
+/** The settings this product declares. One entry per setting, never per screen. */
+export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
+  {
+    key: 'tax.exemption.enabled',
+    overridableTo: 'company',
+    type: 'boolean',
+    defaultValue: false,
+    platformGate: true,
+    labelAr: 'إعفاء المنتجات من الضريبة',
+    labelEn: 'Tax-exempt products',
+    descriptionAr:
+      'يتيح تعليم منتج بأنه غير خاضع للضريبة واختيار البند الذي يعفيه. يُفعَّل من مالك النشاط بعد سماح المنصة به.',
+    descriptionEn:
+      'Lets a product be marked as not subject to VAT, with the schedule entry that exempts it. Turned on by the tenant owner once the platform has allowed it.',
+  },
+];
+
+/** The declared definition for a key, or null when the key is not a setting. */
+export function findSettingDefinition(key: string): SettingDefinition | null {
+  return SETTING_DEFINITIONS.find((definition) => definition.key === key) ?? null;
+}
+
+/**
+ * Resolves a setting from its layers.
+ *
+ * Order: a branch override beats the company value, which beats the default.
+ * For a gated setting, nothing above the platform layer counts until the
+ * platform layer says yes, and the platform layer itself may not be overridden
+ * by a tenant.
+ */
+export function resolveSetting(
+  definition: SettingDefinition,
+  layers: readonly SettingLayerValue[],
+): ResolvedSetting {
+  const valueAt = (scope: SettingScope): SettingValue | undefined =>
+    layers.find((layer) => layer.scope === scope)?.value;
+
+  const platformValue = valueAt('platform');
+  const platformAllows =
+    platformValue === undefined
+      ? !definition.platformGate
+      : definition.platformGate
+        ? platformValue === true
+        : true;
+
+  if (definition.platformGate && !platformAllows) {
+    // A tenant value stored before the platform withdrew the grant must not keep
+    // the feature alive, and it must not be reported as the source either.
+    const tenantHasValue =
+      valueAt('company') !== undefined || valueAt('branch') !== undefined;
+    return {
+      key: definition.key,
+      value: definition.defaultValue,
+      source: 'default',
+      blockedByPlatform: tenantHasValue,
+    };
+  }
+
+  if (definition.overridableTo === 'branch') {
+    const branchValue = valueAt('branch');
+    if (branchValue !== undefined) {
+      return {
+        key: definition.key,
+        value: branchValue,
+        source: 'branch',
+        blockedByPlatform: false,
+      };
+    }
+  }
+
+  const companyValue = valueAt('company');
+  if (companyValue !== undefined) {
+    return {
+      key: definition.key,
+      value: companyValue,
+      source: 'company',
+      blockedByPlatform: false,
+    };
+  }
+
+  // For a gated setting the platform layer is a permission, never the value:
+  // the platform allowing a feature must not switch it on for every tenant.
+  if (platformValue !== undefined && !definition.platformGate) {
+    return {
+      key: definition.key,
+      value: platformValue,
+      source: 'platform',
+      blockedByPlatform: false,
+    };
+  }
+
+  return {
+    key: definition.key,
+    value: definition.defaultValue,
+    source: 'default',
+    blockedByPlatform: false,
+  };
+}
+
+/** Convenience: is this boolean setting effectively on? */
+export function isSettingEnabled(
+  definition: SettingDefinition,
+  layers: readonly SettingLayerValue[],
+): boolean {
+  return resolveSetting(definition, layers).value === true;
+}
