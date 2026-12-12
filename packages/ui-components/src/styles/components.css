@@ -652,3 +652,70 @@
 .backup-progress--ok { background: var(--color-success-soft); color: var(--color-success-on); }
 .backup-progress--error { background: var(--color-danger-soft); color: var(--color-danger-on); }
 .spinner--sm { width: 16px; height: 16px; }
+
+/* ── Alerts, alert lists, form layout and the onboarding stepper ─────────────
+   Added with the e-invoicing screen: it needed an inline message, a list of
+   ZATCA's errors, a two-column form and a progress trail, and none of those
+   existed. Named in the same style as the rest of this file. */
+.alert {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  border: 1px solid transparent;
+}
+.alert-error { background: var(--color-danger-soft); color: var(--color-danger-on); border-color: var(--color-danger-border, transparent); }
+.alert-info { background: var(--color-info-soft); color: var(--color-info-on); }
+.alert-success { background: var(--color-success-soft); color: var(--color-success-on); }
+
+.alert-list {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  font-size: var(--font-size-sm);
+}
+.alert-list-error { color: var(--color-danger-on); }
+.alert-list-warning { color: var(--color-warning-on, var(--color-text-secondary)); }
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.stepper {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+.stepper__item {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  background: var(--color-bg-subtle, var(--color-bg-base));
+  color: var(--color-text-tertiary);
+  border: 1px solid var(--color-border);
+}
+.stepper__item--done { color: var(--color-success-on); background: var(--color-success-soft); border-color: transparent; }
+.stepper__item--current { color: var(--color-info-on); background: var(--color-info-soft); border-color: transparent; font-weight: 600; }
+
+/* A label and its control stack, so the caption never sits inside the field. */
+.form-row label,
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}

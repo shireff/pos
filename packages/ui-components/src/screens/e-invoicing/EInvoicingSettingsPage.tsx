@@ -196,13 +196,14 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
         </div>
       </div>
 
-      {error ? <div className="alert alert--error">{error}</div> : null}
-      {notice ? <div className="alert alert--info">{notice}</div> : null}
+      {error ? <div className="alert alert-error">{error}</div> : null}
+      {notice ? <div className="alert alert-info">{notice}</div> : null}
 
       {branchId === '' ? (
         <section className="card">
-          <h2 className="card__title">Which branch is this?</h2>
-          <p className="muted">
+        <div className="card-body">
+          <h2 className="card-title">Which branch is this?</h2>
+          <p className="form-hint">
             E-invoicing is configured per branch, because each branch has its own invoice counter and its own
             certificate. This is asked once per install.
           </p>
@@ -220,28 +221,34 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
               Branch id
               <input name="branchId" autoFocus />
             </label>
-            <button type="submit" className="button">
+            <button type="submit" className="btn btn-primary">
               Use this branch
             </button>
           </form>
-        </section>
+        
+        </div>
+      </section>
       ) : null}
 
       <section className="card">
-        <h2 className="card__title">{state.headline}</h2>
+        <div className="card-body">
+        <h2 className="card-title">{state.headline}</h2>
         <p>{state.detail}</p>
-        <p className="muted">
+        <p className="form-hint">
           {settings && settings.enabled
             ? `Invoice counter is at ${settings.lastInvoiceCounter}.`
             : 'Nothing on this screen turns the integration on, and no certificate or key is ever entered here.'}
         </p>
+      
+        </div>
       </section>
 
       {!state.enabled ? null : (
         <>
           <section className="card">
-            <h2 className="card__title">Company data</h2>
-            <p className="muted">
+        <div className="card-body">
+            <h2 className="card-title">Company data</h2>
+            <p className="form-hint">
               Printed on every invoice and carried in the certificate. Changing the VAT number invalidates the
               certificate issued against the old one, so onboard again after an edit.
             </p>
@@ -349,13 +356,16 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
                 />
               </label>
             </div>
-            <button type="button" className="button" disabled={busy !== null} onClick={() => void saveCompanyData()}>
+            <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void saveCompanyData()}>
               {busy === 'save' ? 'Saving…' : 'Save company data'}
             </button>
-          </section>
+          
+        </div>
+      </section>
 
           <section className="card">
-            <h2 className="card__title">Onboarding</h2>
+        <div className="card-body">
+            <h2 className="card-title">Onboarding</h2>
             <ol className="stepper">
               {steps.map((step: ReturnType<typeof onboardingSteps>[number]) => (
                 <li key={step.step} className={`stepper__item stepper__item--${step.status}`}>
@@ -363,13 +373,13 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
                 </li>
               ))}
             </ol>
-            <p className="muted">
+            <p className="form-hint">
               The OTP comes from the Fatoora portal, which the owner logs into. It expires within an hour, so
               the branch stops here and continues when the code arrives; nothing already done is repeated.
             </p>
 
             {next?.action === 'csr' ? (
-              <button type="button" className="button" disabled={busy !== null} onClick={() => void generateCsr()}>
+              <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void generateCsr()}>
                 {busy === 'csr' ? 'Generating…' : next.label}
               </button>
             ) : null}
@@ -382,7 +392,7 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
                 </label>
                 <button
                   type="button"
-                  className="button"
+                  className="btn btn-primary"
                   disabled={busy !== null || otp.trim() === ''}
                   onClick={() => void requestCompliance()}
                 >
@@ -394,7 +404,7 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
             {next?.action === 'compliance-check' ? (
               <button
                 type="button"
-                className="button"
+                className="btn btn-primary"
                 disabled={busy !== null}
                 onClick={() => void runComplianceCheck()}
               >
@@ -405,7 +415,7 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
             {next?.action === 'production-csid' ? (
               <button
                 type="button"
-                className="button"
+                className="btn btn-primary"
                 disabled={busy !== null}
                 onClick={() => void requestProduction()}
               >
@@ -415,7 +425,7 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
 
             {csr ? (
               <div>
-                <p className="muted">
+                <p className="form-hint">
                   The certificate request for this branch. Paste it into Fatoora with the OTP to receive the
                   compliance certificate.
                 </p>
@@ -427,7 +437,7 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
               <div>
                 {check.errors.length === 0 ? <p>The compliance check passed with no errors.</p> : null}
                 {check.errors.length > 0 ? (
-                  <ul className="list list--errors">
+                  <ul className="alert-list alert-list-error">
                     {check.errors.map((item) => (
                       <li key={`${item.code}:${item.message}`}>
                         {item.code}: {item.message}
@@ -436,7 +446,7 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
                   </ul>
                 ) : null}
                 {check.warnings.length > 0 ? (
-                  <ul className="list list--warnings">
+                  <ul className="alert-list alert-list-warning">
                     {check.warnings.map((item) => (
                       <li key={`${item.code}:${item.message}`}>
                         {item.code}: {item.message}
@@ -446,19 +456,22 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
                 ) : null}
               </div>
             ) : null}
-          </section>
+          
+        </div>
+      </section>
 
           <section className="card">
-            <h2 className="card__title">Invoices</h2>
-            <div className="card__actions">
-              <button type="button" className="button" disabled={busy !== null} onClick={() => void sendUnsent()}>
+        <div className="card-body">
+            <h2 className="card-title">Invoices</h2>
+            <div className="page-actions">
+              <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void sendUnsent()}>
                 {busy === 'send-unsent' ? 'Sending…' : `Send unsent invoices (${owed})`}
               </button>
-              <button type="button" className="button button--ghost" disabled={busy !== null} onClick={() => void load()}>
+              <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => void load()}>
                 Refresh
               </button>
             </div>
-            <p className="muted">
+            <p className="form-hint">
               {invoices.length === 0
                 ? 'No invoices yet. A sale records one as soon as it completes, whether or not the network is up.'
                 : 'Every invoice keeps its own state here. Nothing is deleted when ZATCA refuses it; the reason stays on the line.'}
@@ -484,14 +497,14 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
                         <td>{new Date(invoice.issuedAt).toLocaleString()}</td>
                         <td>{invoice.kind === 'standard' ? 'Standard' : 'Simplified'}</td>
                         <td>
-                          <span className={`badge badge--${stateTone(invoice.state)}`}>{described.label}</span>
+                          <span className={`badge badge-${badgeTone(invoice.state)}`}>{described.label}</span>
                         </td>
                         <td>{described.reason ?? ''}</td>
                         <td>
                           {invoice.state === 'sent' ? null : (
                             <button
                               type="button"
-                              className="button button--small"
+                              className="btn btn-secondary btn-sm"
                               disabled={busy !== null}
                               onClick={() => void submitOne(invoice.id)}
                             >
@@ -505,33 +518,39 @@ export function EInvoicingSettingsPage({ branchId: givenBranchId }: EInvoicingSe
                 </tbody>
               </table>
             ) : null}
-          </section>
+          
+        </div>
+      </section>
 
         </>
       )}
           <section className="card">
-            <h2 className="card__title">Where this integration stands</h2>
+        <div className="card-body">
+            <h2 className="card-title">Where this integration stands</h2>
             <p>
               Invoices are signed on this device and queued for ZATCA. Nothing on this branch has been sent to
               Fatoora&apos;s simulation environment yet: there are no sandbox credentials for it, so the
               integration has been tested against ZATCA&apos;s published specification and its own sample
               documents, not against the live service.
             </p>
-          </section>
+          
+        </div>
+      </section>
     </div>
   );
 }
 
-function stateTone(state: SubmissionState): 'ok' | 'warn' | 'error' | 'muted' {
+/** The design system's badge variants, rather than a second set of names. */
+function badgeTone(state: SubmissionState): 'success' | 'warning' | 'danger' | 'draft' {
   switch (state) {
     case 'sent':
-      return 'ok';
+      return 'success';
     case 'rejected':
-      return 'error';
+      return 'danger';
     case 'queued':
-      return 'warn';
+      return 'warning';
     default:
-      return 'muted';
+      return 'draft';
   }
 }
 
