@@ -356,3 +356,103 @@ a multi-page invoice wants: each sheet carries the shop and its VAT number. It
 costs the flow the height of the band, so A4 pins it and reserves that height,
 and A5 lets it flow under the totals instead. A pinned footer is a nicety; a
 second page carrying the totals is a defect.
+
+## 9. The tenant's own layout
+
+Every shop wants its invoice to say its own words. Until now the document said
+what the builders said, and changing "فاتورة ضريبية" to "فاتورة مبدئية" was a
+deployment. A layout is now a per-tenant model the owner edits, and the renderers
+walk it.
+
+### 9.1 The model
+
+`packages/domain/printing/src/template.ts` holds it: an ordered list of blocks
+(`identity`, `title`, `meta`, `items`, `totals`, `fiscal-qr`, `footer`), each with
+fields that carry `visible`, the static `text` they print where they print one,
+a `scale` multiplier and `bold`. It is the same list for A4, A5, the 80mm receipt
+and the editor's preview; `buildFlow` reads it and nothing else decides what an
+invoice contains.
+
+Edits are one operation at a time (`applyTemplateEdit`): show or hide a field,
+rewrite its static text, resize it, bold it, show or hide a block, move a block,
+change the composition. Each returns a new template and, when it refuses, the
+reason.
+
+### 9.2 What cannot be removed
+
+Enforced in the model, not in a screen: the grand total and the tax line always;
+the tax registration number and the fiscal QR code for a tenant with e-invoicing
+enabled. A stored layout that hides one is repaired on the way in and the repair
+is returned as a violation, so the editor can say what it did rather than silently
+overruling the owner. `buildFlow` also refuses to drop a QR the document carries,
+for a caller that built a document without going through the store.
+
+### 9.3 The file, and why this format
+
+On a desktop install the layout is a file: `<root>/templates/<document>.print-template.xml`.
+A shop opens it in any text editor, changes a word, saves it back, and the app
+picks it up. The format is a plain documented XML dialect of the model:
+
+```xml
+<print-template version="1.0" document="invoice-a4" composition="centred" shipped="1.0.0" revision="0">
+  <block id="title" visible="true">
+    <field id="title-document" visible="true" text="فاتورة مبدئية" />
+  </block>
+  <block id="totals" visible="true">
+    <field id="total-grand-total" visible="true" scale="1.8" />
+  </block>
+</print-template>
+```
+
+Chosen over the alternatives for four reasons. It is readable and editable in
+anything (Notepad, a browser, an XML editor, a phone) with no runtime, no licence
+and no vendor. One element per block and one per field means the file *is* the
+model, so reading it back cannot lose a choice and a visual XML editor has no
+structure to re-invent. The edit an owner makes is one attribute, so no program
+that reformats the file can destroy it. And comments inside the file explain the
+placeholders to the person holding it.
+
+Rejected: Crystal Reports' format, which is proprietary, readable only by Crystal,
+and would lock every shop into paid software, the one thing ruled out everywhere
+else. JRXML and BIRT were both considered and both need their Java engine to draw
+a page, which a self-contained Windows install does not have; a template nobody can
+render is worse than a documented one we render ourselves.
+
+### 9.4 Versioning, upgrade and fallback
+
+The standard layout carries `SHIPPED_TEMPLATE_VERSION`; a tenant's layout records
+the version it started from. An upgrade that ships a new standard *offers* it and
+keeps the shop's layout (`resolveTenantPrintTemplate(...).upgrade`). A layout
+saved before a field existed gains that field; a field the build no longer has is
+dropped; neither is an error the shop must fix.
+
+Installing the files (`installPrintTemplates`) is where the rule that matters is
+kept: an absent file is written, a file identical to the shipped one is left alone,
+a file identical to what the previous install wrote is upgraded, and anything else
+is the shop's: kept, with the new standard written beside it as `<name>.new`. A
+fresh install needs no network.
+
+A layout that cannot be read at all resolves to the standard one with a plain
+sentence saying why. Printing never fails because of a template.
+
+### 9.5 Where it is edited
+
+Two places, one model. The master panel edits the company row over the web
+(`GET/PUT/DELETE /api/platform-admin/clients/[companyId]/printing/template`,
+stored at `companies.print_template`, revision-checked so two editors cannot
+overwrite each other, history kept). A desktop install edits the file. Both go
+through the same normalisation, so both produce a layout the other can read.
+
+The editor component (`packages/ui-components/src/printing/PrintTemplateEditor.tsx`)
+is shared: it reports one operation per click and draws the preview the caller
+renders from the same model, so a panel preview and a shop's print cannot
+disagree.
+
+### 9.6 Known gaps
+
+- A connected tenant's layout reaches the shop's machine only if the sync engine
+  carries the company document. It carries entity-typed events generically but
+  nothing emits one for `companies` today, so this is a scheduled piece of work,
+  not a second channel invented here.
+- Per-field size applies to text rows, totals rows and table columns; there is no
+  free positioning, by design: the file stays a model, not a canvas.
