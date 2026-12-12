@@ -71,6 +71,9 @@ const NotificationPreferencesPage = lazy(() =>
     default: m.NotificationPreferencesPage,
   })),
 );
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 const LicenseSettingsPage = lazy(() =>
   import('../features/settings/LicenseSettingsPage').then((m) => ({
     default: m.LicenseSettingsPage,
@@ -108,7 +111,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -403,7 +406,14 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className={`top-nav__item${activeView === 'license' ? ' active' : ''}`}
+                className={`top-nav__item${activeView === 'settings' ? ' active' : ''}`}
+              onClick={() => setActiveView('settings')}
+            >
+              <Icon name="settings" size={16} /> Settings
+            </button>
+            <button
+              type="button"
+              className={`top-nav__item${activeView === 'license' ? ' active' : ''}`}
                 onClick={() => setActiveView('license')}
               >
                 <Icon name="shield" size={16} /> License
@@ -419,7 +429,7 @@ export default function App() {
               </div>
           </nav>
           <Suspense fallback={<RouteSkeleton />}>
-          {activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> :           activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'reports' ? (() => {
+          {activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> :           activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'reports' ? (() => {
             const roles = auth.branchRoles ?? [];
             if (roles.includes('reports.all_branches')) return <OwnerDashboard isOffline={isOffline} />;
             if (roles.includes('reports.view.inventory')) return <BranchManagerDashboard isOffline={isOffline} />;

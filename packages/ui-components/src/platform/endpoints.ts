@@ -21,6 +21,8 @@ export enum ApiEndpoints {
 
   // ── Licensing ────────────────────────────────────────────────
   License = '/api/license',
+  // ── Settings ─────────────────────────────────────────────────
+  Settings = '/api/v1/settings',
   LicenseRequests = '/api/license/requests',
 
   // ── Devices & Subscription ───────────────────────────────────
