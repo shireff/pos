@@ -32,7 +32,13 @@ export interface ProvisionTenantInput {
    * and deriving one silently would hand a client a name nobody chose.
    */
   slug: string;
-  businessType?: BusinessType;
+  /**
+   * The trade this shop is in. Required: every shop has one, and a client created
+   * with no trade is a client the product cannot set up — its units, its batches
+   * and its tables all follow from this. The type used to default to `other`,
+   * which is not a trade at all and was the only place that value was ever used.
+   */
+  businessType: BusinessType;
   defaultCurrency?: string;
   defaultLanguage?: 'ar' | 'en';
   timezone?: string;
@@ -170,7 +176,7 @@ export class ProvisionTenant {
     const company = Company.create({
       slug: slug.value,
       name,
-      businessType: input.businessType ?? 'other',
+      businessType: input.businessType,
       defaultCurrency: input.defaultCurrency ?? DEFAULT_CURRENCY,
       defaultLanguage: input.defaultLanguage ?? DEFAULT_LANGUAGE,
       timezone: input.timezone ?? DEFAULT_TIMEZONE,

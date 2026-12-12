@@ -22,6 +22,12 @@ export const TYPES = [
   'hardware',
   'bakery',
   'bookstore',
+  'restaurant',
+  'wholesale',
+  'butcher',
+  'fuel',
+  'laundry',
+  'workshop',
 ] as const;
 
 it('provisions one tenant per business type', async () => {

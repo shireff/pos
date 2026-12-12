@@ -16,7 +16,12 @@ export type BusinessType =
   | 'hardware'
   | 'bakery'
   | 'bookstore'
-  | 'other';
+  | 'restaurant'
+  | 'wholesale'
+  | 'butcher'
+  | 'fuel'
+  | 'laundry'
+  | 'workshop';
 
 /** Input shape for creating or rehydrating a company aggregate. */
 export interface CompanyProps {
