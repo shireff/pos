@@ -53,9 +53,9 @@ describe('RecommendationsPanel', () => {
     );
 
     expect(html).toContain('data-testid="recommendations-empty"');
-    // The dictionary key does not exist yet; the Final QA lane is filling both
-    // dictionaries. Until it does, translate() falls back to the key itself.
-    expect(html).toContain('ai.insights.empty');
+    // ai.insights.empty is now defined in both dictionaries, so English mode
+    // renders the copy rather than falling back to the raw key.
+    expect(html).toContain('No recommendations yet.');
   });
 
   it('offers accept, reject and modify on every card', () => {
