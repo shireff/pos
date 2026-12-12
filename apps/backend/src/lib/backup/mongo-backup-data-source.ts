@@ -31,27 +31,6 @@ function isExcluded(name: string): boolean {
 }
 
 /**
- * Converts a Mongo document to a plain JSON-safe object (ObjectId → string,
- * Date → ISO, nested objects/arrays recursed).
- */
-function toPlain(value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  if (Array.isArray(value)) return value.map(toPlain);
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === 'object') {
-    const obj = value as Record<string, unknown> & { _bsontype?: string };
-    if (obj._bsontype) {
-      if (obj._bsontype === 'Decimal128') return (value as { toString(): string }).toString();
-      return (value as { toString(): string }).toString();
-    }
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(obj)) out[k] = toPlain(v);
-    return out;
-  }
-  return value;
-}
-
-/**
  * MongoBackupDataSource — snapshots company-scoped collections. Incremental
  * runs capture only documents with updated_at >= sinceUpdatedAt (updatedAt
  * index).
@@ -84,10 +63,16 @@ export class MongoBackupDataSource implements BackupDataSource {
       if (!opts.full && opts.sinceUpdatedAt) {
         query.updated_at = { $gte: new Date(opts.sinceUpdatedAt) };
       }
-      const docs = await this.db.collection(name).find(query).toArray();
+      // promoteValues:false hands back the stored BSON types instead of
+      // JavaScript numbers, so a long stays a long and a double stays a double
+      // on the way into the snapshot (a promoted long came back as an int and
+      // the restore's schema validator refused it).
+      const docs = await this.db.collection(name).find(query, { promoteValues: false }).toArray();
       out.push({
         name,
-        documents: docs.map((d) => toPlain(d) as Record<string, unknown>),
+        // Documents go to the snapshot as the database holds them; the
+        // serializer keeps their BSON types (see serializeSnapshot).
+        documents: docs as Record<string, unknown>[],
       });
     }
 

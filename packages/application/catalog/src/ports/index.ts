@@ -12,6 +12,12 @@ export interface ProductRepository {
   isBarcodeUnique(barcode: string, companyId: string, excludeVariantId?: string): Promise<boolean>;
   /** Optional — required only by purchasing integration (Phase 08). */
   hasOpenPurchaseOrderLines?(productId: string, companyId: string): Promise<boolean>;
+  /**
+   * The next sku for a company, when the caller did not supply one. The catalog
+   * screen does not ask for a sku, and a product row without one cannot be saved
+   * (the schema requires it) and cannot be sold (the sale path speaks variants).
+   */
+  nextSku?(companyId: string): Promise<string>;
 }
 
 export interface CategoryRepository {

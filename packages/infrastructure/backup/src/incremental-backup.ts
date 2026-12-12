@@ -1,3 +1,5 @@
+import { EJSON } from 'bson';
+
 /**
  * BackupDataSource — pluggable source of company data for snapshots.
  *
@@ -55,11 +57,28 @@ export class IncrementalBackupEngine {
   }
 }
 
+/**
+ * The snapshot is written as canonical Extended JSON, not plain JSON.
+ *
+ * A backup has to give back what the database held. Plain JSON turned every
+ * BSON value into text on the way out - a Date became an ISO string, an int32
+ * became whatever JavaScript made of it - and a restore then handed those
+ * strings to a collection whose schema validator expects a date, so the insert
+ * was refused and the shop's data did not come back. Canonical EJSON carries
+ * the type alongside the value - a long stays a long, an int32 stays an int32,
+ * a date stays a date - so a document that was valid before the backup is still
+ * valid after the restore.
+ */
 export function serializeSnapshot(collections: BackupCollectionSnapshot[]): Buffer {
-  return Buffer.from(JSON.stringify({ collections }), 'utf8');
+  return Buffer.from(EJSON.stringify({ collections }, { relaxed: false }), 'utf8');
 }
 
 export function deserializeSnapshot(raw: Buffer): BackupCollectionSnapshot[] {
-  const parsed = JSON.parse(raw.toString('utf8')) as { collections: BackupCollectionSnapshot[] };
+  // EJSON parses plain JSON too, so a backup written before this format still
+  // reads (its dates arrive as the strings they were stored as, and a restore
+  // into a validated collection will refuse them - re-take the backup).
+  const parsed = EJSON.parse(raw.toString('utf8'), { relaxed: false }) as {
+    collections: BackupCollectionSnapshot[];
+  };
   return parsed.collections;
 }

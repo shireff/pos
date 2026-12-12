@@ -32,6 +32,12 @@ export interface CreateProductInput {
   requiresBatchTracking?: boolean;
   /** The item's picture: an https URL or an image data URI. */
   imageUrl?: string | null;
+  /** The item's code. Generated per company when the caller sends none. */
+  sku?: string;
+  /** What the shop charges, in piasters: the default variant's price. */
+  sellingPricePiasters?: number;
+  /** What the shop paid, in piasters: the default variant's cost. */
+  costPricePiasters?: number;
 }
 
 export class CreateProductUseCase {
@@ -59,6 +65,25 @@ export class CreateProductUseCase {
       isBundle: input.isBundle ?? false,
       isSerialized: input.isSerialized ?? false,
       requiresBatchTracking: input.requiresBatchTracking ?? false,
+    });
+
+    // A simple product is one sellable variant, and the till sells variants. The
+    // catalog screen asks for a name and two prices, not a sku, so one is issued
+    // here rather than left empty: an empty sku collides with every other product
+    // in the company on the unique index, and a product with no variant cannot be
+    // put on a sale line at all.
+    const sku =
+      input.sku?.trim() ||
+      (this.productRepository.nextSku
+        ? await this.productRepository.nextSku(input.companyId)
+        : `${input.companyId.slice(-6).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`);
+
+    product.addVariant({
+      sku,
+      barcode: null,
+      attributesJson: {},
+      pricePiasters: input.sellingPricePiasters ?? 0,
+      costPiasters: input.costPricePiasters ?? 0,
     });
 
     await this.productRepository.save(product);

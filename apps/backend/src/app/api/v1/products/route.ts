@@ -82,6 +82,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       description: payload.description,
       categoryId: payload.categoryId ?? null,
       imageUrl: image.image.value,
+      // The API accepts a sku and two prices; the use case used to drop them, so a
+      // product was saved with no code, no price and no variant to sell.
+      sku: payload.sku,
+      sellingPricePiasters: payload.sellingPrice,
+      costPricePiasters: payload.costPrice,
     });
 
     return NextResponse.json({ success: true, data: serializeProduct(product) }, { status: 201 });

@@ -40,7 +40,8 @@ export interface ProductProps {
    * device has no upload path (offline-first, so a shop can photograph an item and
    * sell it without a server round trip). Null when the item has no picture.
    */
-  imageUrl: string | null;
+  /** Optional: a product created before an image was attached has none. */
+  imageUrl?: string | null;
   baseUnitId: string | null;
   productType: ProductType;
   isBundle: boolean;

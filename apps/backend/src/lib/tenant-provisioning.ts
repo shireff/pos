@@ -64,6 +64,23 @@ export class MongoTenantProvisioning implements TenantProvisioningPorts {
       created_at: now,
       updated_at: now,
     });
+
+    // Every shop has at least one place its stock sits, and the till cannot stock
+    // or sell an item without one: a new tenant gets its branch's store, marked
+    // default, so the owner can sell on the first day instead of being asked to
+    // create a warehouse before anything works.
+    await db.collection<Doc>('warehouses').insertOne({
+      _id: Identifier.generate(),
+      company_id: branch.companyId,
+      branch_id: branch.id,
+      name: `${branch.name} Store`,
+      address: branch.address ?? '',
+      is_default: true,
+      is_active: true,
+      is_deleted: false,
+      created_at: now,
+      updated_at: now,
+    });
   }
 
   public async createPermissions(

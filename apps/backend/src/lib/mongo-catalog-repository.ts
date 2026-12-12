@@ -1,5 +1,6 @@
 import { Category, Product, UnitOfMeasure } from '@packages/domain-catalog';
 import { HybridLogicalClock } from '@packages/shared-kernel';
+import { Int32 } from 'mongodb';
 import { getMongoDb } from './cloud-db';
 import { appendFieldLevelSyncEvent } from './sync-outbox';
 
@@ -319,6 +320,26 @@ export class MongoProductRepository {
     );
   }
 
+  /**
+   * The next sku for a company: SKU-0001, SKU-0002, ...
+   *
+   * Allocated from a counter document, so two tills adding an item at the same
+   * moment never take the same number. The counter is per company, which is the
+   * scope the unique index uses.
+   */
+  async nextSku(companyId: string): Promise<string> {
+    const db = await getMongoDb();
+    const result = await db
+      .collection<any>('counters')
+      .findOneAndUpdate(
+        { _id: `${companyId}:product_sku` },
+        { $inc: { seq: 1 }, $setOnInsert: { company_id: companyId, created_at: new Date() } },
+        { upsert: true, returnDocument: 'after' },
+      );
+    const seq = (result.value?.seq ?? (result as any).seq ?? 1) as number;
+    return `SKU-${String(seq).padStart(4, '0')}`;
+  }
+
   async save(product: Product): Promise<void> {
     const db = await getMongoDb();
     const snap = product as any;
@@ -329,6 +350,12 @@ export class MongoProductRepository {
           company_id: snap.companyId,
           category_id: snap.categoryId,
           name: snap.name,
+          // The products validator requires a sku and a status on the row itself,
+          // and company_id + sku is a unique index: the sku is the product's own
+          // code, taken from its single variant. Nothing archives a product yet,
+          // so a saved product is active.
+          sku: snap.sku ?? snap.variants?.[0]?.sku ?? '',
+          status: snap.status ?? 'active',
           description: snap.description,
           image_url: snap.imageUrl,
           base_unit_id: snap.baseUnitId,
@@ -369,16 +396,22 @@ export class MongoProductRepository {
           $set: {
             product_id: snap.id,
             sku: variant.sku,
-            barcode: variant.barcode,
             attributes_json: variant.attributesJson,
-            price_piasters: variant.pricePiasters,
-            cost_piasters: variant.costPiasters,
+            // The validator declares both money fields as int32: a plain JS number
+            // arrives as a double and is refused, which is why a product saved its
+            // row and then failed on its variant.
+            price_piasters: new Int32(variant.pricePiasters),
+            cost_piasters: new Int32(variant.costPiasters),
             is_deleted: variant.isDeleted ?? false,
             updated_at: new Date(),
+            // barcode is a string in the schema and a null is not one: a variant
+            // without a barcode has no barcode field at all.
+            ...(variant.barcode ? { barcode: variant.barcode } : {}),
           },
           $setOnInsert: {
             created_at: new Date(),
           },
+          ...(variant.barcode ? {} : { $unset: { barcode: '' } }),
         },
         { upsert: true },
       );

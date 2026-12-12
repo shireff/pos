@@ -43,9 +43,11 @@
     "045_credit_ledger_due_date",
     "046_quotes_schema",
     "047_refresh_token_tenant_slug",
+    "048_audit_snapshot_nullable",
+    "050_barcode_partial_unique",
     "049_product_localized_name",
-    "052_order_invoice_number",
-    "051_line_item_snapshot_fields"
+    "051_line_item_snapshot_fields",
+    "052_order_invoice_number"
   ],
   "collections": [
     {

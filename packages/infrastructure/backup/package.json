@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@packages/shared-kernel": "*",
+    "bson": "^6.10.4",
     "@supabase/supabase-js": "^2.43.4"
   },
   "devDependencies": {

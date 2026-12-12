@@ -189,8 +189,16 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     note: 'Declares refresh_tokens.tenant_slug, which the repository has always written; 024 forbade undeclared properties, so the first tenant sign-in failed validation.',
   },
   {
+    name: '048_audit_snapshot_nullable',
+    note: 'Allows audit_entries.before_json/after_json to be null: a login has no before-state, and 001 declared both as strings, so every login failed its audit write.',
+  },
+  {
     name: '049_product_localized_name',
     note: 'products.name accepts the localized { ar, en } object the catalog writes, and product_type is declared; 003 declared name as a string and refused undeclared fields, so creating a product failed.',
+  },
+  {
+    name: '050_barcode_partial_unique',
+    note: 'The barcode index becomes partial instead of sparse: a compound sparse index still indexes a document that has company_id, so the first product without a barcode blocked every later one with E11000.',
   },
   {
     name: '051_line_item_snapshot_fields',
