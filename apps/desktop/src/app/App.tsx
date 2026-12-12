@@ -15,6 +15,7 @@ import {
   usePlatformSession,
   useSessionPermissions,
   canOpenReports,
+  ReturnsScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 import { rollingBackup } from '../lib/backup/rolling-backup-controller';
@@ -117,7 +118,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'returns'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -350,6 +351,15 @@ export default function App() {
               >
                 <Icon name="credit-card" size={16} /> POS
               </button>
+              {(permissions.can('sales.return.create') || permissions.can('sales.refund.approve')) && (
+                <button
+                  type="button"
+                  className={`top-nav__item${activeView === 'returns' ? ' active' : ''}`}
+                  onClick={() => setActiveView('returns')}
+                >
+                  <Icon name="refresh" size={16} /> Returns
+                </button>
+              )}
               <button
                 type="button"
                 className={`top-nav__item${activeView === 'discounts' ? ' active' : ''}`}
@@ -440,7 +450,7 @@ export default function App() {
               </div>
           </nav>
           <Suspense fallback={<RouteSkeleton />}>
-          {activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'reports' ? (
+          {activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'reports' ? (
             // The dashboard is the most a person may see, decided by the same
             // codes the API enforces rather than by a role list nothing filled.
             permissions.can('reports.all_branches')

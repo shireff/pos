@@ -15,6 +15,7 @@ import {
   usePlatformSession,
   useSessionPermissions,
   canOpenReports,
+  ReturnsScreen,
 } from '@packages/ui-components';
 import { CatalogScreen } from '@packages/ui-components/screens/catalog/CatalogScreen';
 import { CapacitorHealthBridge } from '../bootstrap/capacitor-health.bridge';
@@ -49,7 +50,7 @@ import { client } from '../lib/api/client';
 
 const bridge = new CapacitorHealthBridge();
 
-type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license';
+type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license';
 
 
 export default function AndroidPage() {
@@ -230,6 +231,7 @@ export default function AndroidPage() {
     { id: 'categories', label: t('categories.title'), icon: 'tag' },
     { id: 'purchasing', label: t('purchasing.title'), icon: 'shopping-cart' },
     { id: 'pos', label: t('pos.title'), icon: 'credit-card' },
+    { id: 'returns', label: t('returns.title'), icon: 'refresh' },
     { id: 'customers', label: t('nav.customers'), icon: 'users' },
     { id: 'suppliers', label: t('suppliers.title'), icon: 'box' },
     { id: 'discounts', label: t('discounts.title'), icon: 'tag' },
@@ -246,6 +248,13 @@ export default function AndroidPage() {
     // one. The desktop asks the same question, so the two shells offer the same
     // tabs rather than one hiding a screen the other shows.
     (tab) => tab.id !== 'reports' || canOpenReports(permissions),
+  ).filter(
+    // A return needs one of the two return rights; without either the tab would
+    // only lead to a screen the API refuses.
+    (tab) =>
+      tab.id !== 'returns' ||
+      permissions.can('sales.return.create') ||
+      permissions.can('sales.refund.approve'),
   );
 
   return (
@@ -283,6 +292,7 @@ export default function AndroidPage() {
          {activeTab === 'categories' && <CategoryTreePage />}
           {activeTab === 'purchasing' && <PurchaseOrderListPage />}
           {activeTab === 'pos' && <PosScreen />}
+          {activeTab === 'returns' && <ReturnsScreen />}
           {activeTab === 'customers' && <CustomerListPage />}
           {activeTab === 'suppliers' && <SupplierListPage />}
          {activeTab === 'discounts' && <DiscountRulesPage />}

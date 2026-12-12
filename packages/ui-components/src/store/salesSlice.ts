@@ -21,6 +21,8 @@ export interface OrderLine {
     id: string;
     productVariantId: string;
     productId: string;
+    /** The name the sale recorded; a receipt prints this, never the variant id. */
+    productName?: string;
     batchId: string | null;
     quantity: number;
     unitPricePiasters: number;
@@ -40,13 +42,32 @@ export interface OrderPayment {
     providerReference: string | null;
 }
 
+/** How the money goes back. A store credit is not a tender, it is a refund. */
+export type RefundMethod = TenderType | 'store_credit';
+
+export interface OrderReturnLine {
+    id: string;
+    originalOrderLineId: string;
+    productVariantId: string;
+    /** The name the sale recorded, so a return notice can print something real. */
+    productName?: string;
+    batchId: string | null;
+    quantity: number;
+    refundAmountPiasters: number;
+}
+
 export interface OrderReturn {
     id: string;
     originalOrderId: string;
+    returnedByUserId: string;
+    approvedByUserId: string | null;
     reason: string;
-    refundMethod: string;
+    refundMethod: RefundMethod;
     status: 'pending_approval' | 'approved' | 'rejected';
     refundAmountPiasters: number;
+    createdAt: string;
+    updatedAt: string;
+    lines: OrderReturnLine[];
 }
 
 export interface Order {
@@ -108,6 +129,12 @@ export interface SalesState {
     currentShift: ShiftSession | null;
     status: 'idle' | 'loading' | 'succeeded' | 'failed';
     error: string | null;
+    /** Returns still waiting for an approval, newest first. */
+    pendingReturns: OrderReturn[];
+    returnsStatus: 'idle' | 'loading' | 'succeeded' | 'failed';
+    returnsError: string | null;
+    /** The return this session just took or decided, for the notice it prints. */
+    lastReturn: OrderReturn | null;
 }
 
 const initialState: SalesState = {
@@ -116,6 +143,10 @@ const initialState: SalesState = {
     currentShift: null,
     status: 'idle',
     error: null,
+    pendingReturns: [],
+    returnsStatus: 'idle',
+    returnsError: null,
+    lastReturn: null,
 };
 
 // ─── Thunks ───────────────────────────────────────────────────────────────────
@@ -157,19 +188,34 @@ export const fetchOrderById = createAsyncThunk<Order, string, { rejectValue: str
     },
 );
 
+export interface ProcessReturnInput {
+    orderId: string;
+    /** At least five characters: the reason is what the approver decides on. */
+    reason: string;
+    refundMethod?: RefundMethod;
+    warehouseId?: string;
+    lines: Array<{ orderLineId: string; batchId?: string | null; returnQuantity: number }>;
+}
+
+/**
+ * Takes a return against a recorded sale.
+ *
+ * The approval threshold is deliberately absent: it is the company's setting and
+ * the server reads it. Sending it from here let the cashier asking for the refund
+ * set the limit on their own refund.
+ */
 export const processReturn = createAsyncThunk<
-    Order,
-    { orderId: string; lines: Array<{ orderLineId: string; productVariantId: string; productId: string; returnQuantity: number; refundAmountPiasters: number }>; reason: string; refundApprovalThresholdPiasters?: number },
+    { returned: OrderReturn; autoApproved: boolean },
+    ProcessReturnInput,
     { rejectValue: string }
->('sales/processReturn', async ({ orderId, lines, reason, refundApprovalThresholdPiasters }, thunkAPI) => {
+>('sales/processReturn', async ({ orderId, ...body }, thunkAPI) => {
     try {
         const endpoint = buildEndpoint(ApiEndpoints.OrderReturn, { id: orderId });
-        const response = await client.post(endpoint, {
-            lines,
-            reason,
-            refundApprovalThresholdPiasters,
-        });
-        return response.data.data as Order;
+        const response = await client.post(endpoint, body);
+        return {
+            returned: response.data.data as OrderReturn,
+            autoApproved: Boolean(response.data?.autoApproved),
+        };
     } catch (error) {
         if (axios.isAxiosError(error)) {
             return thunkAPI.rejectWithValue(
@@ -178,6 +224,70 @@ export const processReturn = createAsyncThunk<
             );
         }
         return thunkAPI.rejectWithValue('Failed to process return');
+    }
+});
+
+/** The returns waiting for somebody with sales.refund.approve. */
+export const fetchPendingReturns = createAsyncThunk<OrderReturn[], void, { rejectValue: string }>(
+    'sales/fetchPendingReturns',
+    async (_, thunkAPI) => {
+        try {
+            const response = await client.get(ApiEndpoints.Returns);
+            return (response.data?.data ?? []) as OrderReturn[];
+        } catch (error) {
+            if (axios.isAxiosError(error)) {
+                return thunkAPI.rejectWithValue(
+                    (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
+                        error.message,
+                );
+            }
+            return thunkAPI.rejectWithValue('Failed to load the returns waiting for approval');
+        }
+    },
+);
+
+export const approveReturn = createAsyncThunk<
+    OrderReturn,
+    { orderId: string; returnId: string },
+    { rejectValue: string }
+>('sales/approveReturn', async ({ orderId, returnId }, thunkAPI) => {
+    try {
+        const endpoint = buildEndpoint(ApiEndpoints.OrderReturnApprove, { id: orderId, returnId });
+        const response = await client.post(endpoint, {});
+        return response.data.data as OrderReturn;
+    } catch (error) {
+        if (axios.isAxiosError(error)) {
+            return thunkAPI.rejectWithValue(
+                (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
+                    error.message,
+            );
+        }
+        return thunkAPI.rejectWithValue('Failed to approve the return');
+    }
+});
+
+/**
+ * Refuses a pending refund. The reason is kept in the audit trail, because the
+ * return record itself does not hold one; nothing was ever moved for a pending
+ * return, so rejecting it does not touch stock or loyalty.
+ */
+export const rejectReturn = createAsyncThunk<
+    OrderReturn,
+    { orderId: string; returnId: string; reason: string },
+    { rejectValue: string }
+>('sales/rejectReturn', async ({ orderId, returnId, reason }, thunkAPI) => {
+    try {
+        const endpoint = buildEndpoint(ApiEndpoints.OrderReturnReject, { id: orderId, returnId });
+        const response = await client.post(endpoint, { reason });
+        return response.data.data as OrderReturn;
+    } catch (error) {
+        if (axios.isAxiosError(error)) {
+            return thunkAPI.rejectWithValue(
+                (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
+                    error.message,
+            );
+        }
+        return thunkAPI.rejectWithValue('Failed to reject the return');
     }
 });
 
@@ -302,9 +412,60 @@ const salesSlice = createSlice({
                 const idx = state.orders.findIndex((o) => o.id === action.payload.id);
                 if (idx !== -1) state.orders[idx] = action.payload;
             })
+            .addCase(processReturn.pending, (state) => {
+                state.returnsStatus = 'loading';
+                state.returnsError = null;
+            })
             .addCase(processReturn.fulfilled, (state, action) => {
-                const idx = state.orders.findIndex((o) => o.id === action.payload.id);
-                if (idx !== -1) state.orders[idx] = action.payload;
+                state.returnsStatus = 'succeeded';
+                state.lastReturn = action.payload.returned;
+                // A return that needed no approval is already decided; one that
+                // does belongs in the queue the approver is watching.
+                const settled = action.payload.autoApproved;
+                state.pendingReturns = settled
+                    ? state.pendingReturns
+                    : [action.payload.returned, ...state.pendingReturns];
+                const order = state.currentOrder;
+                if (order && order.id === action.payload.returned.originalOrderId) {
+                    state.currentOrder = {
+                        ...order,
+                        returns: [...order.returns, action.payload.returned],
+                    };
+                }
+            })
+            .addCase(processReturn.rejected, (state, action) => {
+                state.returnsStatus = 'failed';
+                state.returnsError = action.payload ?? 'Failed to process the return';
+            })
+            .addCase(fetchPendingReturns.pending, (state) => {
+                state.returnsStatus = 'loading';
+                state.returnsError = null;
+            })
+            .addCase(fetchPendingReturns.fulfilled, (state, action) => {
+                state.returnsStatus = 'succeeded';
+                state.pendingReturns = action.payload;
+            })
+            .addCase(fetchPendingReturns.rejected, (state, action) => {
+                state.returnsStatus = 'failed';
+                state.returnsError = action.payload ?? 'Failed to load the returns waiting for approval';
+            })
+            .addCase(approveReturn.fulfilled, (state, action) => {
+                state.returnsStatus = 'succeeded';
+                state.lastReturn = action.payload;
+                state.pendingReturns = state.pendingReturns.filter((r) => r.id !== action.payload.id);
+            })
+            .addCase(approveReturn.rejected, (state, action) => {
+                state.returnsStatus = 'failed';
+                state.returnsError = action.payload ?? 'Failed to approve the return';
+            })
+            .addCase(rejectReturn.fulfilled, (state, action) => {
+                state.returnsStatus = 'succeeded';
+                state.lastReturn = action.payload;
+                state.pendingReturns = state.pendingReturns.filter((r) => r.id !== action.payload.id);
+            })
+            .addCase(rejectReturn.rejected, (state, action) => {
+                state.returnsStatus = 'failed';
+                state.returnsError = action.payload ?? 'Failed to reject the return';
             })
             .addCase(voidOrder.fulfilled, (state, action) => {
                 const idx = state.orders.findIndex((o) => o.id === action.payload.id);

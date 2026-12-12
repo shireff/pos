@@ -21,6 +21,9 @@ export function serializeOrder(order: Order): Record<string, unknown> {
     lines: order.lines.map((l) => ({
       id: l.id,
       productVariantId: l.productVariantId,
+      // The name the sale recorded. A receipt, a return notice and a report all
+      // have to print something a person recognises, and a variant id is not it.
+      productName: l.productName,
       batchId: l.batchId,
       quantity: l.quantity,
       unitPricePiasters: l.unitPricePiasters,
@@ -55,6 +58,7 @@ export function serializeReturn(ret: Return): Record<string, unknown> {
       id: l.id,
       originalOrderLineId: l.originalOrderLineId,
       productVariantId: l.productVariantId,
+      productName: l.productName,
       batchId: l.batchId,
       quantity: l.quantity,
       refundAmountPiasters: l.refundAmountPiasters,

@@ -54,6 +54,9 @@ export enum ApiEndpoints {
   OrderById = '/api/v1/orders/:id',
   OrderReturn = '/api/v1/orders/:id/returns',
   OrderReturnApprove = '/api/v1/orders/:id/returns/:returnId/approve',
+  OrderReturnReject = '/api/v1/orders/:id/returns/:returnId/reject',
+  /** The returns waiting for somebody with sales.refund.approve. */
+  Returns = '/api/v1/returns',
   OrderVoid = '/api/v1/orders/:id/void',
 
   // ── Sales / Shifts ──────────────────────────────────────────
