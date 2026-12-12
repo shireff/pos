@@ -52,7 +52,11 @@ export default function App() {
 
 // ─── Sign in (password, then mandatory TOTP) ─────────────────────────────────
 
-function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void }) {
+/**
+ * Exported for the language test: the panel's screens are the only place where a
+ * dictionary key becomes words a person reads, so a test has to render them.
+ */
+export function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void }) {
   const { t } = useLocale();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -214,7 +218,7 @@ function Panel({ session, onSignOut }: { session: AdminSession; onSignOut: () =>
   );
 }
 
-function ClientList({ onSelect }: { onSelect: (companyId: string) => void }) {
+export function ClientList({ onSelect }: { onSelect: (companyId: string) => void }) {
   const { t } = useLocale();
   const [clients, setClients] = useState<ClientView[]>([]);
   const [search, setSearch] = useState('');
@@ -377,12 +381,9 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
 
         <div className="card">
           <h3>{t('admin.client.layout')}</h3>
-          <p className="muted small">
-            The words, the lines and the sizes this client prints. Edited here for this client
-            only; the same layout can be edited on the client's own machine as a file.
-          </p>
+          <p className="muted small">{t('admin.client.printingHint')}</p>
           <button className="ghost" onClick={() => setEditingLayout((open) => !open)}>
-            {editingLayout ? 'Close the layout editor' : 'Edit the invoice layout'}
+            {editingLayout ? t('admin.client.closeLayout') : t('admin.client.editLayout')}
           </button>
         </div>
 
@@ -458,7 +459,7 @@ function ClientBackupCard({
 
   const withReason = async (action: () =>Promise<string>) => {
     if (!reason.trim()) {
-      setError({ code: 'REASON_REQUIRED', message: 'Write a reason first: it is recorded against your account.' });
+      setError({ code: 'REASON_REQUIRED', message: t('admin.backup.reasonRequired') });
       return;
     }
     setBusy(true);
