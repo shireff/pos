@@ -7,17 +7,16 @@ import {
   getTrialCountdownState,
   useT,
   Icon,
-  Modal,
   Field,
   NotificationBell,
   TenantBrandProvider,
   TenantHeader,
+  PosScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 // The POS register is the cashier's whole job: it stays in the initial bundle so a
 // sale never waits on a chunk fetch. Every other route is split and loaded on
 // first visit (plan/phase-19-performance-optimization, "Lazy Loading").
-import { PosRegisterPage } from '../features/pos/PosRegisterPage';
 
 const CatalogPage = lazy(() =>
   import('../features/catalog/CatalogPage').then((m) => ({ default: m.CatalogPage })),
@@ -418,7 +417,7 @@ export default function App() {
             if (roles.includes('reports.all_branches')) return <OwnerDashboard isOffline={isOffline} />;
             if (roles.includes('reports.view.inventory')) return <BranchManagerDashboard isOffline={isOffline} />;
             return <CashierDashboard isOffline={isOffline} />;
-          })() : <PosRegisterPage />}
+          })() : <PosScreen />}
           </Suspense>
 
           <HealthScreen {...status} />

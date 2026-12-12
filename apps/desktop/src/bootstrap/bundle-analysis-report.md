@@ -140,3 +140,27 @@ the entry of a till that must open on a shop counter is not worth saving source
 duplication. The consolidation should happen when the screens move, because
 then the slice and its screen land in the same chunk and the duplication is not
 paid twice. Re-measure against this table at that point.
+
+---
+
+## 10. The pos domain moved into the shared package
+
+One screen, one implementation: `packages/ui-components/src/screens/pos/PosScreen.tsx`
+plus `packages/ui-components/src/store/salesSlice.ts`. Both shells route to
+`<PosScreen />`; `apps/*/src/features/pos` and both shell copies of
+`salesSlice` are gone. The print service and the licensed tenant name stay:
+the screen builds the `PrintDocument` exactly as the print lane wrote it,
+takes the shop name from `useTenantDisplayName()`, and reaches the service
+through the platform context instead of importing a shell module.
+
+| Measurement | Same tip, before | After the move |
+| --- | --- | --- |
+| Initial JS (raw) | 538.95 kB | 563.67 kB |
+| Initial JS (gzipped) | 164.73 kB | 173.65 kB |
+| Route chunks | 10 | 10 |
+| POS in the entry chunk | yes | yes |
+
+Same cause as section 9, now measured on the current tip: the entry carries two
+`@reduxjs/toolkit` builds (1.9.7 in the shells, 2.12.0 at the root and in the
+shared package) the moment a shared slice imports `createSlice`. Unifying the
+toolkit version across the workspaces is the reclaim and is the next commit.

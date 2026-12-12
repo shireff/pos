@@ -176,3 +176,60 @@ describe('UI parity guard', () => {
     expect(resolved, 'delete these baseline entries: they are no longer violations').toEqual([]);
   });
 });
+
+/**
+ * The master panel is its own auth realm and its own lane. Tenant code — every
+ * shared screen, and every shell file — must not import it, or a customer build
+ * starts depending on an operator-only surface. The shells no longer ship the
+ * platform admin panel at all; this keeps it that way.
+ */
+const PLATFORM_ADMIN_SPECIFIER = /platform-admin|platformadmin|features\/admin/i;
+
+function sourceFiles(root: string): string[] {
+  if (!fs.existsSync(root)) return [];
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    const full = path.join(root, entry.name);
+    if (entry.isDirectory()) out.push(...sourceFiles(full));
+    else if (/\.(tsx?)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+function platformAdminImports(root: string): string[] {
+  const found: string[] = [];
+  for (const file of sourceFiles(root)) {
+    const source = fs.readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) {
+      if (PLATFORM_ADMIN_SPECIFIER.test(match[1])) found.push(`${file}:${match[1]}`);
+    }
+  }
+  return found;
+}
+
+describe('platform-admin boundary', () => {
+  it('is never imported by the shared package', () => {
+    const offenders = platformAdminImports(SHARED_SCREENS_DIR).map((entry) =>
+      path.relative(REPO_ROOT, entry),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('is never imported by a shell', () => {
+    const known = new Set(baseline.platformAdminImports);
+    const offenders: string[] = [];
+    for (const shell of shells) {
+      const root = path.join(APPS_DIR, shell, 'src');
+      for (const file of sourceFiles(root)) {
+        for (const match of fs
+          .readFileSync(file, 'utf8')
+          .matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) {
+          if (!PLATFORM_ADMIN_SPECIFIER.test(match[1])) continue;
+          const key = `${shell}:${path.relative(root, file)}:${match[1]}`;
+          if (!known.has(key)) offenders.push(key);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});

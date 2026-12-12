@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { HardwareAdapter, ShellRuntime } from './hardware';
+import type { PrintPort } from './printing';
 
 /**
  * What every screen may assume about the machine it is drawn on.
@@ -11,6 +12,8 @@ import type { HardwareAdapter, ShellRuntime } from './hardware';
 export interface PlatformContextValue {
   runtime: ShellRuntime;
   hardware: HardwareAdapter;
+  /** The shell's composed print service; screens choose documents, not transports. */
+  print: PrintPort;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -21,7 +24,7 @@ export interface PlatformProviderProps {
 }
 
 export function PlatformProvider({ value, children }: PlatformProviderProps) {
-  const memoized = useMemo(() => value, [value.runtime, value.hardware]);
+  const memoized = useMemo(() => value, [value.runtime, value.hardware, value.print]);
   return <PlatformContext.Provider value={memoized}>{children}</PlatformContext.Provider>;
 }
 

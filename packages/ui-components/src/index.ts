@@ -157,3 +157,8 @@ export type {
 
 /* Platform contract: what a screen may assume about the shell it runs in. */
 export * from './platform';
+
+/* Screens: one implementation per domain, rendered by every shell. */
+export { PosScreen } from './screens/pos/PosScreen';
+export { salesReducer, useSharedSelector, useSharedDispatch } from './store';
+export type { SharedRootState, SharedDispatch } from './store';

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
-import { client } from '../../lib/api/client';
-import { ApiEndpoints } from '../../lib/api/endpoints';
+import { useSharedDispatch, useSharedSelector } from '../../store/hooks';
+import { client } from '../../platform/api-client';
+import { ApiEndpoints } from '../../platform/endpoints';
 import {
     createOrder,
     openShift,
@@ -9,11 +9,12 @@ import {
     fetchCurrentShift,
     type TenderType,
     type Order,
-} from '../../lib/store/salesSlice';
-import { useT, DigitalReceiptModal, useTenantDisplayName } from '@packages/ui-components';
-import { getCashDrawer } from '../../lib/hardware';
+} from '../../store/salesSlice';
+import { useT } from '../../i18n';
+import { DigitalReceiptModal } from '../../pos/DigitalReceiptModal';
+import { useTenantDisplayName } from '../../tenant';
 import { buildReceiptDocument, resolvePrintSettings, type PrintDocument } from '@packages/domain-printing';
-import { printService } from '../../lib/printing';
+import { useHardware, getPrintService } from '../../platform';
 
 interface CartItem {
     key: string;
@@ -52,14 +53,14 @@ function formatEgp(piasters: number): string {
     return (piasters / 100).toFixed(2);
 }
 
-export function PosRegisterPage() {
+export function PosScreen() {
     // The receipt prints the tenant's resolved name, not a literal: once the
     // license is active that is the licensed name.
     const tenantDisplayName = useTenantDisplayName();
-    const dispatch = useAppDispatch();
-    const currentShift = useAppSelector((s) => s.sales.currentShift);
-    const salesStatus = useAppSelector((s) => s.sales.status);
-    const salesError = useAppSelector((s) => s.sales.error);
+    const dispatch = useSharedDispatch();
+    const currentShift = useSharedSelector((s) => s.sales.currentShift);
+    const salesStatus = useSharedSelector((s) => s.sales.status);
+    const salesError = useSharedSelector((s) => s.sales.error);
 
     const [scanned, setScanned] = useState('');
     const [search, setSearch] = useState('');
@@ -78,6 +79,12 @@ export function PosRegisterPage() {
 
     const barcodeRef = useRef<HTMLInputElement>(null);
     const t = useT();
+    const hardware = useHardware();
+    // One print service for the whole app, composed by the shell's bootstrap.
+    const printService = getPrintService();
+    // Camera scanning only exists where the platform reports it, so the button
+    // is a capability question, not a platform question.
+    const canCameraScan = hardware.capabilities.scanners.includes('camera');
 
     useEffect(() => {
         void dispatch(fetchCurrentShift({}));
@@ -146,6 +153,21 @@ export function PosRegisterPage() {
         },
         [addToCart],
     );
+
+    // Camera scanning where the platform has one. It reuses handleScan, so a
+    // scan is one code path whichever reader produced it.
+    const handleCameraScan = useCallback(async () => {
+        try {
+            const scanner = hardware.createBarcodeScanner();
+            scanner.onScanResult((result) => {
+                void handleScan(result.code);
+                scanner.stopScan();
+            });
+            await scanner.startScan();
+        } catch {
+            // No camera, no permission, no plugin: the till keeps selling.
+        }
+    }, [hardware, handleScan]);
 
     const runSearch = useCallback(async (q: string) => {
         if (!q.trim()) {
@@ -225,7 +247,7 @@ export function PosRegisterPage() {
     // sale; the cashier is prompted to open the drawer manually (Hardware.md §4).
     const pulseDrawer = async () => {
         try {
-            await getCashDrawer().open();
+            await hardware.getCashDrawer().open();
         } catch {
             setDrawerPrompt(true);
         }
@@ -324,6 +346,16 @@ export function PosRegisterPage() {
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => runSearch(search)}>
                             {t('pos.search')}
                         </button>
+                        {canCameraScan && (
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => void handleCameraScan()}
+                                aria-label={t('pos.scanBarcode')}
+                            >
+                                {t('pos.scanBarcode')}
+                            </button>
+                        )}
                     </div>
 
                     {searchResults.length > 0 && (

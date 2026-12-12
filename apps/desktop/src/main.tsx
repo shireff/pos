@@ -5,7 +5,9 @@ import './styles/base.css';
 import '@packages/ui-components/src/styles/index.css';
 import App from './app/App';
 import { store } from './lib/store';
-import { LocaleProvider, ToastProvider } from '@packages/ui-components';
+import { hardware } from './lib/hardware';
+import { printService, settingsFor } from './lib/printing';
+import { LocaleProvider, PlatformProvider, ToastProvider } from '@packages/ui-components';
 import { setLocale } from '@packages/shared-kernel';
 import { desktopStartupProblem } from './bootstrap/startup-gate';
 
@@ -35,9 +37,13 @@ void desktopStartupProblem().then((startupProblem) => {
     <React.StrictMode>
       <Provider store={store}>
         <LocaleProvider locale="ar" onChange={(locale) => setLocale(locale)}>
-          <ToastProvider>
-            <App />
-          </ToastProvider>
+          <PlatformProvider
+            value={{ runtime: hardware.runtime, hardware, print: { print: (doc, settings, options) => printService.print(doc, settings, options), settingsFor } }}
+          >
+            <ToastProvider>
+              <App />
+            </ToastProvider>
+          </PlatformProvider>
         </LocaleProvider>
       </Provider>
     </React.StrictMode>,

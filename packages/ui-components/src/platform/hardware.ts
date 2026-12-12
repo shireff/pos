@@ -34,3 +34,13 @@ export interface HardwareAdapter {
    */
   createBarcodeScanner(input?: HTMLInputElement): BarcodeScanner;
 }
+
+/**
+ * The adapters throw `PrinterNotAvailableError` when a till has no printer.
+ * The shared package must not import the adapter package (it pulls the Tauri
+ * and Capacitor clients in with it), so the check is on the error's name, which
+ * the class sets in its constructor.
+ */
+export function isPrinterNotAvailableError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'PrinterNotAvailableError';
+}

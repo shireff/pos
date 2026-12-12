@@ -1,7 +1,9 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/toolkit';
 import axios from 'axios';
-import { client } from '../api/client';
-import { ApiEndpoints, buildEndpoint } from '../api/endpoints';
+import { client } from '../platform/api-client';
+import { ApiEndpoints, buildEndpoint } from '../platform/endpoints';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 export type TenderType =
     | 'cash'
@@ -112,6 +114,8 @@ const initialState: SalesState = {
     error: null,
 };
 
+// ─── Thunks ───────────────────────────────────────────────────────────────────
+
 export const createOrder = createAsyncThunk<Order, CreateOrderInput, { rejectValue: string }>(
     'sales/createOrder',
     async (input, thunkAPI) => {
@@ -156,7 +160,11 @@ export const processReturn = createAsyncThunk<
 >('sales/processReturn', async ({ orderId, lines, reason, refundApprovalThresholdPiasters }, thunkAPI) => {
     try {
         const endpoint = buildEndpoint(ApiEndpoints.OrderReturn, { id: orderId });
-        const response = await client.post(endpoint, { lines, reason, refundApprovalThresholdPiasters });
+        const response = await client.post(endpoint, {
+            lines,
+            reason,
+            refundApprovalThresholdPiasters,
+        });
         return response.data.data as Order;
     } catch (error) {
         if (axios.isAxiosError(error)) {
@@ -193,7 +201,11 @@ export const openShift = createAsyncThunk<ShiftSession, { branchId: string; cash
     'sales/openShift',
     async ({ branchId, cashierId, openingCashPiasters }, thunkAPI) => {
         try {
-            const response = await client.post(ApiEndpoints.ShiftOpen, { branchId, cashierId, openingCashPiasters });
+            const response = await client.post(ApiEndpoints.ShiftOpen, {
+                branchId,
+                cashierId,
+                openingCashPiasters,
+            });
             return response.data.data as ShiftSession;
         } catch (error) {
             if (axios.isAxiosError(error)) {
@@ -233,7 +245,10 @@ export const closeShift = createAsyncThunk<ShiftSession, { shiftSessionId: strin
     'sales/closeShift',
     async ({ shiftSessionId, closingCashPiasters }, thunkAPI) => {
         try {
-            const response = await client.post(ApiEndpoints.ShiftClose, { shiftSessionId, closingCashPiasters });
+            const response = await client.post(ApiEndpoints.ShiftClose, {
+                shiftSessionId,
+                closingCashPiasters,
+            });
             return response.data.data as ShiftSession;
         } catch (error) {
             if (axios.isAxiosError(error)) {
@@ -246,6 +261,8 @@ export const closeShift = createAsyncThunk<ShiftSession, { shiftSessionId: strin
         }
     },
 );
+
+// ─── Slice ────────────────────────────────────────────────────────────────────
 
 const salesSlice = createSlice({
     name: 'sales',

@@ -6,6 +6,8 @@ export {
   type ApiRuntimeConfig,
 } from './api-client';
 export { ApiEndpoints, buildEndpoint } from './endpoints';
+export { isPrinterNotAvailableError } from './hardware';
+export { configurePrintService, getPrintService, type PrintPort } from './printing';
 export type {
   HardwareAdapter,
   HardwareCapabilities,
