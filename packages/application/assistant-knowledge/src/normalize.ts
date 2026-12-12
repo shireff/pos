@@ -49,7 +49,9 @@ export function unifyArabicLetters(text: string): string {
 export function normalizeText(text: string): string {
   const lowered = text.toLowerCase().normalize('NFKC');
   const unified = unifyArabicLetters(stripArabicDiacritics(lowered)).replace(ARABIC_DIACRITICS_AND_PUNCT, ' ');
-  return unified.replace(/\s+/g, ' ').trim();
+  // Underscores separate words too, so an error code like BACKUP_INTEGRITY_CHECK_FAILED
+  // compares equal to "backup integrity check failed".
+  return unified.replace(/[\s_]+/g, ' ').trim();
 }
 
 function stripArabicPrefix(token: string): string {
