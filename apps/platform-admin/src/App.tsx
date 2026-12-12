@@ -53,6 +53,7 @@ export default function App() {
 // ─── Sign in (password, then mandatory TOTP) ─────────────────────────────────
 
 function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void }) {
+  const { t } = useLocale();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -94,15 +95,12 @@ function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void })
   return (
     <main className="centered">
       <form className="card narrow" onSubmit={challengeToken ? submitCode : submitPassword}>
-        <h1>Master panel</h1>
-        <p className="muted">
-          Vendor access only. This is a separate sign-in from any client account, and a client
-          token is refused here.
-        </p>
+        <h1>{t('admin.panel.title')}</h1>
+        <p className="muted">{t('admin.signin.vendorOnly')}</p>
 
         {challengeToken ? (
           <>
-            <label htmlFor="code">Authenticator code</label>
+            <label htmlFor="code">{t('admin.signin.code')}</label>
             <input
               id="code"
               value={code}
@@ -115,7 +113,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void })
           </>
         ) : (
           <>
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">{t('admin.signin.email')}</label>
             <input
               id="email"
               type="email"
@@ -123,7 +121,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void })
               onChange={(event) => setEmail(event.target.value)}
               autoFocus
             />
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{t('admin.signin.password')}</label>
             <input
               id="password"
               type="password"
@@ -140,7 +138,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (session: AdminSession) => void })
         )}
 
         <button type="submit" disabled={busy || (challengeToken ? code.length < 6 : !email || !password)}>
-          {busy ? 'Working…' : challengeToken ? 'Verify' : 'Continue'}
+          {busy ? t('admin.signin.working') : challengeToken ? t('admin.signin.verify') : t('admin.signin.continue')}
         </button>
       </form>
     </main>
@@ -217,6 +215,7 @@ function Panel({ session, onSignOut }: { session: AdminSession; onSignOut: () =>
 }
 
 function ClientList({ onSelect }: { onSelect: (companyId: string) => void }) {
+  const { t } = useLocale();
   const [clients, setClients] = useState<ClientView[]>([]);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
@@ -238,9 +237,9 @@ function ClientList({ onSelect }: { onSelect: (companyId: string) => void }) {
   return (
     <section>
       <div className="row">
-        <h2>Clients</h2>
+        <h2>{t('admin.clients.title')}</h2>
         <input
-          placeholder="Search by name"
+          placeholder={t('admin.clients.search')}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -249,11 +248,11 @@ function ClientList({ onSelect }: { onSelect: (companyId: string) => void }) {
       <table>
         <thead>
           <tr>
-            <th>Client</th>
-            <th>Status</th>
-            <th>Entitlement</th>
-            <th>POS</th>
-            <th>Provisioning</th>
+            <th>{t('admin.clients.col.client')}</th>
+            <th>{t('admin.common.status')}</th>
+            <th>{t('admin.clients.col.entitlement')}</th>
+            <th>{t('admin.common.pos')}</th>
+            <th>{t('admin.clients.col.provisioning')}</th>
           </tr>
         </thead>
         <tbody>
@@ -272,21 +271,22 @@ function ClientList({ onSelect }: { onSelect: (companyId: string) => void }) {
               </td>
               <td>
                 {client.tenant.provisioningComplete ? (
-                  <span className="ok">complete</span>
+                  <span className="ok">{t('admin.clients.complete')}</span>
                 ) : (
-                  <span className="warn">incomplete</span>
+                  <span className="warn">{t('admin.clients.incomplete')}</span>
                 )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      {clients.length === 0 && <p className="muted">No clients yet.</p>}
+      {clients.length === 0 && <p className="muted">{t('admin.clients.empty')}</p>}
     </section>
   );
 }
 
 function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => void }) {
+  const { t } = useLocale();
   const [client, setClient] = useState<ClientView | null>(null);
   const [printing, setPrinting] = useState<PrintSettingsSection | null>(null);
   const [health, setHealth] = useState<ClientHealth | null>(null);
@@ -315,7 +315,7 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
   }, [reload]);
 
   if (error) return <p className="error">{error.message}</p>;
-  if (!client) return <p className="muted">Loading…</p>;
+  if (!client) return <p className="muted">{t('admin.common.loading')}</p>;
 
   return (
     <section>
@@ -328,7 +328,7 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
 
       <div className="grid">
         <div className="card">
-          <h3>Licence</h3>
+          <h3>{t('admin.client.licence')}</h3>
           <p>
             Status <strong>{client.subscription.status}</strong> · entitlement{' '}
             <strong>{client.subscription.entitlement}</strong>
@@ -356,7 +356,7 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
         />
 
         <div className="card">
-          <h3>Printing</h3>
+          <h3>{t('admin.client.printing')}</h3>
           {printing ? (
             printing.status === 'pending-print-lane' ? (
               <p className="muted">
@@ -371,12 +371,12 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
               ))
             )
           ) : (
-            <p className="muted">Loading…</p>
+            <p className="muted">{t('admin.common.loading')}</p>
           )}
         </div>
 
         <div className="card">
-          <h3>Invoice layout</h3>
+          <h3>{t('admin.client.layout')}</h3>
           <p className="muted small">
             The words, the lines and the sizes this client prints. Edited here for this client
             only; the same layout can be edited on the client's own machine as a file.
@@ -387,21 +387,21 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
         </div>
 
         <div className="card">
-          <h3>Health</h3>
+          <h3>{t('admin.client.health')}</h3>
           {health ? (
             <>
               <p>
-                {health.reachable ? <span className="ok">reachable</span> : <span className="warn">not seen recently</span>}
+                {health.reachable ? <span className="ok">{t('admin.client.reachable')}</span>: <span className="warn">{t('admin.client.notSeen')}</span>}
               </p>
               <p className="muted small">Last seen {health.lastSeenAt ?? 'never'}</p>
               <p className="muted small">Last sync {health.lastSyncedAt ?? 'never'}</p>
               <p className="muted small">
                 Version {health.version ?? 'unreported'} · {health.activeTerminals} terminals
               </p>
-              <p className="muted small">Read-only: nothing here can change the client's data.</p>
+              <p className="muted small">{t('admin.client.readOnly')}</p>
             </>
           ) : (
-            <p className="muted">Loading…</p>
+            <p className="muted">{t('admin.common.loading')}</p>
           )}
         </div>
 
@@ -434,6 +434,7 @@ function ClientBackupCard({
   clientName: string;
   onNotice: (message: string) => void;
 }) {
+  const { t } = useLocale();
   const [backup, setBackup] = useState<ClientBackup | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [reason, setReason] = useState('');
@@ -455,7 +456,7 @@ function ClientBackupCard({
     void load();
   }, [load]);
 
-  const withReason = async (action: () => Promise<string>) => {
+  const withReason = async (action: () =>Promise<string>) => {
     if (!reason.trim()) {
       setError({ code: 'REASON_REQUIRED', message: 'Write a reason first: it is recorded against your account.' });
       return;
@@ -476,8 +477,8 @@ function ClientBackupCard({
     withReason(async () => {
       const run = await triggerClientBackup(companyId, reason.trim());
       return run.ok
-        ? `Backup written: ${(run.rowCount ?? 0).toLocaleString()} rows.`
-        : `The backup did not finish: ${run.error ?? 'unknown error'}`;
+        ? t('admin.backup.written', { rows: (run.rowCount ?? 0).toLocaleString() })
+        : t('admin.backup.failed', { reason: run.error ?? t('admin.common.unknownError') });
     });
 
   const handleDownload = () => {
@@ -496,24 +497,28 @@ function ClientBackupCard({
       });
       setRestoreOpen(false);
       setConfirmId('');
-      return `Restored ${result.restoredRows.toLocaleString()} rows from the ${result.generation} backup written ${new Date(result.createdAt).toLocaleString()}.`;
+      return t('admin.backup.restored', {
+        rows: result.restoredRows.toLocaleString(),
+        generation: result.generation,
+        when: new Date(result.createdAt).toLocaleString(),
+      });
     });
 
   const header = backup?.file.header ?? null;
 
   return (
     <div className="card">
-      <h3>Backup</h3>
+      <h3>{t('admin.backup.title')}</h3>
       {error && <p className="error">{error.message}</p>}
       {!backup ? (
-        <p className="muted">Loading…</p>
+        <p className="muted">{t('admin.common.loading')}</p>
       ) : (
         <>
           {backup.file.exists && header ? (
             <>
               <p>
                 Written <strong>{new Date(header.createdAt).toLocaleString()}</strong>
-                {backup.file.damaged ? <span className="error"> · damaged</span> : null}
+                {backup.file.damaged ? <span className="error">{t('admin.backup.damaged')}</span> : null}
               </p>
               <p className="muted small">
                 {header.rowCount.toLocaleString()} rows · {(backup.file.sizeBytes / 1024).toFixed(0)} KB · because of{' '}
@@ -521,7 +526,7 @@ function ClientBackupCard({
               </p>
             </>
           ) : (
-            <p className="muted">No backup on the server yet.</p>
+            <p className="muted">{t('admin.backup.none')}</p>
           )}
           {backup.lastRun && !backup.lastRun.ok && (
             <p className="warn small">Last attempt failed: {backup.lastRun.error ?? 'unknown error'}</p>
@@ -534,16 +539,16 @@ function ClientBackupCard({
             Previous generation:{' '}
             {backup.previous.exists && backup.previous.header
               ? `${new Date(backup.previous.header.createdAt).toLocaleString()} · ${backup.previous.header.rowCount.toLocaleString()} rows`
-              : 'none yet'}
+              : t('admin.backup.noneYet')}
           </p>
           <p className="muted small">Daily at {backup.settings.dailyAt}</p>
 
-          <label htmlFor="backup-reason">Reason (recorded)</label>
+          <label htmlFor="backup-reason">{t('admin.backup.reason')}</label>
           <input
             id="backup-reason"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Why this action is being taken"
+            placeholder={t('admin.backup.reasonPlaceholder')}
           />
 
           <div className="row" style={{ marginTop: 8 }}>
@@ -568,16 +573,16 @@ function ClientBackupCard({
                 This replaces {clientName}&apos;s live data on the server with the backup. Type the client id to
                 confirm.
               </p>
-              <label htmlFor="backup-generation">Which generation</label>
+              <label htmlFor="backup-generation">{t('admin.backup.generation')}</label>
               <select
                 id="backup-generation"
                 value={generation}
                 onChange={(event) => setGeneration(event.target.value as 'current' | 'previous')}
               >
-                <option value="current">Current</option>
-                <option value="previous">Previous</option>
+                <option value="current">{t('admin.backup.current')}</option>
+                <option value="previous">{t('admin.backup.previous')}</option>
               </select>
-              <label htmlFor="backup-confirm-id">Client id</label>
+              <label htmlFor="backup-confirm-id">{t('admin.backup.clientId')}</label>
               <input
                 id="backup-confirm-id"
                 value={confirmId}
@@ -591,7 +596,7 @@ function ClientBackupCard({
                   disabled={busy || confirmId.trim() !== companyId}
                   onClick={handleRestore}
                 >
-                  {busy ? 'Restoring…' : 'Restore this client'}
+                  {busy ? t('admin.backup.restoring') : t('admin.backup.restore')}
                 </button>
                 <button className="ghost" onClick={() => setRestoreOpen(false)}>
                   Cancel
@@ -606,6 +611,7 @@ function ClientBackupCard({
 }
 
 function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (message: string) => void }) {
+  const { t } = useLocale();
   const [allowed, setAllowed] = useState(String(client.posTerminals.allowedPosTerminals));
   const [multiple, setMultiple] = useState(client.posTerminals.allowMultiplePos);
   const [reason, setReason] = useState('');
@@ -630,8 +636,8 @@ function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (mess
       setReason('');
       onSaved(
         result.changed
-          ? `Point-of-sale limit saved: ${result.posTerminals.effectivePosTerminals} terminal(s).`
-          : 'No change.',
+          ? t('admin.pos.saved', { count: result.posTerminals.effectivePosTerminals })
+          : t('admin.pos.noChange'),
       );
     } catch (caught) {
       setError(toApiError(caught));
@@ -642,12 +648,12 @@ function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (mess
 
   return (
     <form className="card" onSubmit={save}>
-      <h3>Points of sale</h3>
+      <h3>{t('admin.pos.title')}</h3>
       <p className="muted small">
         {client.posTerminals.registered} registered · {client.posTerminals.effectivePosTerminals}{' '}
         permitted · source: {client.posTerminals.source}
       </p>
-      <label htmlFor="allowed">Allowed terminals</label>
+      <label htmlFor="allowed">{t('admin.pos.allowed')}</label>
       <input
         id="allowed"
         type="number"
@@ -659,7 +665,7 @@ function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (mess
         <input type="checkbox" checked={multiple} onChange={(event) => setMultiple(event.target.checked)} />
         May run more than one point of sale
       </label>
-      <label htmlFor="reason">Reason (required, audited)</label>
+      <label htmlFor="reason">{t('admin.pos.reason')}</label>
       <input id="reason" value={reason} onChange={(event) => setReason(event.target.value)} />
       {error && (
         <p className="error">
@@ -667,7 +673,7 @@ function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (mess
         </p>
       )}
       <button type="submit" disabled={busy || reason.trim().length === 0 || Number(allowed) < 1}>
-        {busy ? 'Saving…' : 'Save limit'}
+        {busy ? t('admin.common.saving') : t('admin.pos.save')}
       </button>
     </form>
   );
@@ -689,6 +695,7 @@ function SettingsCard({
   companyId: string;
   onSaved: (message: string) => void;
 }) {
+  const { t } = useLocale();
   const [settings, setSettings] = useState<ClientSetting[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -709,8 +716,11 @@ function SettingsCard({
   const change = async (setting: ClientSetting, next: boolean) => {
     const reason = window.prompt(
       setting.platformGate
-        ? `Why is "${setting.label}" being ${next ? 'allowed' : 'withdrawn'} for this client?`
-        : `Why is "${setting.label}" being changed?`,
+        ? t('admin.settings.whyToggle', {
+            label: setting.label,
+            state: t(next ? 'admin.settings.allowed' : 'admin.settings.withdrawn'),
+          })
+        : t('admin.settings.why', { label: setting.label }),
     );
     if (!reason) return;
 
@@ -720,8 +730,11 @@ function SettingsCard({
       await reload();
       onSaved(
         setting.platformGate
-          ? `${setting.label}: ${next ? 'allowed' : 'withdrawn'} for this client.`
-          : `${setting.label} set to ${next ? 'on' : 'off'}.`,
+          ? t('admin.settings.noticeToggle', {
+              label: setting.label,
+              state: t(next ? 'admin.settings.allowed' : 'admin.settings.withdrawn'),
+            })
+          : t('admin.settings.notice', { label: setting.label, state: t(next ? 'admin.settings.on' : 'admin.settings.off') }),
       );
     } catch (caught) {
       setError(toApiError(caught));
@@ -732,9 +745,9 @@ function SettingsCard({
 
   return (
     <div className="card settings">
-      <h3>Features and settings</h3>
+      <h3>{t('admin.settings.title')}</h3>
       {error && <p className="error">{error.message}</p>}
-      {settings.length === 0 && <p className="muted">Loading…</p>}
+      {settings.length === 0 && <p className="muted">{t('admin.common.loading')}</p>}
       {settings.map((setting) => {
         const granted = setting.platformGate ? !setting.blockedByPlatform : true;
         const switchValue = setting.platformGate ? granted : setting.value === true;
@@ -746,9 +759,9 @@ function SettingsCard({
               <p className="muted small">
                 {setting.platformGate ? (
                   granted ? (
-                    <span className="ok">allowed for this client</span>
+                    <span className="ok">{t('admin.settings.allowed')}</span>
                   ) : (
-                    <span className="warn">not allowed — the client cannot turn it on</span>
+                    <span className="warn">{t('admin.settings.withheld')}</span>
                   )
                 ) : (
                   <>
@@ -764,7 +777,7 @@ function SettingsCard({
                 disabled={busyKey === setting.key}
                 onChange={(event) => void change(setting, event.target.checked)}
               />
-              <span>{setting.platformGate ? 'Allowed' : 'On'}</span>
+              <span>{setting.platformGate ? t('admin.settings.allowedShort') : t('admin.settings.on')}</span>
             </label>
           </div>
         );
@@ -781,13 +794,21 @@ function SettingsCard({
  * an admin or a head cashier — one role, one set of permissions — so it is shown
  * with both names rather than given a second row.
  */
-function roleLabel(name: string): string {
-  if (name === 'Company Administrator') return 'Admin (head cashier)';
-  if (name === 'Owner') return 'Owner';
-  if (name === 'Cashier') return 'Cashier';
+/**
+ * The role's name as the operator reads it.
+ *
+ * The names the API sends are data, not copy: they are matched here and only the
+ * label is translated, so a translated name can never stop matching the role it
+ * belongs to.
+ */
+function roleLabel(name: string, t: (key: string) => string): string {
+  if (name === 'Company Administrator') return t('admin.role.headCashier');
+  if (name === 'Owner') return t('admin.role.owner');
+  if (name === 'Cashier') return t('admin.role.cashier');
   return name;
 }
 
+/** The roles in the order the picker shows them, by their canonical names. */
 const ROLE_ORDER = ['Owner', 'Company Administrator', 'Cashier'];
 
 function sortRoles(roles: ClientRole[]): ClientRole[] {
@@ -809,6 +830,7 @@ function sortRoles(roles: ClientRole[]): ClientRole[] {
  * assignment, so a demotion demotes.
  */
 function UsersCard({ companyId }: { companyId: string }) {
+  const { t } = useLocale();
   const [users, setUsers] = useState<ClientUser[]>([]);
   const [roles, setRoles] = useState<ClientRole[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
@@ -835,7 +857,10 @@ function UsersCard({ companyId }: { companyId: string }) {
   const changeRole = async (user: ClientUser, roleId: string) => {
     const role = roles.find((candidate) => candidate.id === roleId);
     const reason = window.prompt(
-      `Why is ${user.name} becoming ${role ? roleLabel(role.name) : 'this role'}?`,
+      t('admin.users.whyRole', {
+        name: user.name,
+        role: role ? roleLabel(role.name, t) : t('admin.users.thisRole'),
+      }),
     );
     if (!reason) return;
 
@@ -843,7 +868,12 @@ function UsersCard({ companyId }: { companyId: string }) {
     try {
       await changeClientUserRole(companyId, user.id, { roleId, reason });
       await reload();
-      setNotice(`${user.name} is now ${role ? roleLabel(role.name) : 'updated'}.`);
+      setNotice(
+        t('admin.users.roleChanged', {
+          name: user.name,
+          role: role ? roleLabel(role.name, t) : t('admin.users.updated'),
+        }),
+      );
     } catch (caught) {
       setError(toApiError(caught));
     } finally {
@@ -855,7 +885,10 @@ function UsersCard({ companyId }: { companyId: string }) {
     event.preventDefault();
     const role = roles.find((candidate) => candidate.id === form.roleId);
     const reason = window.prompt(
-      `Why is ${form.name || 'this user'} being added as ${role ? roleLabel(role.name) : 'a user'}?`,
+      t('admin.users.whyAdd', {
+        name: form.name || t('admin.users.thisUser'),
+        role: role ? roleLabel(role.name, t) : t('admin.users.aUser'),
+      }),
     );
     if (!reason) return;
 
@@ -865,7 +898,7 @@ function UsersCard({ companyId }: { companyId: string }) {
       setForm({ name: '', email: '', phone: '', password: '', roleId: '' });
       setAdding(false);
       await reload();
-      setNotice('User added.');
+      setNotice(t('admin.users.added'));
     } catch (caught) {
       setError(toApiError(caught));
     } finally {
@@ -876,9 +909,9 @@ function UsersCard({ companyId }: { companyId: string }) {
   return (
     <div className="card settings">
       <div className="row">
-        <h3>Users</h3>
+        <h3>{t('admin.users.title')}</h3>
         <button className="ghost" onClick={() => setAdding((value) => !value)}>
-          {adding ? 'Cancel' : 'Add user'}
+          {adding ? t('admin.common.cancel') : t('admin.users.add')}
         </button>
       </div>
 
@@ -889,15 +922,15 @@ function UsersCard({ companyId }: { companyId: string }) {
       )}
       {notice && <p className="ok">{notice}</p>}
 
-      {users.length === 0 && <p className="muted">No users yet.</p>}
+      {users.length === 0 && <p className="muted">{t('admin.users.empty')}</p>}
 
       {users.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>User</th>
-              <th>Role</th>
-              <th>Status</th>
+              <th>{t('admin.users.col.user')}</th>
+              <th>{t('admin.users.col.role')}</th>
+              <th>{t('admin.common.status')}</th>
             </tr>
           </thead>
           <tbody>
@@ -915,12 +948,12 @@ function UsersCard({ companyId }: { companyId: string }) {
                   >
                     {roles.map((role) => (
                       <option key={role.id} value={role.id}>
-                        {roleLabel(role.name)}
+                        {roleLabel(role.name, t)}
                       </option>
                     ))}
                   </select>
                 </td>
-                <td>{user.isActive ? <span className="ok">active</span> : <span className="warn">inactive</span>}</td>
+                <td>{user.isActive ? <span className="ok">{t('admin.users.active')}</span>: <span className="warn">{t('admin.users.inactive')}</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -931,7 +964,7 @@ function UsersCard({ companyId }: { companyId: string }) {
         <form onSubmit={submit} style={{ marginBlockStart: '12px' }}>
           <div className="user-form">
             <div>
-              <label htmlFor="user-name">Name</label>
+              <label htmlFor="user-name">{t('admin.users.name')}</label>
               <input
                 id="user-name"
                 value={form.name}
@@ -939,7 +972,7 @@ function UsersCard({ companyId }: { companyId: string }) {
               />
             </div>
             <div>
-              <label htmlFor="user-email">Email</label>
+              <label htmlFor="user-email">{t('admin.signin.email')}</label>
               <input
                 id="user-email"
                 type="email"
@@ -948,7 +981,7 @@ function UsersCard({ companyId }: { companyId: string }) {
               />
             </div>
             <div>
-              <label htmlFor="user-phone">Phone (optional)</label>
+              <label htmlFor="user-phone">{t('admin.users.phone')}</label>
               <input
                 id="user-phone"
                 value={form.phone}
@@ -956,7 +989,7 @@ function UsersCard({ companyId }: { companyId: string }) {
               />
             </div>
             <div>
-              <label htmlFor="user-password">Initial password</label>
+              <label htmlFor="user-password">{t('admin.users.password')}</label>
               <input
                 id="user-password"
                 type="password"
@@ -965,16 +998,16 @@ function UsersCard({ companyId }: { companyId: string }) {
               />
             </div>
             <div>
-              <label htmlFor="user-role">What is this user?</label>
+              <label htmlFor="user-role">{t('admin.users.roleQuestion')}</label>
               <select
                 id="user-role"
                 value={form.roleId}
                 onChange={(event) => setForm({ ...form, roleId: event.target.value })}
               >
-                <option value="">Choose a role…</option>
+                <option value="">{t('admin.users.chooseRole')}</option>
                 {roles.map((role) => (
                   <option key={role.id} value={role.id}>
-                    {roleLabel(role.name)}
+                    {roleLabel(role.name, t)}
                   </option>
                 ))}
               </select>
@@ -999,6 +1032,7 @@ function UsersCard({ companyId }: { companyId: string }) {
 }
 
 function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => void }) {
+  const { t } = useLocale();
   const [licenses, setLicenses] = useState<LicenseView[]>([]);
   const [status, setStatus] = useState('pending');
   const [error, setError] = useState<ApiError | null>(null);
@@ -1017,7 +1051,7 @@ function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => v
     void reload();
   }, [reload]);
 
-  const act = async (action: () => Promise<LicenseView>, message: string) => {
+  const act = async (action: () =>Promise<LicenseView>, message: string) => {
     try {
       await action();
       setNotice(message);
@@ -1030,14 +1064,14 @@ function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => v
   return (
     <section>
       <div className="row">
-        <h2>Licences</h2>
+        <h2>{t('admin.licences.title')}</h2>
         <select value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">All</option>
-          <option value="pending">Pending</option>
-          <option value="active">Active</option>
-          <option value="suspended">Suspended</option>
-          <option value="expired">Expired</option>
-          <option value="revoked">Revoked</option>
+          <option value="">{t('admin.licences.all')}</option>
+          <option value="pending">{t('admin.licences.pending')}</option>
+          <option value="active">{t('admin.licences.active')}</option>
+          <option value="suspended">{t('admin.licences.suspended')}</option>
+          <option value="expired">{t('admin.licences.expired')}</option>
+          <option value="revoked">{t('admin.licences.revoked')}</option>
         </select>
       </div>
 
@@ -1051,11 +1085,11 @@ function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => v
       <table>
         <thead>
           <tr>
-            <th>Number</th>
-            <th>Name</th>
-            <th>Status</th>
-            <th>POS</th>
-            <th>Valid to</th>
+            <th>{t('admin.licences.col.number')}</th>
+            <th>{t('admin.licences.col.name')}</th>
+            <th>{t('admin.common.status')}</th>
+            <th>{t('admin.common.pos')}</th>
+            <th>{t('admin.licences.validTo')}</th>
             <th />
           </tr>
         </thead>
@@ -1069,7 +1103,7 @@ function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => v
                 {license.licenseName ?? '—'}
                 <div className="muted small">
                   <a href="#" onClick={(event) => { event.preventDefault(); onOpenClient(license.companyId); }}>
-                    open client
+                    {t('admin.clients.open')}
                   </a>
                 </div>
               </td>
@@ -1086,38 +1120,44 @@ function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => v
                   <button
                     onClick={() =>
                       act(
-                        () => approveLicense(license.id, { reason: 'approved in master panel' }),
-                        `Licence ${license.licenseNumber} approved.`,
+                        () => approveLicense(license.id, { reason: t('admin.licences.approvedInPanel') }),
+                        t('admin.licences.approvedMessage', { number: license.licenseNumber }),
                       )
                     }
                   >
-                    Approve
+                    {t('admin.licences.approve')}
                   </button>
                 )}
                 {license.status === 'active' && (
                   <button
                     className="ghost"
                     onClick={() => {
-                      const reason = window.prompt('Reason for suspending this licence?');
+                      const reason = window.prompt(t('admin.licences.suspendReason'));
                       if (reason) {
-                        void act(() => suspendLicense(license.id, reason), `Licence ${license.licenseNumber} suspended.`);
+                        void act(
+                          () => suspendLicense(license.id, reason),
+                          t('admin.licences.suspendedMessage', { number: license.licenseNumber }),
+                        );
                       }
                     }}
                   >
-                    Suspend
+                    {t('admin.licences.suspend')}
                   </button>
                 )}
                 {license.status !== 'revoked' && (
                   <button
                     className="danger"
                     onClick={() => {
-                      const reason = window.prompt('Reason for revoking this licence? This is terminal.');
+                      const reason = window.prompt(t('admin.licences.revokeReason'));
                       if (reason) {
-                        void act(() => revokeLicense(license.id, reason), `Licence ${license.licenseNumber} revoked.`);
+                        void act(
+                          () => revokeLicense(license.id, reason),
+                          t('admin.licences.revokedMessage', { number: license.licenseNumber }),
+                        );
                       }
                     }}
                   >
-                    Revoke
+                    {t('admin.licences.revoke')}
                   </button>
                 )}
               </td>
@@ -1125,7 +1165,7 @@ function LicenceQueue({ onOpenClient }: { onOpenClient: (companyId: string) => v
           ))}
         </tbody>
       </table>
-      {licenses.length === 0 && <p className="muted">Nothing in this state.</p>}
+      {licenses.length === 0 && <p className="muted">{t('admin.licences.empty')}</p>}
     </section>
   );
 }

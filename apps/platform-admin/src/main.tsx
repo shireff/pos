@@ -22,11 +22,9 @@ function storedLocale(): 'ar' | 'en' {
   } catch {
     // A browser that refuses storage still gets a language for this session.
   }
-  // Arabic is the product default and the target here. It is not the default
-  // yet because the panel's screens are still being moved onto the dictionary:
-  // an Arabic shell around English cards is worse than an English panel. This
-  // line flips to 'ar' in the patch that finishes the screens.
-  return 'en';
+  // Arabic is the product's primary language, and the panel opens in it: every
+  // screen reads the same dictionary the till does.
+  return 'ar';
 }
 
 function Root(): JSX.Element {
