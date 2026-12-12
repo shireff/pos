@@ -53,6 +53,28 @@ export function describeVoucher(voucher: Voucher): string {
   return `${voucher.seriesNumber} - ${voucher.partyName} - ${formatPiasters(voucher.amountPiasters)}`;
 }
 
+/**
+ * The two chips on the payment form that are not expense categories.
+ *
+ * Rent paid three months ahead and a deposit paid are assets, not costs, so they
+ * cannot be categories: they pick 116 مصروفات مدفوعة مقدماً and 117 أمانات مدفوعة
+ * by purpose. The chip id says which, and nothing else on the form changes.
+ */
+export const PURPOSE_CHIP_PREPAID = 'purpose:prepaid_expense';
+export const PURPOSE_CHIP_DEPOSIT = 'purpose:deposit_paid';
+
+/** Whether the chosen chip is a purpose rather than one of the shop's categories. */
+export function isPurposeChip(id: string | null): boolean {
+  return id !== null && id.startsWith('purpose:');
+}
+
+/** The purpose a chip stands for, or null when the chip is a category. */
+export function purposeOf(id: string | null): 'prepaid_expense' | 'deposit_paid' | null {
+  if (id === PURPOSE_CHIP_PREPAID) return 'prepaid_expense';
+  if (id === PURPOSE_CHIP_DEPOSIT) return 'deposit_paid';
+  return null;
+}
+
 /** The chips, in the order the shop seeded them, with the owner's additions after. */
 export function categoryChips(
   categories: readonly ExpenseCategory[],

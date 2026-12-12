@@ -52,11 +52,26 @@ export const RecordSupplierPaymentSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
-export const ApplySupplierCreditNoteSchema = z.object({
-  amountPiasters: z.number().int().positive('Amount must be positive'),
-  referenceNumber: z.string().optional().nullable(),
-  reason: z.string().min(1, 'Reason is required'),
-});
+export const ApplySupplierCreditNoteSchema = z
+  .object({
+    amountPiasters: z.number().int().positive('Amount must be positive'),
+    /**
+     * The tax inside the note, when the note states it. A note that states none is
+     * a net return: the whole amount came off the goods.
+     */
+    taxAmountPiasters: z.number().int().nonnegative().optional(),
+    referenceNumber: z.string().optional().nullable(),
+    /**
+     * The branch the return belongs to, so it shows in that branch's report.
+     * Omitted means the branch this session is signed in to.
+     */
+    branchId: z.string().min(1).optional().nullable(),
+    reason: z.string().min(1, 'Reason is required'),
+  })
+  .refine((value) => (value.taxAmountPiasters ?? 0) <= value.amountPiasters, {
+    message: 'The tax inside a credit note cannot exceed the note',
+    path: ['taxAmountPiasters'],
+  });
 
 export const SearchSuppliersSchema = z.object({
   query: z.string().optional(),

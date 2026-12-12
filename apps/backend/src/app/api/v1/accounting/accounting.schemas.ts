@@ -26,6 +26,11 @@ export const VoucherBodySchema = z.object({
   cashAccountId: z.string().nullish(),
   contraAccountId: z.string().nullish(),
   expenseCategoryId: z.string().nullish(),
+  /**
+   * A payment that is not an expense: rent paid ahead (116) or a deposit paid (117).
+   * Sent instead of a category, never with one.
+   */
+  purpose: z.enum(['prepaid_expense', 'deposit_paid']).nullish(),
   /** The person who authorised it. Defaults to the caller when omitted. */
   approvedByUserId: z.string().min(1).optional(),
 });

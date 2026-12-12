@@ -236,6 +236,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '059_catalog_product_unit_factor',
     note: 'Widens product_units.conversion_factor_to_base from int to int-or-double, so a product unit can be half a kilo or a gram; the floor stays above zero.',
   },
+  {
+    name: '060_customer_credit_terms',
+    note: 'Declares customers.credit_terms_days, the terms a shop gave a customer, so a charge due date comes from the agreement instead of being null; an existing customer reads as zero, which is cash terms.',
+  },
 ];
 
 /**

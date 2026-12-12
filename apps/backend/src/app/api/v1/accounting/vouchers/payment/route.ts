@@ -28,6 +28,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       cashAccountId: parsed.data.cashAccountId ?? null,
       contraAccountId: parsed.data.contraAccountId ?? null,
       expenseCategoryId: parsed.data.expenseCategoryId ?? null,
+      purpose: parsed.data.purpose ?? null,
       createdByUserId: actorId,
       approvedByUserId: parsed.data.approvedByUserId ?? actorId,
     });

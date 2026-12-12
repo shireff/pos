@@ -232,13 +232,28 @@ export class ProductVariant {
   }
 
   public updatePrice(pricePiasters: number): void {
-    if (pricePiasters < 0) throw new Error('Price cannot be negative');
+    if (!Number.isInteger(pricePiasters) || pricePiasters < 0) {
+      throw new Error('pricePiasters must be a whole number of piasters, zero or more');
+    }
     this._pricePiasters = pricePiasters;
   }
 
   public updateCost(costPiasters: number): void {
-    if (costPiasters < 0) throw new Error('Cost cannot be negative');
+    if (!Number.isInteger(costPiasters) || costPiasters < 0) {
+      throw new Error('costPiasters must be a whole number of piasters, zero or more');
+    }
     this._costPiasters = costPiasters;
+  }
+
+  /**
+   * Size, colour and whatever else the shop sells this variant by.
+   *
+   * Held as a plain map of names to values because a trade's axes are its own:
+   * clothing has size and colour, a phone has storage and colour, a bakery has
+   * weight. Naming them here would make the model fit one trade and refuse the next.
+   */
+  public setAttributes(attributes: AttributeMap): void {
+    this._attributesJson = { ...attributes };
   }
 
   public assignBarcode(barcode: string): void {

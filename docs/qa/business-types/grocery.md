@@ -61,6 +61,30 @@ credit after the sale and the return, and every report answered.
 - A refused body said "Invalid input; Invalid input" and named no field. Proof: the
   purchase order above now answers `lines.0.unitId: Invalid input`.
 
+## Defects open, found on the second half of the day
+
+1. **A discount the shop sets up never reaches the sale.** POST /api/v1/discount-rules
+   now stores the rule (it used to answer 500 "Document failed validation" because
+   it wrote null into `valid_from`, which the validator requires), but a sale that
+   passes `discountRuleIds` comes back with `discountTotalPiasters: 0`,
+   `subtotalPiasters: 3500` and full price charged. The order the API returns does
+   not even carry the rule ids, so nothing on the sale says a discount was meant to
+   apply. Repro: create a cart rule, 10% with a 1,000 minimum, then sell one unit at
+   3,500 naming that rule; the total stays 3,500.
+   Cause, located: `CreateSaleCommand` calls
+   `DiscountEngine.evaluateLineItemDiscounts` only
+   (packages/application/sales/src/use-cases/index.ts:363-385), so a rule of type
+   `cart` — which is what a shop's "10% off the bill" is — is filtered in and then
+   never evaluated. `DiscountEngine.evaluateCartDiscounts` exists
+   (packages/domain/promotions/src/domain-services/index.ts:143) and nothing calls
+   it on the sale path. The fix is to evaluate cart rules against the subtotal
+   after line discounts and add the result to the order's discount total, with a
+   test that a 10% cart rule on a 3,500 sale charges 3,150 and that the ledger
+   posts the discount, not only the sale.
+2. **A voided sale is not reflected in what the till shows** until the shift is
+   read: the void is accepted and the order is marked voided, but the shift's cash
+   report and the ledger are the next thing to check. Not yet driven to the end.
+
 ## Still to drive for this type
 
 Discounts and coupons, a voided sale, a sale on credit, a weighed line, the shift

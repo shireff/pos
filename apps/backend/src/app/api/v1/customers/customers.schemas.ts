@@ -30,11 +30,14 @@ export const BuyerIdentitySchema = z.object({
   address: BuyerAddressSchema.optional().nullable(),
 });
 
+const creditTermsDays = z.number().int().nonnegative().optional();
+
 export const CreateCustomerSchema = z.object({
   name: z.string().min(1, t('validation.nameRequired')),
   phone: z.string().min(1, t('validation.phoneRequired')),
   email: z.string().email(t('validation.email')).optional().nullable(),
   creditLimitPiasters: z.number().int().nonnegative(t('validation.creditLimitNonNegative')).optional(),
+  creditTermsDays,
   notes: z.string().optional().nullable(),
   taxIdentity: BuyerIdentitySchema.optional().nullable(),
 });

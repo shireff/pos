@@ -8,3 +8,4 @@ export * from './shift-ref';
 export * from './monthly-rollup-job';
 export * from './scheduled-delivery.service';
 export * from './reports';
+export * from './reports/customer-ageing.report';

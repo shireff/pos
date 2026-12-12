@@ -1,4 +1,4 @@
-import { getCompanyId } from '../../../../../../lib/auth';
+import { getBranchId, getCompanyId } from '../../../../../../lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { ApplySupplierCreditNoteCommand } from '@packages/application-purchasing';
 import { assertSuppliersPermission } from '../../../../../../lib/suppliers-permissions';
@@ -8,6 +8,8 @@ import {
   MongoSupplierLedgerEntryRepository,
 } from '@packages/infrastructure-mongodb';
 import { ApplySupplierCreditNoteSchema } from '../../suppliers.schemas';
+import { getAccountingDeps } from '../../../../../../lib/accounting-deps';
+import { LedgerPostingSupplierLedgerRepository } from '../../../../../../lib/accounting-purchase-ledger';
 
 export async function POST(
   request: NextRequest,
@@ -26,7 +28,15 @@ export async function POST(
 
     const data = parsed.data;
     const supplierRepo = new MongoSupplierRepository();
-    const ledgerRepo = new MongoSupplierLedgerEntryRepository();
+    // A credit note is goods going back to the supplier, so it posts the return
+    // before the subledger row is written: the supplier's balance and the books
+    // move together or not at all.
+    const ledgerRepo = new LedgerPostingSupplierLedgerRepository(
+      new MongoSupplierLedgerEntryRepository(),
+      getAccountingDeps().purchaseLedger,
+      data.taxAmountPiasters ?? 0,
+      data.branchId ?? getBranchId(request),
+    );
     const command = new ApplySupplierCreditNoteCommand(ledgerRepo, supplierRepo);
     const result = await command.execute({
       supplierId: id,

@@ -16,8 +16,12 @@ import {
 } from './api';
 import {
   balanceColumns,
+  PURPOSE_CHIP_DEPOSIT,
+  PURPOSE_CHIP_PREPAID,
   categoryChips,
   describeVoucher,
+  isPurposeChip,
+  purposeOf,
   drawerState,
   formatPiasters,
   parseAmountToPiasters,
@@ -126,7 +130,20 @@ export function AccountingPage({
 
   const { locale } = useLocale();
   const company = usePlatform().company;
-  const chips = useMemo(() => categoryChips(chart?.categories ?? [], locale), [chart, locale]);
+  /**
+   * What the money was for: the two payments that are not expenses, then the shop's
+   * own categories. A prepayment and a deposit are chips for the same reason the
+   * categories are: the person paying rent three months ahead should not have to
+   * know which account it lands in.
+   */
+  const chips = useMemo(
+    () => [
+      { id: PURPOSE_CHIP_PREPAID, label: t('accounting.purposePrepaid') },
+      { id: PURPOSE_CHIP_DEPOSIT, label: t('accounting.purposeDepositPaid') },
+      ...categoryChips(chart?.categories ?? [], locale),
+    ],
+    [chart, locale, t],
+  );
   // The amount hint names the shop's own money: pounds is Egypt, not Saudi.
   const moneyLabel = currencyLabel(company?.currencyCode ?? '', locale);
 
@@ -195,8 +212,9 @@ export function AccountingPage({
         amountPiasters: piasters,
         partyName: partyName.trim(),
         description: description.trim() || t('accounting.noDescription'),
-        expenseCategoryId: kind === 'payment' ? categoryId : null,
+        expenseCategoryId: kind === 'payment' && !isPurposeChip(categoryId) ? categoryId : null,
         contraAccountId: kind === 'receipt' ? contraAccountId : null,
+        purpose: kind === 'payment' ? purposeOf(categoryId) : null,
       });
       setPosted(result.voucher);
       setAmount('');

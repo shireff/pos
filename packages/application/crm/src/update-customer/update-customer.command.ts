@@ -9,6 +9,7 @@ export interface UpdateCustomerInput {
   phone?: string;
   email?: string | null;
   creditLimitPiasters?: number;
+  creditTermsDays?: number;
   notes?: string | null;
   /** The customer's registered tax identity; `null` clears it. */
   taxIdentity?: BuyerIdentityInput | null;
@@ -40,6 +41,7 @@ export class UpdateCustomerCommand {
       phone: input.phone,
       email: input.email,
       creditLimitPiasters: input.creditLimitPiasters,
+      creditTermsDays: input.creditTermsDays,
       notes: input.notes,
       // An identity with no registered name keeps the name the record already
       // has, so editing a phone number cannot blank the name an invoice prints.

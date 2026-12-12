@@ -258,6 +258,10 @@ export interface AddVariantInput {
   sku: string;
   barcode?: string | null;
   additionalPricePiasters?: number;
+  /** What this variant sells for. The till charges the variant, never the product. */
+  pricePiasters?: number;
+  costPiasters?: number;
+  /** Size, colour and whatever else the shop sells this variant by. */
   attributes?: Record<string, string>;
 }
 
@@ -273,9 +277,45 @@ export class AddVariantUseCase {
     const variant = product.addVariant({
       sku: input.sku,
       barcode: input.barcode ?? null,
+      // The attributes used to be accepted here and dropped by the route, and the
+      // price was always written as zero: a size or a colour was sellable at no
+      // price at all. Both are carried now.
       attributesJson: input.attributes ?? {},
-      pricePiasters: 0,
-      costPiasters: 0,
+      pricePiasters: input.pricePiasters ?? 0,
+      costPiasters: input.costPiasters ?? 0,
+    });
+
+    await this.productRepository.save(product);
+    return variant;
+  }
+}
+
+export interface UpdateVariantInput {
+  companyId: string;
+  productId: string;
+  variantId: string;
+  pricePiasters?: number;
+  costPiasters?: number;
+  attributes?: Record<string, string>;
+}
+
+/**
+ * Corrects a variant that already exists.
+ *
+ * Without this a variant could be created but never re-priced, so a mistyped price
+ * on a size or a colour could only be fixed by creating another product.
+ */
+export class UpdateVariantUseCase {
+  constructor(private readonly productRepository: ProductRepository) {}
+
+  public async execute(input: UpdateVariantInput): Promise<Product['variants'][number]> {
+    const product = await this.productRepository.findById(input.productId, input.companyId);
+    if (!product) throw new Error('Product not found');
+
+    const variant = product.updateVariant(input.variantId, {
+      pricePiasters: input.pricePiasters,
+      costPiasters: input.costPiasters,
+      attributes: input.attributes,
     });
 
     await this.productRepository.save(product);

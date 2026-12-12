@@ -56,6 +56,7 @@ export class MongoCustomerRepository implements CustomerRepository {
           loyalty_code: snap.loyaltyCode,
           loyalty_tier_id: snap.loyaltyTierId,
           credit_limit_piasters: snap.creditLimitPiasters,
+          credit_terms_days: snap.creditTermsDays ?? 0,
           is_active: snap.status === CustomerStatus.Active,
           notes: snap.notes,
           // The registered identity a standard tax invoice names the buyer by.
@@ -78,6 +79,7 @@ export class MongoCustomerRepository implements CustomerRepository {
       loyaltyCode: doc.loyalty_code,
       loyaltyTierId: doc.loyalty_tier_id,
       creditLimitPiasters: doc.credit_limit_piasters ?? 0,
+      creditTermsDays: doc.credit_terms_days ?? 0,
       status: doc.is_active ? CustomerStatus.Active : CustomerStatus.Inactive,
       notes: doc.notes ?? null,
       taxIdentity: doc.tax_identity ?? null,

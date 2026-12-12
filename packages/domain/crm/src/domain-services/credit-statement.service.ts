@@ -85,3 +85,88 @@ export class CreditStatementService {
     };
   }
 }
+
+/** One line of the statement a customer is handed. */
+export interface StatementPeriodRow {
+  occurredAt: string;
+  eventType: string;
+  referenceType: string | null;
+  referenceId: string | null;
+  /** What the customer was charged, in piasters; zero on a payment. */
+  debitPiasters: number;
+  /** What the customer paid or was credited; zero on a charge. */
+  creditPiasters: number;
+  /** The balance after this line, so the customer can follow it down the page. */
+  balancePiasters: number;
+  dueDate: string | null;
+}
+
+export interface StatementPeriod {
+  from: string;
+  to: string;
+  /** What was owed before the period began, so the page starts where the last one ended. */
+  openingPiasters: number;
+  closingPiasters: number;
+  chargedPiasters: number;
+  paidPiasters: number;
+  rows: StatementPeriodRow[];
+}
+
+/**
+ * The statement over a period, not just the total.
+ *
+ * A customer who is handed a balance with no history cannot check it, and a
+ * shop that cannot show the history ends up arguing about it. Every line here
+ * carries the balance after it, and the opening balance is the fold of
+ * everything before the period, so the closing figure is the same number the
+ * ledger holds for the account.
+ */
+export class CustomerStatementPeriodService {
+  public static build(input: {
+    entries: ReadonlyArray<Pick<CreditLedgerEntry, 'amountPiasters' | 'occurredAt' | 'eventType' | 'referenceType' | 'referenceId' | 'dueDate'>>;
+    from: string;
+    to: string;
+  }): StatementPeriod {
+    const ordered = [...input.entries].sort(
+      (a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt),
+    );
+
+    let balancePiasters = 0;
+    let openingPiasters = 0;
+    for (const entry of ordered) {
+      if (Date.parse(entry.occurredAt) < Date.parse(input.from)) balancePiasters += entry.amountPiasters;
+    }
+    openingPiasters = balancePiasters;
+
+    const rows: StatementPeriodRow[] = [];
+    let chargedPiasters = 0;
+    let paidPiasters = 0;
+    for (const entry of ordered) {
+      const at = Date.parse(entry.occurredAt);
+      if (at < Date.parse(input.from) || at > Date.parse(input.to)) continue;
+      balancePiasters += entry.amountPiasters;
+      if (entry.amountPiasters >= 0) chargedPiasters += entry.amountPiasters;
+      else paidPiasters += -entry.amountPiasters;
+      rows.push({
+        occurredAt: entry.occurredAt,
+        eventType: entry.eventType,
+        referenceType: entry.referenceType,
+        referenceId: entry.referenceId,
+        debitPiasters: entry.amountPiasters > 0 ? entry.amountPiasters : 0,
+        creditPiasters: entry.amountPiasters < 0 ? -entry.amountPiasters : 0,
+        balancePiasters,
+        dueDate: entry.dueDate,
+      });
+    }
+
+    return {
+      from: input.from,
+      to: input.to,
+      openingPiasters,
+      closingPiasters: balancePiasters,
+      chargedPiasters,
+      paidPiasters,
+      rows,
+    };
+  }
+}

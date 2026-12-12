@@ -10,6 +10,8 @@ export interface AuthContext {
   /** The tenant the token was minted on. */
   tenantSlug: string;
   branchRoles: string[];
+  /** The branch the session was signed in to, when the token names one. */
+  branchId?: string;
 }
 
 export function getAuthContext(request: NextRequest): AuthContext {
@@ -37,6 +39,7 @@ export function getAuthContext(request: NextRequest): AuthContext {
     companyId: payload.companyId,
     tenantSlug: payload.tenantSlug,
     branchRoles: payload.branchRoles,
+    branchId: payload.branchId,
   };
 }
 
@@ -52,6 +55,16 @@ export function getCompanyId(request: NextRequest): string {
 /** The tenant this request is for, as the token was minted for it. */
 export function getTenantSlug(request: NextRequest): string {
   return getAuthContext(request).tenantSlug;
+}
+
+/**
+ * The branch the caller is signed in to, when the token names one.
+ *
+ * A document that belongs to a branch (a credit note, so a return shows in the
+ * branch's report) defaults to this rather than to nothing.
+ */
+export function getBranchId(request: NextRequest): string | null {
+  return getAuthContext(request).branchId ?? null;
 }
 
 /** The acting user. Never from a header or a body field. */

@@ -135,6 +135,11 @@ export type JournalSourceType =
   | 'shift_close'
   | 'shift_variance'
   | 'sale_return'
+  | 'purchase'
+  | 'purchase_return'
+  | 'supplier_payment'
+  | 'stock_write_off'
+  | 'stock_count'
   | 'manual';
 
 /** Which tender settled which part of a sale. Mirrors the till's tender types. */

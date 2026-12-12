@@ -29,9 +29,26 @@ export interface IssueVoucherInput {
   contraAccountId?: string | null;
   /** A spending category, which decides the contra account instead. */
   expenseCategoryId?: string | null;
+  /**
+   * What a payment was for, when it is not an expense at all.
+   *
+   * Rent paid three months ahead is an asset until the months are used, and a
+   * deposit paid to a landlord or a utility is an asset the shop expects back.
+   * Neither is a cost, so neither goes to an expense account: the purpose picks
+   * 116 or 117 instead of a category.
+   */
+  purpose?: PaymentPurpose | null;
   createdByUserId: string;
   approvedByUserId: string;
 }
+
+/** The two payments that are not expenses. */
+export type PaymentPurpose = 'prepaid_expense' | 'deposit_paid';
+
+const PURPOSE_ROLE: Record<PaymentPurpose, 'prepaid_expenses' | 'deposits_paid'> = {
+  prepaid_expense: 'prepaid_expenses',
+  deposit_paid: 'deposits_paid',
+};
 
 export interface IssuedVoucher {
   voucher: Voucher;
@@ -75,6 +92,14 @@ export async function issueVoucher(
       throw new Error(`No expense category with id ${input.expenseCategoryId}.`);
     }
     contraAccountId = category.accountId;
+  }
+  if (kind === 'payment' && input.purpose) {
+    if (contraAccountId || input.expenseCategoryId) {
+      throw new Error(
+        'A payment is either an expense or a prepayment, not both: name a category, or a purpose, or the account.',
+      );
+    }
+    contraAccountId = chart.requireRole(PURPOSE_ROLE[input.purpose], null).id;
   }
   if (!contraAccountId) {
     throw new Error(

@@ -11,6 +11,14 @@ export interface CustomerProps {
   loyaltyCode: string;
   loyaltyTierId: LoyaltyTier;
   creditLimitPiasters: number;
+  /**
+   * How many days the shop gives this customer to pay a credit sale.
+   *
+   * A wholesaler's terms are part of the agreement, not a detail of the till:
+   * the due date on the charge, the ageing and the statement all come from it.
+   * Zero means cash terms, and the charge falls due the day it is made.
+   */
+  creditTermsDays: number;
   status: CustomerStatus;
   notes: string | null;
   /**
@@ -35,6 +43,7 @@ export class Customer {
   public readonly loyaltyCode: string;
   public loyaltyTierId: LoyaltyTier;
   public creditLimitPiasters: number;
+  public creditTermsDays: number;
   public status: CustomerStatus;
   public notes: string | null;
   public taxIdentity: BuyerIdentity | null;
@@ -50,6 +59,7 @@ export class Customer {
     this.loyaltyCode = props.loyaltyCode;
     this.loyaltyTierId = props.loyaltyTierId;
     this.creditLimitPiasters = props.creditLimitPiasters;
+    this.creditTermsDays = props.creditTermsDays ?? 0;
     this.status = props.status;
     this.notes = props.notes;
     this.taxIdentity = props.taxIdentity ?? null;
@@ -63,6 +73,7 @@ export class Customer {
     phone: string;
     email?: string | null;
     creditLimitPiasters?: number;
+    creditTermsDays?: number;
     notes?: string | null;
     taxIdentity?: BuyerIdentity | null;
   }): Customer {
@@ -77,6 +88,7 @@ export class Customer {
       loyaltyCode,
       loyaltyTierId: 'bronze',
       creditLimitPiasters: props.creditLimitPiasters ?? 0,
+      creditTermsDays: props.creditTermsDays ?? 0,
       status: CustomerStatus.Active,
       notes: props.notes ?? null,
       taxIdentity: props.taxIdentity ?? null,
@@ -105,12 +117,19 @@ export class Customer {
     phone?: string;
     email?: string | null;
     creditLimitPiasters?: number;
+    creditTermsDays?: number;
     notes?: string | null;
     taxIdentity?: BuyerIdentity | null;
   }): void {
     if (updates.name !== undefined) this.name = updates.name;
     if (updates.email !== undefined) this.email = updates.email;
     if (updates.creditLimitPiasters !== undefined) this.creditLimitPiasters = updates.creditLimitPiasters;
+    if (updates.creditTermsDays !== undefined) {
+      if (!Number.isInteger(updates.creditTermsDays) || updates.creditTermsDays < 0) {
+        throw new Error('Credit terms are a whole number of days and cannot be negative');
+      }
+      this.creditTermsDays = updates.creditTermsDays;
+    }
     if (updates.notes !== undefined) this.notes = updates.notes;
     if (updates.taxIdentity !== undefined) this.taxIdentity = updates.taxIdentity;
     this._updatedAt = new Date().toISOString();

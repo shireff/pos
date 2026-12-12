@@ -225,6 +225,26 @@ export class Product {
     return variant;
   }
 
+  /**
+   * Changes one of the product's variants.
+   *
+   * A variant is reached through its product: the repository saves the product and
+   * writes its variants with it, so a variant edited on its own would be a change
+   * nothing stores.
+   */
+  public updateVariant(
+    variantId: string,
+    fields: { pricePiasters?: number; costPiasters?: number; attributes?: Record<string, string> },
+  ): ProductVariant {
+    const variant = this._variants.find((v) => v.id === variantId && !v.isDeleted);
+    if (!variant) throw new Error(`Variant ${variantId} is not one of this product's variants`);
+    if (fields.pricePiasters !== undefined) variant.updatePrice(fields.pricePiasters);
+    if (fields.costPiasters !== undefined) variant.updateCost(fields.costPiasters);
+    if (fields.attributes !== undefined) variant.setAttributes(fields.attributes);
+    this._updatedAt = new Date().toISOString();
+    return variant;
+  }
+
   public addUnit(unitName: string, conversionFactorToBase: number): UnitOfMeasure {
     const unit = UnitOfMeasure.create({ productId: this.id, unitName, conversionFactorToBase });
     this._units.push(unit);

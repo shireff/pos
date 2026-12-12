@@ -54,7 +54,8 @@
     "056_supplier_cash_and_archive",
     "057_accounting_schema",
     "058_company_enabled_tender_types",
-    "059_catalog_product_unit_factor"
+    "059_catalog_product_unit_factor",
+    "060_customer_credit_terms"
   ],
   "collections": [
     {
@@ -692,6 +693,7 @@
         "company_id",
         "created_at",
         "credit_limit_piasters",
+        "credit_terms_days",
         "email",
         "hlc_timestamp",
         "is_active",

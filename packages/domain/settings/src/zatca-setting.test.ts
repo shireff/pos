@@ -40,3 +40,38 @@ describe('zatca.e_invoicing.enabled', () => {
     expect(resolved.value).toBe(false);
   });
 });
+
+describe('the printing gate', () => {
+  it('is one gate for the whole print lane, granted by the platform', () => {
+    const definition = findSettingDefinition('printing.enabled');
+    expect(definition).not.toBeNull();
+    // One gate, not one per document: which document a person may print is a
+    // role permission, and a shop either has printing set up or it does not.
+    expect(definition?.platformGate).toBe(true);
+    expect(definition?.type).toBe('boolean');
+    expect(definition?.defaultValue).toBe(false);
+  });
+
+  it('is refused to a tenant that switches it on without the platform grant', () => {
+    const definition = findSettingDefinition('printing.enabled')!;
+    const refused = resolveSetting(definition, [{ scope: 'company', value: true }]);
+    expect(refused.value).toBe(false);
+    expect(refused.blockedByPlatform).toBe(true);
+  });
+
+  it('turns on for the client once the platform has granted it and the owner switched it on', () => {
+    const definition = findSettingDefinition('printing.enabled')!;
+    const granted = resolveSetting(definition, [
+      { scope: 'platform', value: true },
+      { scope: 'company', value: true },
+    ]);
+    expect(granted.value).toBe(true);
+    expect(granted.source).toBe('company');
+    expect(granted.blockedByPlatform).toBe(false);
+  });
+
+  it('stays off for a client the platform granted it to but whose owner has not switched it on', () => {
+    const definition = findSettingDefinition('printing.enabled')!;
+    expect(resolveSetting(definition, [{ scope: 'platform', value: true }]).value).toBe(false);
+  });
+});

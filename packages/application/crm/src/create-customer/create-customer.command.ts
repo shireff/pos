@@ -8,6 +8,8 @@ export interface CreateCustomerInput {
   phone: string;
   email?: string | null;
   creditLimitPiasters?: number;
+  /** Days the shop gives this customer to pay. Zero is cash terms. */
+  creditTermsDays?: number;
   notes?: string | null;
   /** The customer's registered tax identity, when the shop has it. */
   taxIdentity?: BuyerIdentityInput | null;
@@ -42,6 +44,7 @@ export class CreateCustomerCommand {
       phone: input.phone,
       email: input.email,
       creditLimitPiasters: input.creditLimitPiasters,
+      creditTermsDays: input.creditTermsDays,
       notes: input.notes,
       taxIdentity: withCustomerName(normaliseBuyerIdentity(input.taxIdentity), input.name),
     });

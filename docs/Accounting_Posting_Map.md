@@ -232,3 +232,20 @@ the account; and withholding tax and settlement discounts keep their own account
 never netted into revenue, so both sides of an invoice read at their own amount.
 
 `accounting.cycle.test.ts` posts each of these and asserts the ledger line by line.
+
+### Where these are called from
+
+A posting that no route calls is documentation, so each one is wired into the write
+path that owns it, and the wiring is what the tests drive:
+
+| posting | call site | what it means |
+|---|---|---|
+| a sale | `LedgerPostingOrderRepository.save` | an order that exists has its entry |
+| a purchase | `LedgerPostingSupplierInvoiceRepository.save`, behind `POST /api/v1/purchase-orders/:id/invoice` | an invoice that exists has its entry |
+| a purchase return | `LedgerPostingSupplierLedgerRepository.append`, behind `POST /api/v1/suppliers/:id/credit-notes` | a credit note and the books move together |
+| a shift float | the shift open and close routes | the drawer, not revenue |
+
+The decorators post before the document is written, so a document in the database
+always has its ledger line, and each posting is idempotent on the document's own id:
+a retried request posts nothing new. The credit note takes its tax from the note
+itself; a note that states none is read as a net return.

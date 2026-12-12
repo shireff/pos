@@ -205,6 +205,23 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
       'Publishes the menu at a public address a visitor opens by scanning the code, with no login. Granted by the platform per client, then switched on by the owner. The local menu on the shop network needs no grant.',
   },
   {
+    // Printing is a capability the platform grants per client, then the owner
+    // switches on: one gate for the whole print lane, because a shop either has
+    // printing set up or it does not. Which document a person may print is a
+    // different question, and it lives in the role permissions.
+    key: 'printing.enabled',
+    overridableTo: 'company',
+    type: 'boolean',
+    defaultValue: false,
+    platformGate: true,
+    labelAr: 'الطباعة',
+    labelEn: 'Printing',
+    descriptionAr:
+      'طباعة الفواتير والإيصالات وعروض الأسعار والتقارير. تمنحها المنصة لكل عميل، ثم يفعّلها صاحب النشاط ويضبط طابعته. من يطبع أي مستند تحدده صلاحيات الدور.',
+    descriptionEn:
+      'Printing invoices, receipts, quotations and reports. Granted by the platform per client, then switched on and configured by the owner. Who may print which document is decided by the role permissions.',
+  },
+  {
     // The shop enters the address of its own machine once. Nothing probes the
     // network to guess it: a guessed address prints a code that does not work, and
     // the customer finds out at the table.

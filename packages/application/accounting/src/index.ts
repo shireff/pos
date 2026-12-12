@@ -8,3 +8,5 @@ export * from './use-cases/issue-payment-voucher';
 export * from './use-cases/reverse-voucher';
 export * from './queries';
 export * from './use-cases/post-ledger-entry';
+export * from './use-cases/post-purchase';
+export type { SalePostingInput } from '@packages/domain-accounting';

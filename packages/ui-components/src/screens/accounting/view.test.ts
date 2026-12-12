@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { balanceColumns, drawerState, formatPiasters, parseAmountToPiasters } from './view';
+import {
+  PURPOSE_CHIP_DEPOSIT,
+  PURPOSE_CHIP_PREPAID,
+  balanceColumns,
+  drawerState,
+  formatPiasters,
+  isPurposeChip,
+  parseAmountToPiasters,
+  purposeOf,
+} from './view';
 
 describe('reading an amount off a keypad', () => {
   it('accepts what a person actually types', () => {
@@ -57,5 +66,24 @@ describe('printing a balance', () => {
     expect(drawerState(0)).toBe('empty');
     expect(drawerState(15000)).toBe('positive');
     expect(drawerState(-100)).toBe('short');
+  });
+});
+
+describe('the chips that are not expense categories', () => {
+  it('turns a prepayment chip into the prepayment purpose', () => {
+    expect(purposeOf(PURPOSE_CHIP_PREPAID)).toBe('prepaid_expense');
+    expect(isPurposeChip(PURPOSE_CHIP_PREPAID)).toBe(true);
+  });
+
+  it('turns a deposit chip into the deposit purpose', () => {
+    expect(purposeOf(PURPOSE_CHIP_DEPOSIT)).toBe('deposit_paid');
+    expect(isPurposeChip(PURPOSE_CHIP_DEPOSIT)).toBe(true);
+  });
+
+  it('leaves a shop category a category, so it still posts to its own account', () => {
+    expect(purposeOf('cat-1')).toBeNull();
+    expect(isPurposeChip('cat-1')).toBe(false);
+    expect(purposeOf(null)).toBeNull();
+    expect(isPurposeChip(null)).toBe(false);
   });
 });

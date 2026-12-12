@@ -45,6 +45,12 @@ export interface ChartView {
 
 export type VoucherKind = 'receipt' | 'payment';
 
+/**
+ * A payment that is not an expense: rent paid ahead (116) or a deposit paid (117).
+ * Sent instead of a category, never with one.
+ */
+export type PaymentPurpose = 'prepaid_expense' | 'deposit_paid';
+
 export interface Voucher {
   id: string;
   branchId: string;
@@ -74,6 +80,7 @@ export interface VoucherInput {
   cashAccountId?: string | null;
   contraAccountId?: string | null;
   expenseCategoryId?: string | null;
+  purpose?: PaymentPurpose | null;
 }
 
 export interface TrialBalanceRow {

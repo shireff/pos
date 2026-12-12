@@ -1,6 +1,7 @@
 import { Discount } from '@packages/domain-promotions';
 import { DiscountRepository } from '@packages/application-promotions';
 import { getMongoDb } from '../src/mongo-connection';
+import { definedFields } from '../src/defined-fields';
 
 export class MongoDiscountRepository implements DiscountRepository {
   async findById(id: string, companyId: string): Promise<Discount | null> {
@@ -30,18 +31,22 @@ export class MongoDiscountRepository implements DiscountRepository {
     await db.collection<any>('discount_rules').updateOne(
       { _id: snap.id },
       {
-        $set: {
+        // valid_from is required by the validator and valid_until is typed as a
+        // date, so an open-ended rule starts now and simply has no end: writing
+        // null into either one refused the whole rule with "Document failed
+        // validation", which is why a discount could never be created.
+        $set: definedFields({
           company_id: snap.companyId,
           name: snap.name,
           type: snap.type,
           rule_json: snap.ruleJson,
           is_active: snap.isActive,
-          valid_from: snap.validFrom ? new Date(snap.validFrom) : null,
+          valid_from: snap.validFrom ? new Date(snap.validFrom) : new Date(),
           valid_until: snap.validUntil ? new Date(snap.validUntil) : null,
           priority: snap.priority,
           is_exclusive: snap.isExclusive,
           updated_at: new Date(),
-        },
+        }),
         $setOnInsert: { created_at: new Date() },
       },
       { upsert: true },

@@ -313,6 +313,85 @@ async function main() {
     record('cashier takes one unit back', ret.status < 400 ? 'ok' : 'failed', ret.status < 400 ? '' : message(ret));
   }
 
+  // ── the rest of a shop's day ───────────────────────────────────────────────
+  if (variantId && shiftId) {
+    // A sale rung by mistake, voided before it is paid out of the drawer. It has
+    // to be its own sale: an order that already carries a return cannot be voided.
+    const mistake = await call(token, slug, 'POST', '/api/v1/orders', {
+      branchId,
+      clientTxnId: `qa-${type}-sale-void`,
+      shiftSessionId: shiftId,
+      lines: [
+        {
+          productId,
+          productVariantId: variantId,
+          quantity: 1,
+          unitPricePiasters: 3500,
+          taxAmountPiasters: 0,
+          costSnapshotPiasters: 2500,
+        },
+      ],
+      payments: [{ tenderType: 'cash', amountPiasters: 3500 }],
+    });
+    const mistakeId = mistake.json?.data?.id ?? mistake.json?.data?.orderId;
+    const voided = mistakeId
+      ? await call(token, slug, 'POST', `/api/v1/orders/${mistakeId}/void`, {
+          reason: 'cashier rang the wrong customer',
+          currentShiftSessionId: shiftId,
+        })
+      : null;
+    record('manager voids a sale', voided && voided.status < 400 ? 'ok' : 'failed', voided ? (voided.status < 400 ? '' : message(voided)) : message(mistake));
+  }
+
+  const discount = await call(token, slug, 'POST', '/api/v1/discount-rules', {
+    name: 'عشرة بالمئة',
+    type: 'cart',
+    ruleJson: { type: 'cart', discountType: 'percentage', amount: 10, minimumTotal: 1000 },
+  });
+  record('owner sets a cart discount', discount.status < 400 ? 'ok' : 'failed', discount.status < 400 ? '' : message(discount));
+
+  if (variantId && shiftId) {
+    const discounted = await call(token, slug, 'POST', '/api/v1/orders', {
+      branchId,
+      clientTxnId: `qa-${type}-sale-discount`,
+      shiftSessionId: shiftId,
+      discountRuleIds: discount.json?.data?.id ? [discount.json.data.id] : [],
+      lines: [
+        {
+          productId,
+          productVariantId: variantId,
+          quantity: 1,
+          unitPricePiasters: 3500,
+          taxAmountPiasters: 0,
+          costSnapshotPiasters: 2500,
+        },
+      ],
+      payments: [{ tenderType: 'cash', amountPiasters: 3500 }],
+    });
+    const body = discounted.json?.data ?? null;
+    record(
+      'cashier sells with the shop discount',
+      discounted.status < 400 ? 'ok' : 'failed',
+      discounted.status < 400
+        ? `total=${String(body?.totalPiasters ?? body?.total ?? '?')} discount=${String(body?.discountTotalPiasters ?? body?.discountPiasters ?? '?')}`
+        : message(discounted),
+    );
+  }
+
+  const shiftCash = await call(token, slug, 'GET', `/api/v1/accounting/reports/shift-cash?branchId=${branchId}&openingFloatPiasters=50000`);
+  record(
+    'accountant reads the shift cash report',
+    shiftCash.status < 400 ? 'ok' : 'failed',
+    shiftCash.status < 400 ? '' : message(shiftCash),
+  );
+
+  const receiptSettings = await call(token, slug, 'GET', '/api/v1/settings/receipt');
+  record(
+    'owner reads the receipt settings',
+    receiptSettings.status < 400 ? 'ok' : 'failed',
+    receiptSettings.status < 400 ? '' : message(receiptSettings),
+  );
+
   const close = shiftId
     ? await call(token, slug, 'POST', '/api/v1/shifts/current/close', {
         shiftSessionId: shiftId,

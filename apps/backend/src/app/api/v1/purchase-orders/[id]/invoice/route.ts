@@ -5,6 +5,8 @@ import { assertPurchasingPermission } from '../../../../../../lib/purchasing-per
 import { handleApiError, ValidationError, NotFoundError } from '../../../../../../lib/errors';
 import { MongoPurchaseOrderRepository, MongoSupplierInvoiceRepository } from '@packages/infrastructure-mongodb';
 import { RecordSupplierInvoiceSchema } from '../../purchases.schemas';
+import { getAccountingDeps } from '../../../../../../lib/accounting-deps';
+import { LedgerPostingSupplierInvoiceRepository } from '../../../../../../lib/accounting-purchase-ledger';
 
 export async function POST(
   request: NextRequest,
@@ -28,7 +30,13 @@ export async function POST(
     const po = await poRepo.findById(id, companyId);
     if (!po) throw new NotFoundError('PurchaseOrder', id);
 
-    const repo = new MongoSupplierInvoiceRepository();
+    // The invoice posts the purchase before it is written: an invoice that exists
+    // always has its ledger entry, and a retried request posts nothing new.
+    const repo = new LedgerPostingSupplierInvoiceRepository(
+      new MongoSupplierInvoiceRepository(),
+      poRepo,
+      getAccountingDeps().purchaseLedger,
+    );
     const command = new RecordSupplierInvoiceCommand(repo);
     const invoice = await command.execute({
       poId: id,

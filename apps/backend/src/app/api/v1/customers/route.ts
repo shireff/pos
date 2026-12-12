@@ -63,6 +63,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       phone: data.phone,
       email: data.email,
       creditLimitPiasters: data.creditLimitPiasters,
+      creditTermsDays: data.creditTermsDays,
       notes: data.notes,
       taxIdentity: data.taxIdentity,
       createdByUserId: getActorId(request),

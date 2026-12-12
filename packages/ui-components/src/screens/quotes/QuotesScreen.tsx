@@ -10,10 +10,17 @@ import {
 } from '../../store/salesSlice';
 import { client } from '../../platform/api-client';
 import { ApiEndpoints } from '../../platform/endpoints';
-import { useSessionPermissions } from '../../permissions/session-permissions';
+import { canPrint, useSessionPermissions } from '../../permissions/session-permissions';
 import { usePlatform } from '../../platform';
 import { useMoney } from '../../money';
-import { useT } from '../../i18n';
+import { useLocale, useT } from '../../i18n';
+import { useTenantDisplayName } from '../../tenant/TenantBrandProvider';
+import {
+  buildQuotationDocument,
+  resolvePrintSettings,
+  tryBuildQuotationDocument,
+  type PrintLocale,
+} from '@packages/domain-printing';
 
 /**
  * Quotations, in the one place both shells render.
@@ -46,9 +53,12 @@ export function draftTotalPiasters(lines: readonly DraftLine[]): number {
 
 export function QuotesScreen(): React.ReactElement {
   const t = useT();
+  const { locale } = useLocale();
+  const tenantDisplayName = useTenantDisplayName();
   const dispatch = useSharedDispatch();
   const permissions = useSessionPermissions();
-  const { company } = usePlatform();
+  const platform = usePlatform();
+  const { company } = platform;
   const money = useMoney(company?.currencyCode ?? null);
 
   const quotes = useSharedSelector((state) => state.sales.quotes);
@@ -58,6 +68,60 @@ export function QuotesScreen(): React.ReactElement {
 
   const mayView = permissions.can('sales.view');
   const mayWrite = permissions.can('sales.create');
+  // Issuing the paper is its own authority, and the gate the platform grants sits
+  // above it: a shop that has not been given printing prints nothing at all.
+  const mayPrint = canPrint(permissions, 'quotation');
+  const [printProblem, setPrintProblem] = useState<string | null>(null);
+
+  /**
+   * The customer's copy of a quote: the same document the print lane builds, so
+   * what a customer is handed and what the shop keeps cannot disagree. A quote
+   * that may not be issued (cancelled) comes back as a sentence, not a paper.
+   */
+  const printQuote = useCallback(
+    async (quote: Quote) => {
+      setPrintProblem(null);
+      if (!mayPrint) return;
+      const built = tryBuildQuotationDocument(
+        {
+          quoteId: quote.id,
+          quoteNumber: quote.quoteNumber,
+          status: quote.status,
+          customerName: quote.customerName,
+          lines: quote.lines.map((line) => ({
+            name: line.description,
+            qty: line.quantity,
+            unitPricePiasters: line.unitPricePiasters,
+            lineTotalPiasters: line.unitPricePiasters * line.quantity - line.discountAmountPiasters,
+          })),
+          subtotalPiasters: quote.subtotalPiasters,
+          discountPiasters: quote.discountTotalPiasters,
+          totalPiasters: quote.totalPiasters,
+          validUntil: quote.validUntil,
+          notes: quote.notes,
+          createdAt: quote.createdAt,
+        },
+        {
+          company: { companyName: tenantDisplayName, branchName: quote.branchId },
+          locale: locale as PrintLocale,
+          numerals: locale === 'ar' ? 'arabic-indic' : 'latin',
+          currencyCode: company?.currencyCode ?? '',
+          timeZone: company?.timezone ?? 'Africa/Cairo',
+        },
+        'A4',
+      );
+      if (!built.ok) {
+        setPrintProblem(built.problem.message[locale as PrintLocale]);
+        return;
+      }
+      try {
+        await platform.print.print(built.document, resolvePrintSettings('invoice-a4'), { preference: 'pdf' });
+      } catch {
+        setPrintProblem(t('quotes.printFailed'));
+      }
+    },
+    [company?.currencyCode, company?.timezone, locale, mayPrint, platform, t, tenantDisplayName],
+  );
 
   const [writing, setWriting] = useState(false);
   const [customerName, setCustomerName] = useState('');
@@ -262,6 +326,12 @@ export function QuotesScreen(): React.ReactElement {
         </div>
       )}
 
+      {printProblem && (
+        <div className="notice notice-warning" role="status">
+          {printProblem}
+        </div>
+      )}
+
       {quotes.length === 0 && status !== 'loading' && mayView && (
         <div className="empty-state">
           <p className="empty-state-title">{t('quotes.empty')}</p>
@@ -282,6 +352,11 @@ export function QuotesScreen(): React.ReactElement {
               </div>
               <div className="row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
                 <span className="num">{money(quote.totalPiasters)}</span>
+                {mayPrint && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => void printQuote(quote)}>
+                    {t('quotes.print')}
+                  </button>
+                )}
                 {mayWrite && quoteCanBeConverted(quote) && (
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConverting(quote)}>
                     {t('quotes.convert')}

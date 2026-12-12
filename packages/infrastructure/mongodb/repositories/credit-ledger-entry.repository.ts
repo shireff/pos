@@ -43,6 +43,17 @@ export class MongoCreditLedgerEntryRepository implements CreditLedgerRepository 
     });
   }
 
+  /** Every entry for a company, oldest first: the ageing and the books read the same rows. */
+  async findForCompany(companyId: string): Promise<CreditLedgerEntry[]> {
+    const db = await getMongoDb();
+    const docs = await db
+      .collection<any>('credit_ledger_entries')
+      .find({ company_id: companyId })
+      .sort({ occurred_at: 1 })
+      .toArray();
+    return docs.map((d) => this.reconstitute(d));
+  }
+
   async countByCustomer(customerId: string, companyId: string): Promise<number> {
     const db = await getMongoDb();
     return db.collection<any>('credit_ledger_entries').countDocuments({ customer_id: customerId, company_id: companyId });

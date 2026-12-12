@@ -46,6 +46,15 @@ export class MongoCustomerCreditPort implements CustomerCreditPort {
       );
     }
 
+    // The due date is the shop's terms, not the moment of the sale: a
+    // wholesaler who gives 30 days has not made the money late by selling today.
+    const occurredAt = new Date().toISOString();
+    const dueDate =
+      input.dueDate ??
+      (customer.creditTermsDays > 0
+        ? new Date(Date.parse(occurredAt) + customer.creditTermsDays * 24 * 60 * 60 * 1000).toISOString()
+        : null);
+
     await this.entries.append(
       CreditLedgerEntry.create({
         companyId: input.companyId,
@@ -54,7 +63,8 @@ export class MongoCustomerCreditPort implements CustomerCreditPort {
         amountPiasters: input.amountPiasters,
         referenceType: 'order',
         referenceId: input.orderId,
-        dueDate: input.dueDate ?? null,
+        dueDate,
+        occurredAt,
       }),
     );
 
