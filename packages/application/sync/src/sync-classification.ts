@@ -140,6 +140,14 @@ export const ALL_SYNC_CLASSIFICATIONS: SyncClassDefinition[] = [
  * Collections that need an hlc_timestamp field to be mergeable per field.
  * Migration 005 reads this list, so the schema and the classifier cannot drift
  * apart without a test failing.
+ *
+ * Read that migration before adding a collection here. It does not merge the new
+ * field into the collection's own validator: it re-applies `unitsSchemaWithHlc()`
+ * to whatever is on this list. Adding a collection therefore rewrites that
+ * collection's schema to the units shape on a fresh install. `companies` is Class B
+ * by the default below and deliberately absent for that reason — its merge state
+ * travels per field in the event payload, which is what the client reads — and the
+ * next Class B collection needs 005 fixed first, not another entry.
  */
 export const HLC_MERGE_COLLECTIONS: readonly string[] = ALL_SYNC_CLASSIFICATIONS.filter(
   (definition) => definition.syncClass === 'B',

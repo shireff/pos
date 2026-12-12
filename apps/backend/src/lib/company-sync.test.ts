@@ -15,8 +15,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from 'mongodb';
-import { InboxProcessor, InMemoryIdempotencyStore, OutboxDrainer, classifyEvent } from '@packages/application-sync';
-import type { ConflictStore, SyncTransport } from '@packages/application-sync';
+import { SyncLoop, InMemoryIdempotencyStore, classifyEvent } from '@packages/application-sync';
+import type { ConflictStore } from '@packages/application-sync';
 import { MongoInboxRepository, MongoOutboxRepository, MongoReplicaStore } from '@packages/infrastructure-sync';
 import { templateFromShippedStandard, type TenantPrintTemplate } from '@packages/domain-printing';
 import { MongoPrintTemplateStore } from './print-template-store';
@@ -162,39 +162,80 @@ function companyRow(): Record<string, unknown> {
   };
 }
 
-const idempotency = new InMemoryIdempotencyStore();
 const conflicts: ConflictStore = {
   save: async () => undefined,
   findPending: async () => [],
   findById: async () => null,
 };
 
-/** One sync round: the server's outbox goes out, the shop's inbox is applied. */
-async function runSync(): Promise<{ applied: number; skipped: number }> {
-  const clientInbox = new MongoInboxRepository(clientMongo);
-  const transport: SyncTransport = {
-    kind: 'lan',
-    async send(events) {
-      for (const event of events) await clientInbox.append(event);
+/**
+ * The shop's machine, running: a live loop with a transport to the relay.
+ *
+ * Built once per test file rather than per assertion, because the point is that
+ * the row changes on a device that was already running — nothing here restarts.
+ */
+const clientInbox = new MongoInboxRepository(clientMongo);
+
+/**
+ * The relay's side of the wire. A push reaches only the devices that are
+ * listening, which is exactly the property under test: a device whose loop was
+ * never started hears nothing, however busy the relay is.
+ */
+const relay = (() => {
+  let handlers: ((event: unknown) => void)[] = [];
+  return {
+    transport: {
+      kind: 'lan' as const,
+      async send() {
+        return undefined;
+      },
+      receive(handler: (event: never) => void) {
+        handlers.push(handler as (event: unknown) => void);
+        return () => {
+          handlers = handlers.filter((h) => h !== (handler as unknown));
+        };
+      },
+      async close() {
+        return undefined;
+      },
     },
-    receive() {
-      return () => undefined;
-    },
-    async close() {
-      return undefined;
+    deliver(events: readonly unknown[]): number {
+      for (const event of events) for (const handler of handlers) handler(event);
+      return events.length;
     },
   };
+})();
 
-  await new OutboxDrainer(new MongoOutboxRepository(serverMongo), transport).drain('server', 'till-1');
+const clientLoop = new SyncLoop({
+  companyId: COMPANY_ID,
+  deviceId: 'till-1',
+  transport: relay.transport,
+  inbox: clientInbox,
+  idempotency: new InMemoryIdempotencyStore(),
+  replica: new MongoReplicaStore(clientMongo),
+  conflicts,
+});
 
-  const processor = new InboxProcessor({
-    inbox: clientInbox,
-    idempotency,
-    replica: new MongoReplicaStore(clientMongo),
-    conflicts,
-  });
-  const result = await processor.processPending(COMPANY_ID);
-  return { applied: result.applied, skipped: result.skipped };
+/**
+ * What the relay does: carries the server's outbox to the connected device. The
+ * device is already listening (the loop subscribed at `start()`), so arrival and
+ * apply are two different moments, as they are in the shop.
+ */
+async function relayPush(): Promise<number> {
+  const serverOutbox = new MongoOutboxRepository(serverMongo);
+  const pending = await serverOutbox.getPending('server');
+  const delivered = relay.deliver(pending);
+  for (const event of pending) {
+    await serverOutbox.markSent(event.eventId);
+    await serverOutbox.markAcknowledged(event.eventId);
+  }
+  return delivered;
+}
+
+/** One sync pass on the running device: the relay carries, the loop applies. */
+async function runSync(): Promise<{ applied: number; skipped: number }> {
+  await relayPush();
+  return clientLoop.syncOnce();
 }
 
 /** The tenant row, typed with the string `_id` both ends use. */
@@ -241,6 +282,7 @@ function closingLineOf(stored: unknown): string | undefined {
 }
 
 beforeEach(() => {
+  if (!clientLoop.running) clientLoop.start();
   serverDb.rows.clear();
   clientDb.rows.clear();
   serverDb.rows.set('companies', [companyRow()]);
@@ -277,6 +319,36 @@ describe('a layout saved in the master panel reaches the shop', () => {
     expect(stored).toBeDefined();
     expect((stored as { revision: number }).revision).toBe(1);
     expect(closingLineOf(stored)).toBe('شكراً لزيارتكم');
+  });
+});
+
+describe('delivery depends on the device listening', () => {
+  it('leaves the row stale on a device whose loop was never started', async () => {
+    // The state of the product before this work: the event is published, the relay
+    // carries it, and the shop's row does not change, because nothing on the device
+    // is subscribed to receive it.
+    clientLoop.stop();
+    await new MongoPrintTemplateStore().save({
+      companyId: COMPANY_ID,
+      template: layoutWithClosingLine('شكراً لزيارتكم'),
+      expectedRevision: 0,
+    });
+
+    expect(await relayPush()).toBe(1);
+    await clientLoop.syncOnce();
+    expect((await clientCompany())?.print_template).toBeUndefined();
+
+    // Started, the same push lands and the next pass applies it. No restart: the
+    // device is the same process, it just listens now.
+    clientLoop.start();
+    await new MongoPrintTemplateStore().save({
+      companyId: COMPANY_ID,
+      template: layoutWithClosingLine('أهلاً بكم'),
+      expectedRevision: 1,
+    });
+    expect(await relayPush()).toBe(1);
+    expect(await clientLoop.syncOnce()).toMatchObject({ applied: 1 });
+    expect(closingLineOf((await clientCompany())?.print_template)).toBe('أهلاً بكم');
   });
 });
 

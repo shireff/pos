@@ -5,6 +5,7 @@ export * from './sync-classifier';
 export * from './outbox-writer';
 export * from './domain-event-publisher';
 export * from './outbox-drainer';
+export * from './sync-loop';
 export * from './inbox-processor';
 export * from './idempotency-store';
 export * from './conflict-recorder';

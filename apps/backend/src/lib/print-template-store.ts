@@ -31,6 +31,25 @@ import { publishCompanyUpdate } from './company-sync';
 /** How many previous layouts are kept, so a bad edit can be looked at. */
 const HISTORY_LIMIT = 5;
 
+/**
+ * The part of a stored layout a till needs: what to print, and which revision it
+ * is. The history beside it on the server row is the panel's undo record, and the
+ * shop has no use for it.
+ */
+function publishedPrintTemplate(stored: {
+  template: unknown;
+  revision: number;
+  updated_at: string;
+  updated_by?: string;
+}): Record<string, unknown> {
+  return {
+    template: stored.template,
+    revision: stored.revision,
+    updated_at: stored.updated_at,
+    ...(stored.updated_by ? { updated_by: stored.updated_by } : {}),
+  };
+}
+
 export interface StoredPrintTemplateRecord {
   readonly template: unknown;
   readonly revision: number;
@@ -184,9 +203,13 @@ export class MongoPrintTemplateStore {
     // event second), and a failure here is surfaced rather than swallowed: a
     // layout the owner believes he set, and a till that never received it, is the
     // exact confusion this call exists to end.
+    //
+    // Only what a till prints is sent. `history` is the panel's record for undoing
+    // an edit on the panel; it is not something the shop needs, and shipping it
+    // would put five previous layouts on the wire on every save.
     await publishCompanyUpdate({
       companyId: input.companyId,
-      fields: { print_template: stored },
+      fields: { print_template: publishedPrintTemplate(stored) },
       changedByUserId: input.updatedBy ?? null,
     });
 
@@ -235,7 +258,7 @@ export class MongoPrintTemplateStore {
     // it was given, or it keeps printing a page its owner has taken away.
     await publishCompanyUpdate({
       companyId: input.companyId,
-      fields: { print_template: stored },
+      fields: { print_template: publishedPrintTemplate(stored) },
       changedByUserId: input.updatedBy ?? null,
     });
     return this.load(input.companyId);

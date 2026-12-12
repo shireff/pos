@@ -32,6 +32,7 @@
  */
 import { CompanyUpdated } from '@packages/domain-sync';
 import { getDomainEventPublisher } from './domain-events';
+import { getMongoDb } from './cloud-db';
 
 /**
  * The settings fields of the company document: what the platform or the owner may
@@ -117,4 +118,35 @@ export async function publishCompanyUpdate(input: CompanyUpdateInput): Promise<b
     input.companyId,
   );
   return true;
+}
+
+/** The tenant row, typed with the string `_id` the product uses on both ends. */
+type CompanyRow = Record<string, unknown> & { _id: string };
+
+/**
+ * Publishes the tenant's row as it stands, so a device that holds no row at all
+ * can create one.
+ *
+ * A change event carries only the fields that changed, which is right for a device
+ * that already has the row and useless to one that does not: `companies` requires
+ * a name, a currency, a language and a timezone, so a print layout alone cannot
+ * become a valid row. A snapshot is the other case — the current truth, sent
+ * deliberately — and it is what a newly provisioned client syncs to first.
+ *
+ * It is not sent on every change: a snapshot stamped fresh would outrank an edit
+ * another device made meanwhile, and a rename someone made offline must not lose
+ * to a layout save.
+ */
+export async function publishCompanySnapshot(companyId: string): Promise<boolean> {
+  const db = await getMongoDb();
+  const row = await db.collection<CompanyRow>('companies').findOne({ _id: companyId });
+  if (!row) return false;
+
+  const fields: Record<string, unknown> = {};
+  for (const field of COMPANY_SETTING_FIELDS) {
+    if (row[field] !== undefined) fields[field] = row[field];
+  }
+  if (row.print_template !== undefined) fields.print_template = row.print_template;
+
+  return publishCompanyUpdate({ companyId, fields });
 }

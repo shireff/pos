@@ -11,10 +11,13 @@ import type { SupabaseStorageAdapter } from '@packages/infrastructure-backup/src
 import { resolveBackupDir, resolveMigrationsDir } from '@packages/infrastructure-desktop-provisioning/src/runtime-paths';
 import { logger } from '@packages/shared-kernel';
 import * as crypto from 'crypto';
+import { startDesktopSync, type DesktopSyncStatus } from '../lib/sync';
 
 export interface NativeDesktopStatus {
   dbConnected: boolean;
   encryptionActive: boolean;
+  /** The sync loop, and why it is not running when it is not. */
+  sync: DesktopSyncStatus | null;
 }
 
 export interface NativeDesktopContainer {
@@ -50,6 +53,19 @@ export async function bootstrapNativeDesktop(): Promise<NativeDesktopContainer> 
     logger.error('[DI] MongoDB connection failed', { error: String(err) });
   }
 
+  // The sync loop starts with the app, not with a screen: a shop that never opens
+  // the settings page still has to receive the layout its owner changed. A failure
+  // to start is reported, not fatal — the till sells offline either way.
+  let sync: DesktopSyncStatus | null = null;
+  if (dbConnected) {
+    try {
+      sync = await startDesktopSync(mongoConnection.db());
+      if (!sync.running) logger.warn('[sync] loop not running', { reason: sync.reason });
+    } catch (err) {
+      logger.error('[sync] loop failed to start', { error: String(err) });
+    }
+  }
+
   // Backups live inside the product folder with the database.
   const backupDir = resolveBackupDir();
   const backupKey = Buffer.from(
@@ -76,5 +92,6 @@ export async function bootstrapNativeDesktop(): Promise<NativeDesktopContainer> 
     supabaseBackupConfigured,
     dbConnected,
     encryptionActive,
+    sync,
   };
 }

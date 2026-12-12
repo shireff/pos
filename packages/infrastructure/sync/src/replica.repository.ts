@@ -31,6 +31,22 @@ export class MongoReplicaStore implements ReplicaStore {
     return result;
   }
 
+  /**
+   * Applies merged field states to the local row, creating it when the device has
+   * never held that document.
+   *
+   * The upsert is the bootstrap. A shop that has just been installed, or a device
+   * that was replaced, holds no row at all; without this the first event for it
+   * matched nothing, updated nothing, and said nothing — the device reported a
+   * clean sync while the row it needed was still missing. Creating the document
+   * from the fields the event carries is what makes "the client has never seen
+   * this entity" a normal case rather than a silent no-op.
+   *
+   * A payload that cannot form a valid document (a collection whose validator
+   * requires more than the event carries) is left to fail loudly: that is a
+   * producer sending too little, and swallowing it would recreate exactly the
+   * silence this fixes.
+   */
   public async putFieldStates(
     entityType: string,
     entityId: string,
@@ -41,6 +57,10 @@ export class MongoReplicaStore implements ReplicaStore {
       set[field] = state.value;
     }
     const coll = this.db.collection(entityType);
-    await coll.updateOne({ _id: entityId } as any, { $set: set }, { upsert: false });
+    await coll.updateOne(
+      { _id: entityId } as any,
+      { $set: set, $setOnInsert: { _id: entityId } } as any,
+      { upsert: true },
+    );
   }
 }

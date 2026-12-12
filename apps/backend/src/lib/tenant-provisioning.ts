@@ -2,6 +2,7 @@ import { Identifier } from '@packages/shared-kernel';
 import type { TenantProvisioningPorts } from '@packages/application-identity';
 import { Branch, Company, Role, User, UserBranchRole } from '@packages/domain-identity';
 import { getMongoDb } from './cloud-db';
+import { publishCompanySnapshot } from './company-sync';
 
 /**
  * MongoDB implementation of the tenant-provisioning ports.
@@ -43,6 +44,11 @@ export class MongoTenantProvisioning implements TenantProvisioningPorts {
       created_at: now,
       updated_at: now,
     });
+
+    // A client's first sync has nothing to apply and no row to apply it to: the
+    // device is installed empty and the row exists only here. Publishing the
+    // snapshot is what lets that install create the tenant it belongs to.
+    await publishCompanySnapshot(company.id);
   }
 
   public async saveBranch(branch: Branch): Promise<void> {

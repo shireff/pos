@@ -26,6 +26,7 @@ export { MongoOutboxRepository } from './outbox.repository';
 export { MongoInboxRepository } from './inbox.repository';
 export { MongoConflictRepository } from './conflict.repository';
 export { MongoReplicaStore } from './replica.repository';
+export { MongoIdempotencyStore } from './idempotency.repository';
 
 export type {
   WebSocketLike,
