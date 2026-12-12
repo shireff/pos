@@ -23,7 +23,7 @@ import {
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
 import { summarize, totalsOf, type OpenInvoice } from '@packages/domain-sales';
-import { numeralsForLocale, useMoney } from '../../money';
+import { currencyLabel, numeralsForLocale, useMoney } from '../../money';
 import { decimalInput, localCount } from '../../pos/format';
 import { useHardware, usePlatform } from '../../platform';
 import { useSessionPermissions } from '../../permissions/session-permissions';
@@ -317,7 +317,10 @@ export function PosScreen() {
                 // its numerals, its money, its clock.
                 locale: shopLocale,
                 numerals: numeralsForLocale(shopLocale),
-                currencyCode: currencyCode ?? '',
+                // The paper carries the label the shop writes, not the ISO
+                // code: the same map the screen uses, in the same language, so
+                // a receipt and the till cannot label one total two ways.
+                currencyCode: currencyLabel(currencyCode ?? '', shopLocale),
                 timeZone: company?.timezone ?? 'Africa/Cairo',
             },
         );
