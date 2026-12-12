@@ -120,3 +120,17 @@ describe('the catalog numbering and till input settings', () => {
     expect(inputMode.platformGate).toBe(false);
   });
 });
+
+describe('the tenant market', () => {
+  const market = findSettingDefinition('tenant.market')!;
+
+  it('has no default market, so a shop is never offered another country\'s list', () => {
+    expect(market.type).toBe('string');
+    expect(market.defaultValue).toBe('');
+    expect(resolveSetting(market, []).value).toBe('');
+  });
+
+  it('resolves to the market the tenant set', () => {
+    expect(resolveSetting(market, [{ scope: 'company', value: 'SA' }]).value).toBe('SA');
+  });
+});

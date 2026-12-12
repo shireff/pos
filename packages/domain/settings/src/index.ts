@@ -104,6 +104,20 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
       'يُسمح به من المنصة لكل عميل على حدة، ثم يفعّله مالك النشاط ويضبطه. المنصة تمنح الإذن ولا تشغّل الميزة عن العميل.',
     descriptionEn:
       'Allowed by the platform per client, then turned on and configured by the tenant owner. The platform grants it; it never switches it on for the client.',
+    key: 'tenant.market',
+    overridableTo: 'company',
+    type: 'string',
+    // Deliberately empty rather than 'EG': defaulting a shop to a market it did
+    // not choose would offer it the wrong country's exemption schedule, which is
+    // the one mistake this list cannot recover from.
+    defaultValue: '',
+    platformGate: false,
+    labelAr: 'سوق النشاط الضريبي',
+    labelEn: 'Tax market',
+    descriptionAr:
+      'الدولة التي يخضع لها النشاط ضريبياً (مصر أو السعودية). تحدد قائمة الإعفاءات التي تظهر في الاختيار.',
+    descriptionEn:
+      'The country the business is taxed in (Egypt or Saudi Arabia). It decides which exemption schedule the picker offers.',
   },
   {
     key: 'tax.exemption.enabled',
