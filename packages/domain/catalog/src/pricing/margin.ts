@@ -7,6 +7,7 @@
  * numeric path that turns a missing cost into a 100% margin, which is the defect
  * this module exists to make impossible.
  */
+import { piastersForQuantity } from '@packages/shared-kernel';
 import { costState } from './cost';
 
 export interface MarginInput {
@@ -79,7 +80,9 @@ export function valueStockLine(line: ValuationLine): LineValue {
   if (cost.kind === 'unknown') {
     return { kind: 'unknown', reason: 'cost-unknown', quantity: line.quantity };
   }
-  return { kind: 'known', valuePiasters: Math.round(line.quantity * cost.piasters) };
+  // Valued with the same rule as a sale line (BR-XCT-009): a weighed quantity
+  // times a cost per unit, rounded half up to the piaster.
+  return { kind: 'known', valuePiasters: piastersForQuantity(line.quantity, cost.piasters) };
 }
 
 /**

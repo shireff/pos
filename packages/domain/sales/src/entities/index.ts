@@ -1,4 +1,4 @@
-import { Identifier } from '@packages/shared-kernel';
+import { Identifier, isPositiveQuantity, piastersForQuantity } from '@packages/shared-kernel';
 import { TenderType, ReturnStatus, RefundMethod } from '../value-objects';
 
 // ─── OrderLine ───────────────────────────────────────────────────────────────
@@ -8,6 +8,13 @@ export interface OrderLineProps {
   orderId: string;
   productVariantId: string;
   batchId: string | null;
+  /**
+   * How much was sold, as a decimal measured to a thousandth.
+   *
+   * Not an integer: a butcher sells 1.25 kg, a fuel station 12.480 litres. The
+   * line total is `quantity × unit price` under one rounding rule
+   * (BR-XCT-009), so this figure and the money it produces cannot drift apart.
+   */
   quantity: number;
   unitPricePiasters: number;
   discountAmountPiasters: number;
@@ -53,7 +60,10 @@ export class OrderLine {
   public readonly taxExemptionCode: string | null;
 
   private constructor(props: OrderLineProps) {
-    if (props.quantity <= 0) throw new Error('OrderLine quantity must be positive');
+    if (!isPositiveQuantity(props.quantity))
+      throw new Error(
+        'OrderLine quantity must be more than zero, measured to at most three decimal places',
+      );
     this.id = props.id;
     this.orderId = props.orderId;
     this.productVariantId = props.productVariantId;
@@ -75,7 +85,7 @@ export class OrderLine {
   }
 
   public static create(props: Omit<OrderLineProps, 'id'>): OrderLine {
-    if (props.discountAmountPiasters > props.unitPricePiasters * props.quantity)
+    if (props.discountAmountPiasters > piastersForQuantity(props.quantity, props.unitPricePiasters))
       throw new Error('Discount cannot exceed line subtotal');
     return new OrderLine({ id: Identifier.generate(), ...props });
   }
@@ -84,9 +94,16 @@ export class OrderLine {
     return new OrderLine(props);
   }
 
+  /**
+   * The line's money, from its decimal quantity, under the one rounding rule:
+   * quantity × unit price rounded half up to the piaster, then the line's own
+   * discount and tax. The same call the till shows and the receipt prints.
+   */
   public get lineTotalPiasters(): number {
     return (
-      this.unitPricePiasters * this.quantity - this.discountAmountPiasters + this.taxAmountPiasters
+      piastersForQuantity(this.quantity, this.unitPricePiasters) -
+      this.discountAmountPiasters +
+      this.taxAmountPiasters
     );
   }
 }
@@ -134,6 +151,7 @@ export interface ReturnLineProps {
   originalOrderLineId: string;
   productVariantId: string;
   batchId: string | null;
+  /** How much came back, a decimal to the same thousandth a sale is measured to. */
   quantity: number;
   refundAmountPiasters: number;
   /** The item's name, copied from the order line this return is against. */
@@ -154,7 +172,10 @@ export class ReturnLine {
   public readonly sku: string | null;
 
   private constructor(props: ReturnLineProps) {
-    if (props.quantity <= 0) throw new Error('ReturnLine quantity must be positive');
+    if (!isPositiveQuantity(props.quantity))
+      throw new Error(
+        'ReturnLine quantity must be more than zero, measured to at most three decimal places',
+      );
     this.id = props.id;
     this.returnId = props.returnId;
     this.originalOrderLineId = props.originalOrderLineId;

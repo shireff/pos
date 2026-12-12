@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OptionalQuantitySchema, QuantitySchema } from '../../../../lib/quantity.schema';
 
 const TenderTypeEnum = z.enum([
   'cash',
@@ -18,7 +19,7 @@ export const CreateSaleLineSchema = z.object({
   productId: z.string().min(1),
   batchId: z.string().min(1).optional().nullable(),
   isBundle: z.boolean().optional(),
-  quantity: z.number().int().positive(),
+  quantity: QuantitySchema,
   unitPricePiasters: z.number().int().nonnegative(),
   discountAmountPiasters: z.number().int().nonnegative().optional(),
   taxAmountPiasters: z.number().int().nonnegative().optional(),
@@ -26,7 +27,7 @@ export const CreateSaleLineSchema = z.object({
   /** The shelf price, when the cashier changed it. */
   originalUnitPricePiasters: z.number().int().nonnegative().optional(),
   /** The scanned quantity, when the cashier changed it. */
-  originalQuantity: z.number().int().positive().optional(),
+  originalQuantity: OptionalQuantitySchema,
   overrideReason: z.string().min(1).optional().nullable(),
 });
 
@@ -61,7 +62,7 @@ export const CreateSaleSchema = z.object({
 export const ProcessReturnLineSchema = z.object({
   orderLineId: z.string().min(1),
   batchId: z.string().min(1).optional().nullable(),
-  returnQuantity: z.number().int().positive(),
+  returnQuantity: QuantitySchema,
 });
 
 /**

@@ -1,4 +1,4 @@
-import { Identifier } from '@packages/shared-kernel';
+import { Identifier, isPositiveQuantity, piastersForQuantity } from '@packages/shared-kernel';
 
 /**
  * A quotation: a price offered to a customer, not a sale and not a tax
@@ -56,7 +56,10 @@ export class QuoteLine {
   public readonly discountAmountPiasters: number;
 
   private constructor(props: QuoteLineProps) {
-    if (props.quantity <= 0) throw new Error('Quote line quantity must be positive');
+    if (!isPositiveQuantity(props.quantity))
+      throw new Error(
+        'Quote line quantity must be more than zero, measured to at most three decimal places',
+      );
     this.id = props.id;
     this.quoteId = props.quoteId;
     this.productVariantId = props.productVariantId;
@@ -72,7 +75,7 @@ export class QuoteLine {
   }
 
   public get lineTotalPiasters(): number {
-    return this.unitPricePiasters * this.quantity - this.discountAmountPiasters;
+    return piastersForQuantity(this.quantity, this.unitPricePiasters) - this.discountAmountPiasters;
   }
 }
 
@@ -102,7 +105,7 @@ export class Quote {
     }
     const id = Identifier.generate();
     const lines = input.lines.map((l) => QuoteLine.create({ ...l, quoteId: id }));
-    const subtotal = lines.reduce((s, l) => s + l.unitPricePiasters * l.quantity, 0);
+    const subtotal = lines.reduce((s, l) => s + piastersForQuantity(l.quantity, l.unitPricePiasters), 0);
     const discount = lines.reduce((s, l) => s + l.discountAmountPiasters, 0);
     if (discount > subtotal) throw new Error('Quote discount cannot exceed the subtotal');
 

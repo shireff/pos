@@ -25,7 +25,7 @@ import {
   BatchExpiryGuardService,
   NegativeStockGuardService,
 } from '@packages/domain-inventory';
-import { Identifier } from '@packages/shared-kernel';
+import { Identifier, piastersForQuantity } from '@packages/shared-kernel';
 import type { DomainEventPublisher } from '@packages/application-sync';
 import {
   OrderRepository,
@@ -345,7 +345,13 @@ export class CreateSaleCommand {
     }
 
     // 2. Totals
-    const subtotal = input.lines.reduce((s, l) => s + l.unitPricePiasters * l.quantity, 0);
+    // Each line's money comes from the one rounding rule (BR-XCT-009), so a
+    // weighed line of 1.25 kg at 3.33 lands on the same piaster here, on the
+    // till and on the paper.
+    const subtotal = input.lines.reduce(
+      (s, l) => s + piastersForQuantity(l.quantity, l.unitPricePiasters),
+      0,
+    );
 
     let lineDiscounts: number[] = input.lines.map((l) => l.discountAmountPiasters ?? 0);
     let lineTaxes: number[] = input.lines.map((l) => l.taxAmountPiasters ?? 0);
@@ -423,7 +429,7 @@ export class CreateSaleCommand {
           : new Map<string, { treatment: 'exempt' | 'zero_rated'; entryCode: string }>();
 
         const resolved = input.lines.map((l, idx) => {
-          const lineSubtotal = l.unitPricePiasters * l.quantity;
+          const lineSubtotal = piastersForQuantity(l.quantity, l.unitPricePiasters);
           const discountedSubtotal = Math.max(0, lineSubtotal - (lineDiscounts[idx] || 0));
           return taxService.resolveLines([
             {
@@ -727,7 +733,10 @@ export class CreateSaleCommand {
         cashierId: input.cashierId,
         clientTxnId: input.clientTxnId,
         outcome,
-        subtotalPiasters: input.lines.reduce((s, l) => s + l.unitPricePiasters * l.quantity, 0),
+        subtotalPiasters: input.lines.reduce(
+          (s, l) => s + piastersForQuantity(l.quantity, l.unitPricePiasters),
+          0,
+        ),
         discountTotalPiasters: input.lines.reduce((s, l) => s + (l.discountAmountPiasters ?? 0), 0),
         taxTotalPiasters: input.lines.reduce((s, l) => s + (l.taxAmountPiasters ?? 0), 0),
         grandTotalPiasters: verdict.grandTotalPiasters,

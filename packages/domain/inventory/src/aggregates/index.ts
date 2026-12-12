@@ -1,4 +1,10 @@
-import { Identifier } from '@packages/shared-kernel';
+import {
+  Identifier,
+  fromQuantityMilli,
+  isPositiveQuantity,
+  sumQuantities,
+  sumQuantityMilli,
+} from '@packages/shared-kernel';
 import { StockEventType, TransferStatus } from '../value-objects';
 import { StockTransferLine, StockTransferLineProps } from '../entities';
 
@@ -129,21 +135,31 @@ export class StockItem {
     return this._updatedFromSequence;
   }
 
+  /**
+   * Applies one movement to the balance, in whole thousandths.
+   *
+   * A quantity is a decimal (BR-XCT-009), so adding floats would let a shop
+   * that sold 0.1 kg three times end up with 0.30000000000000004 kg on hand.
+   * The sum is kept exact and only turned back into a decimal for display.
+   */
   public applyEvent(event: StockMovementEvent): void {
-    this._quantityOnHand += event.quantity;
+    this._quantityOnHand = fromQuantityMilli(
+      sumQuantityMilli([this._quantityOnHand, event.quantity]),
+    );
   }
 
   public reserve(quantity: number): void {
-    if (quantity <= 0) throw new Error('Reserve quantity must be positive');
+    if (!isPositiveQuantity(quantity)) throw new Error('Reserve quantity must be a positive quantity');
     if (this._quantityOnHand - this._reservedQuantity < quantity) {
       throw new Error('Insufficient available stock to reserve');
     }
-    this._reservedQuantity += quantity;
+    this._reservedQuantity = sumQuantities([this._reservedQuantity, quantity]);
   }
 
   public releaseReservation(quantity: number): void {
-    if (quantity <= 0) throw new Error('Release quantity must be positive');
-    this._reservedQuantity = Math.max(0, this._reservedQuantity - quantity);
+    if (!isPositiveQuantity(quantity)) throw new Error('Release quantity must be a positive quantity');
+    const left = sumQuantityMilli([this._reservedQuantity, -quantity]);
+    this._reservedQuantity = fromQuantityMilli(Math.max(0, left));
   }
 
   public updateReorderPoint(reorderPoint: number): void {

@@ -1,3 +1,4 @@
+import { piastersForQuantity } from '@packages/shared-kernel';
 import { getMongoDb } from '@packages/infrastructure-mongodb';
 import type { SalesTotals } from '../rollups/sales-totals';
 
@@ -810,8 +811,12 @@ export class MongoReportTaxLineRepository {
       .toArray();
 
     return lines.map((line) => {
+      // The same rule the sale used: quantity × price rounded half up to the
+      // piaster. A report that multiplied raw would show a revenue the receipt
+      // never charged.
       const net =
-        (line.unit_price_piasters ?? 0) * (line.quantity ?? 0) - (line.discount_amount_piasters ?? 0);
+        piastersForQuantity(line.quantity ?? 0, line.unit_price_piasters ?? 0) -
+        (line.discount_amount_piasters ?? 0);
       return {
         orderId: line.order_id.toString(),
         lineId: line._id.toString(),

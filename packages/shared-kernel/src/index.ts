@@ -1,4 +1,17 @@
 export { Money } from './money';
+export {
+  MAX_QUANTITY,
+  QUANTITY_DECIMALS,
+  QUANTITY_SCALE,
+  fromQuantityMilli,
+  isPositiveQuantity,
+  isQuantity,
+  normaliseQuantity,
+  piastersForQuantity,
+  sumQuantities,
+  sumQuantityMilli,
+  toQuantityMilli,
+} from './quantity';
 export { PosLimits } from './pos-limits';
 export type { PosLimitsProps } from './pos-limits';
 export { DateTime } from './date-time';

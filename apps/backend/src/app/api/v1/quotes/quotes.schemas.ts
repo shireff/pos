@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { QuantitySchema } from '../../../../lib/quantity.schema';
 
 export const CreateQuoteLineSchema = z.object({
   productVariantId: z.string().min(1),
   productId: z.string().min(1),
   description: z.string().min(1),
-  quantity: z.number().int().positive(),
+  quantity: QuantitySchema,
   unitPricePiasters: z.number().int().nonnegative(),
   discountAmountPiasters: z.number().int().nonnegative().default(0),
 });

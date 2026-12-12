@@ -240,6 +240,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '060_customer_credit_terms',
     note: 'Declares customers.credit_terms_days, the terms a shop gave a customer, so a charge due date comes from the agreement instead of being null; an existing customer reads as zero, which is cash terms.',
   },
+  {
+    name: '061_decimal_quantities',
+    note: 'Widens every stored quantity - order lines, return lines, stock movements, stock items, batches, valuation snapshots - from int to int-or-double, so a butcher can sell 1.25 kg and a fuel station 12.480 litres; without it a weighed sale fails after the money is taken.',
+  },
 ];
 
 /**

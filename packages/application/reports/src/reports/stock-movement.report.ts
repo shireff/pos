@@ -1,3 +1,4 @@
+import { sumQuantities } from '@packages/shared-kernel';
 import { MongoReportStockMovementRepository } from '../ports';
 
 export interface StockMovementInput {
@@ -27,7 +28,7 @@ export class StockMovementReport {
     );
     const netFlow: Record<string, number> = {};
     for (const event of events) {
-      netFlow[event.productId] = (netFlow[event.productId] ?? 0) + event.quantity;
+      netFlow[event.productId] = sumQuantities([netFlow[event.productId] ?? 0, event.quantity]);
     }
     return {
       warehouseId: input.warehouseId,

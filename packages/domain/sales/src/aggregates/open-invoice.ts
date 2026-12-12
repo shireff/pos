@@ -1,4 +1,10 @@
-import { Identifier } from '@packages/shared-kernel';
+import {
+  Identifier,
+  QUANTITY_DECIMALS,
+  isPositiveQuantity,
+  piastersForQuantity,
+  sumQuantities,
+} from '@packages/shared-kernel';
 import type { TenderType } from '../value-objects';
 
 /**
@@ -35,6 +41,11 @@ export interface OpenInvoiceLine {
   /** The name the cashier rang. Printed if the invoice completes. */
   name: string;
   unitPricePiasters: number;
+  /**
+   * How much is on the line, as a decimal measured to a thousandth: 1.25 kg of
+   * meat, 12.48 litres of fuel, 3 cans. The till's own input accepts it and the
+   * line total follows the one rounding rule (BR-XCT-009).
+   */
   quantity: number;
   /** Discount on the line as a whole, in piasters, never more than the line. */
   discountPiasters: number;
@@ -73,6 +84,7 @@ export interface OpenInvoiceTotals {
   /** What the cashier hands back. Change is not revenue and is not a ledger line. */
   changePiasters: number;
   lineCount: number;
+  /** The sum of the lines' quantities, exact: 1.25 + 0.75 is 2, never 1.999. */
   quantityCount: number;
 }
 
@@ -159,8 +171,10 @@ export function addLine(invoice: OpenInvoice, input: AddLineInput, now?: string)
     throw new Error('A line price must be a whole number of piasters');
   }
   const quantity = input.quantity ?? 1;
-  if (!Number.isSafeInteger(quantity) || quantity < 1) {
-    throw new Error('A line quantity must be a whole number of at least one');
+  if (!isPositiveQuantity(quantity)) {
+    throw new Error(
+      `A line quantity must be more than zero, measured to at most ${QUANTITY_DECIMALS} decimal places`,
+    );
   }
   const discount = input.discountPiasters ?? 0;
   if (!isPiasters(discount)) {
@@ -169,8 +183,12 @@ export function addLine(invoice: OpenInvoice, input: AddLineInput, now?: string)
 
   const existing = invoice.lines.find((line) => line.productVariantId === input.productVariantId);
   if (existing) {
+    // Added in thousandths, not in floats: scanning 0.1 and then 0.2 kg has to
+    // read 0.3 kg on the paper, not 0.30000000000000004.
     const lines = invoice.lines.map((line) =>
-      line.key === existing.key ? { ...line, quantity: line.quantity + quantity } : line,
+      line.key === existing.key
+        ? { ...line, quantity: sumQuantities([line.quantity, quantity]) }
+        : line,
     );
     return touch(invoice, { lines }, now);
   }
@@ -188,8 +206,12 @@ export function addLine(invoice: OpenInvoice, input: AddLineInput, now?: string)
 }
 
 /**
- * Sets a line's quantity. A quantity of zero or less is not a quantity: the
- * caller removes the line instead, so the two actions stay distinct.
+ * Sets a line's quantity, as a decimal measured to a thousandth.
+ *
+ * A quantity of zero or less is not a quantity: the caller removes the line
+ * instead, so the two actions stay distinct. A figure that is not a quantity at
+ * all leaves the line at one rather than silently keeping a value the cashier
+ * did not type.
  */
 export function setLineQuantity(
   invoice: OpenInvoice,
@@ -197,7 +219,7 @@ export function setLineQuantity(
   quantity: number,
   now?: string,
 ): OpenInvoice {
-  const clamped = Number.isFinite(quantity) ? Math.max(1, Math.floor(quantity)) : 1;
+  const clamped = isPositiveQuantity(quantity) ? quantity : 1;
   const lines = invoice.lines.map((line) =>
     line.key === key ? { ...line, quantity: clamped } : line,
   );
@@ -223,7 +245,7 @@ export function setLineDiscount(
 ): OpenInvoice {
   const lines = invoice.lines.map((line) => {
     if (line.key !== key) return line;
-    const ceiling = line.unitPricePiasters * line.quantity;
+    const ceiling = piastersForQuantity(line.quantity, line.unitPricePiasters);
     const safe = Number.isFinite(piasters) ? Math.min(Math.max(0, Math.floor(piasters)), ceiling) : 0;
     return { ...line, discountPiasters: safe };
   });
@@ -272,8 +294,11 @@ export function clearCustomer(invoice: OpenInvoice, now?: string): OpenInvoice {
 
 /** The money on an open invoice, in the order the printed document shows it. */
 export function totalsOf(invoice: OpenInvoice): OpenInvoiceTotals {
+  // Each line is rounded once, by the shared rule, and the line totals are
+  // added as whole piasters: the basket on the screen and the invoice the API
+  // records therefore agree to the piaster, on every line.
   const subtotalPiasters = invoice.lines.reduce(
-    (sum, line) => sum + line.unitPricePiasters * line.quantity,
+    (sum, line) => sum + piastersForQuantity(line.quantity, line.unitPricePiasters),
     0,
   );
   const discountPiasters = invoice.lines.reduce((sum, line) => sum + line.discountPiasters, 0);
@@ -289,7 +314,7 @@ export function totalsOf(invoice: OpenInvoice): OpenInvoiceTotals {
     duePiasters,
     changePiasters,
     lineCount: invoice.lines.length,
-    quantityCount: invoice.lines.reduce((sum, line) => sum + line.quantity, 0),
+    quantityCount: sumQuantities(invoice.lines.map((line) => line.quantity)),
   };
 }
 
@@ -336,7 +361,7 @@ function readLine(value: unknown): OpenInvoiceLine | null {
   if (typeof productId !== 'string' || productId.length === 0) return null;
   if (typeof name !== 'string') return null;
   if (typeof unitPricePiasters !== 'number' || !isPiasters(unitPricePiasters)) return null;
-  if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) return null;
+  if (typeof quantity !== 'number' || !isPositiveQuantity(quantity)) return null;
   if (typeof discountPiasters !== 'number' || !isPiasters(discountPiasters)) return null;
   return {
     key,

@@ -1,4 +1,9 @@
-import { Identifier } from '@packages/shared-kernel';
+import {
+  Identifier,
+  fromQuantityMilli,
+  isPositiveQuantity,
+  sumQuantityMilli,
+} from '@packages/shared-kernel';
 
 export interface BatchProps {
   id: string;
@@ -67,11 +72,14 @@ export class Batch {
   }
 
   public deduct(quantity: number): void {
-    if (quantity <= 0) throw new Error('Deduction quantity must be positive');
+    if (!isPositiveQuantity(quantity)) throw new Error('Deduction quantity must be a positive quantity');
     if (this._quantityRemaining < quantity) {
       throw new Error(`Insufficient batch quantity: requested ${quantity}, available ${this._quantityRemaining}`);
     }
-    this._quantityRemaining -= quantity;
+    // Exact, in thousandths: a batch of 10 kg with 1.25 kg taken is 8.75 kg.
+    this._quantityRemaining = fromQuantityMilli(
+      sumQuantityMilli([this._quantityRemaining, -quantity]),
+    );
   }
 
   public archive(): void {

@@ -1,3 +1,10 @@
+import {
+  fromQuantityMilli,
+  isQuantity,
+  normaliseQuantity,
+  sumQuantities,
+  sumQuantityMilli,
+} from '@packages/shared-kernel';
 import { StockMovementEvent, StockItem } from '../aggregates';
 import { Batch } from '../entities';
 
@@ -9,11 +16,11 @@ export class StockProjectionService {
   }
 
   public static projectQuantity(events: StockMovementEvent[]): number {
-    return events.reduce((sum, e) => sum + e.quantity, 0);
+    return sumQuantities(events.map((e) => e.quantity));
   }
 
   public static recompute(events: StockMovementEvent[]): { quantityOnHand: number; updatedFromSequence: number } {
-    const quantityOnHand = events.reduce((sum, e) => sum + e.quantity, 0);
+    const quantityOnHand = fromQuantityMilli(sumQuantityMilli(events.map((e) => e.quantity)));
     const maxSeq = events.reduce((max, e) => {
       const seq = Number(e.occurredAt);
       return seq > max ? seq : max;
@@ -115,8 +122,8 @@ export class BundleDeductionService {
     bundleQty: number,
     components: readonly BundleDeductionComponent[],
   ): number[] {
-    if (!Number.isInteger(bundleQty) || bundleQty < 0) {
-      throw new Error('bundleQty must be a non-negative integer');
+    if (!isQuantity(bundleQty) || bundleQty < 0) {
+      throw new Error('bundleQty must be a non-negative quantity, measured to a thousandth');
     }
 
     const totalRatio = components.reduce((sum, c) => sum + c.deductionRatio, 0);
@@ -128,7 +135,10 @@ export class BundleDeductionService {
         throw new Error('Component deduction ratio must be between 0 and 1');
       }
 
-      return Math.floor(bundleQty * component.quantity * component.deductionRatio);
+      // Not floored: a bundle sold by weight takes a proportional part of each
+      // component, and dropping the fraction would quietly give the shop stock
+      // it never received.
+      return normaliseQuantity(bundleQty * component.quantity * component.deductionRatio);
     });
   }
 

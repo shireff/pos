@@ -23,12 +23,14 @@ import {
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
 import { summarize, totalsOf, type OpenInvoice } from '@packages/domain-sales';
+import { piastersForQuantity } from '@packages/shared-kernel';
 import { currencyLabel, numeralsForLocale, useMoney } from '../../money';
 import { decimalInput, localCount } from '../../pos/format';
 import { tendersForCashier } from '../../pos/enabled-tenders';
 import { useHardware, usePlatform } from '../../platform';
 import { useSessionPermissions } from '../../permissions/session-permissions';
 import { useOpenInvoices } from '../../pos/useOpenInvoices';
+import { QuantityInput } from '../../pos/QuantityInput';
 import { OpenInvoiceTabs, OpenInvoicesButton } from '../../pos/OpenInvoicesNav';
 import { OpenInvoicesPanel } from '../../pos/OpenInvoicesPanel';
 import { ShiftCloseDialog } from '../../pos/ShiftCloseDialog';
@@ -267,7 +269,9 @@ export function PosScreen() {
                 name: i.name,
                 qty: recorded?.quantity ?? i.quantity,
                 unitPricePiasters: recorded?.unitPricePiasters ?? i.unitPricePiasters,
-                lineTotalPiasters: recorded?.lineTotalPiasters ?? i.unitPricePiasters * i.quantity - i.discountPiasters,
+                lineTotalPiasters:
+                    recorded?.lineTotalPiasters ??
+                    piastersForQuantity(i.quantity, i.unitPricePiasters) - i.discountPiasters,
                 taxExempt: exempt,
                 ...(exempt && recorded
                     ? {
@@ -622,11 +626,19 @@ export function PosScreen() {
                                     type="button"
                                     className="btn btn-secondary pos-step"
                                     aria-label={t('pos.decrease')}
-                                    onClick={() => till.setLineQuantity(item.key, item.quantity - 1)}
+                                    onClick={() =>
+                                        item.quantity > 1
+                                            ? till.setLineQuantity(item.key, item.quantity - 1)
+                                            : till.removeLine(item.key)
+                                    }
                                 >
                                     −
                                 </button>
-                                <span className="num pos-step__value">{item.quantity}</span>
+                                <QuantityInput
+                                    value={item.quantity}
+                                    ariaLabel={t('pos.quantity')}
+                                    onChange={(quantity) => till.setLineQuantity(item.key, quantity)}
+                                />
                                 <button
                                     type="button"
                                     className="btn btn-secondary pos-step"
@@ -652,7 +664,7 @@ export function PosScreen() {
                                     onChange={(e) => till.setLineDiscount(item.key, toPiasters(e.target.value))}
                                 />
                                 <span className="num">
-                                    = {money(item.unitPricePiasters * item.quantity - item.discountPiasters)}
+                                    = {money(piastersForQuantity(item.quantity, item.unitPricePiasters) - item.discountPiasters)}
                                 </span>
                             </div>
                         </div>

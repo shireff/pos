@@ -8,8 +8,11 @@
  * giveaway, a mixed basket with an exempt line, a one-piaster rounding
  * difference) are absorbed deliberately instead of being reported as errors.
  */
+import { piastersForQuantity } from '@packages/shared-kernel';
+
 export type SaleTotalsIssueCode =
   | 'DISCOUNT_EXCEEDS_SUBTOTAL'
+  | 'LINE_TOTALS_DO_NOT_ADD_UP'
   | 'NEGATIVE_TOTAL'
   | 'TAX_RATE_MISMATCH'
   | 'ROUNDING_ABSORBED'
@@ -19,6 +22,7 @@ export type SaleTotalsIssueCode =
 
 export interface SaleTotalsLineInput {
   productVariantId: string;
+  /** A decimal measured to a thousandth; the line total is rounded by BR-XCT-009. */
   quantity: number;
   unitPricePiasters: number;
   discountAmountPiasters: number;
@@ -66,6 +70,28 @@ export class SaleTotalsReconciler {
     let roundingPiasters = 0;
 
     const taxable = input.subtotalPiasters - input.discountTotalPiasters;
+
+    // The items must add up to the subtotal the bill states, under the one
+    // rounding rule. This is the guard that stops a caller from multiplying
+    // quantity by price its own way and producing a receipt that disagrees with
+    // the ledger by a piaster: with a decimal quantity that arithmetic is no
+    // longer exact, so it has to be done once, in one place.
+    const linesTotalPiasters = input.lines.reduce(
+      (sum, line) => sum + piastersForQuantity(line.quantity, line.unitPricePiasters),
+      0,
+    );
+    if (linesTotalPiasters !== input.subtotalPiasters) {
+      issues.push({
+        code: 'LINE_TOTALS_DO_NOT_ADD_UP',
+        severity: 'blocking',
+        field: 'line',
+        message: `The items add up to ${linesTotalPiasters} piasters but the bill states ${input.subtotalPiasters}. Recalculate the line totals.`,
+        detail: {
+          linesTotalPiasters,
+          subtotalPiasters: input.subtotalPiasters,
+        },
+      });
+    }
 
     if (input.discountTotalPiasters > input.subtotalPiasters) {
       issues.push({

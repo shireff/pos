@@ -24,7 +24,7 @@
 ## 2. Sales & Invoicing Rules
 
 - **BR-SAL-001:** A sale (`Order`) is itself an event; a return is a new, linked event — the original sale is never edited (Sync_Architecture.md §3.3).
-- **BR-SAL-002:** `orders.grand_total` is always ≥ 0 and every `order_lines.quantity` is always > 0, enforced by a database CHECK constraint in addition to Application-layer validation (Database.md §7).
+- **BR-SAL-002:** `orders.grand_total` is always ≥ 0 and every `order_lines.quantity` is always > 0 and measured to at most a thousandth (BR-XCT-009), enforced by the collection validator in addition to Application-layer validation (Database.md §7). A sale line may be a weight or a volume, not only a count.
 - **BR-SAL-003:** A sale supports unlimited combinations of split tenders in a single transaction; the sum of all tender amounts must equal `grand_total` before the order is allowed to complete (PRD FR-7.2).
 - **BR-SAL-004:** Every sale created offline carries a client-generated `clientTxnId`; replaying the same `clientTxnId` during sync is idempotent and never creates a duplicate order (API.md §4.2).
 - **BR-SAL-005:** A return may be full, partial, or an exchange; refund method may be the original tender or store credit; a mandatory reason is always captured (PRD FR-4.3).
@@ -186,6 +186,7 @@
 - **BR-XCT-006:** Soft-delete (archival) is used for every business entity; hard delete is never permitted except via an explicit GDPR-style data erasure request (PRD A4).
 - **BR-XCT-007:** All timestamps are stored in UTC and rendered in branch-local timezone, defaulting to Africa/Cairo (PRD A3).
 - **BR-XCT-008:** Currency is always stored as integer minor units (piasters) to avoid floating-point financial errors, and always formatted through the shared `Money` value object — never raw `Number` (PRD A2, Coding_Standards.md §11).
+- **BR-XCT-009:** A quantity is not money and is not an integer. It is a decimal measured to a thousandth of a unit (1.25 kg, 12.480 litres), stored and summed in whole thousandths so a balance is never a float. A value finer than a thousandth is refused at the boundary rather than shaved. One rule turns a quantity into money, `piastersForQuantity` in the shared kernel, and the till, the sale, the receipt, the ledger and every report call it: **a line total is quantity × unit price, rounded to the nearest piaster with a half rounded up, away from zero.** A subtotal is the sum of the rounded line totals, never a single rounding of a raw sum, so the lines on the paper add up to the total on the paper. Stock on hand is not rounded at all. Money itself is unchanged: piasters stay integers (BR-XCT-008).
 
 ## Accounting (BR-ACC)
 

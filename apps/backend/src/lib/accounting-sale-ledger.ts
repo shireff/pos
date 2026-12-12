@@ -1,3 +1,4 @@
+import { piastersForQuantity } from '@packages/shared-kernel';
 import type { Order } from '@packages/domain-sales';
 import type { OrderFilter, OrderRepository } from '@packages/application-sales';
 import type { SaleLedgerPort, SalePostingResult } from '@packages/application-accounting';
@@ -13,7 +14,9 @@ import type { SaleTenderType } from '@packages/domain-accounting';
  */
 export function saleToPosting(order: Order): Parameters<SaleLedgerPort['post']>[0] {
   const costTotalPiasters = order.lines.reduce(
-    (sum, line) => sum + Math.round(line.costSnapshotPiasters * line.quantity),
+    // Quantity is a decimal, so the cost of a weighed line is rounded by the
+    // same rule as its price (BR-XCT-009): the ledger and the receipt agree.
+    (sum, line) => sum + piastersForQuantity(line.quantity, line.costSnapshotPiasters),
     0,
   );
   return {

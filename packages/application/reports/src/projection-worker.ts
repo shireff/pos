@@ -2,7 +2,7 @@ import { EventBus, eventBus } from './event-bus';
 import { OrderCompleted, ReturnApproved, ShiftSessionClosed } from '@packages/domain-sales';
 import { StockMovementRecorded } from '@packages/domain-inventory';
 import { getReportsRepos, type ShiftSummaryRollup } from './ports';
-import { Identifier } from '@packages/shared-kernel';
+import { Identifier, sumQuantities } from '@packages/shared-kernel';
 import {
   MongoOrderRepository,
   MongoReturnRepository,
@@ -233,7 +233,7 @@ export class ProjectionWorker {
         productId: event.productId,
         variantId: event.variantId,
         batchId: event.batchId,
-        quantityOnHand: existing.quantityOnHand + event.quantity,
+        quantityOnHand: sumQuantities([existing.quantityOnHand, event.quantity]),
         costPricePiasters: existing.costPricePiasters,
         totalValuePiasters: existing.totalValuePiasters,
         snapshotDate,
