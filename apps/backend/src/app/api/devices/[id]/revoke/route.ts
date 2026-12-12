@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RevokeDevice } from '@packages/application-identity';
-import { Device } from '@packages/domain-identity';
-import { getMongoDb } from '../../../../../lib/cloud-db';
+import { MongoDeviceRepository } from '../../../../../lib/device-repository';
+import { revokeRefreshTokensForDevice } from '../../../../../lib/refresh-tokens';
 import { getCompanyId } from '../../../../../lib/auth';
 import { assertSyncPermission } from '../../../../../lib/sync-permissions';
 import { NotFoundError, handleApiError } from '../../../../../lib/errors';
@@ -15,82 +15,6 @@ import { recordAuditEntry } from '../../../../../lib/audit-log';
  * That is the deliberate trade-off in §6.1: revocation blocks sync, not the
  * shop's ability to trade.
  */
-class MongoDeviceRepository {
-  public async findById(id: string): Promise<Device | null> {
-    const db = await getMongoDb();
-    const doc = await db.collection<any>('devices').findOne({ _id: id });
-    if (!doc) return null;
-    return Device.reconstitute({
-      id: doc._id.toString(),
-      companyId: doc.company_id.toString(),
-      deviceType: doc.device_type as 'desktop' | 'android',
-      deviceFingerprint: doc.device_fingerprint,
-      registeredAt: doc.registered_at.toISOString(),
-      lastSeenAt: doc.last_seen_at.toISOString(),
-      isRevoked: doc.is_revoked,
-    });
-  }
-
-  public async findByFingerprint(fingerprint: string, companyId: string): Promise<Device | null> {
-    const db = await getMongoDb();
-    const doc = await db
-      .collection<any>('devices')
-      .findOne({ company_id: companyId, device_fingerprint: fingerprint });
-    if (!doc) return null;
-    return Device.reconstitute({
-      id: doc._id.toString(),
-      companyId: doc.company_id.toString(),
-      deviceType: doc.device_type as 'desktop' | 'android',
-      deviceFingerprint: doc.device_fingerprint,
-      registeredAt: doc.registered_at.toISOString(),
-      lastSeenAt: doc.last_seen_at.toISOString(),
-      isRevoked: doc.is_revoked,
-    });
-  }
-
-  public async findByCompany(companyId: string): Promise<Device[]> {
-    const db = await getMongoDb();
-    const docs = await db.collection<any>('devices').find({ company_id: companyId }).toArray();
-    return docs.map((doc: any) =>
-      Device.reconstitute({
-        id: doc._id.toString(),
-        companyId: doc.company_id.toString(),
-        deviceType: doc.device_type as 'desktop' | 'android',
-        deviceFingerprint: doc.device_fingerprint,
-        registeredAt: doc.registered_at.toISOString(),
-        lastSeenAt: doc.last_seen_at.toISOString(),
-        isRevoked: doc.is_revoked,
-      }),
-    );
-  }
-
-  public async save(device: Device): Promise<void> {
-    const db = await getMongoDb();
-    const snapshot = device as unknown as {
-      id: string;
-      companyId: string;
-      deviceType: string;
-      deviceFingerprint: string;
-      registeredAt: string;
-      lastSeenAt: string;
-      isRevoked: boolean;
-    };
-    await db.collection<any>('devices').updateOne(
-      { _id: snapshot.id },
-      {
-        $set: {
-          company_id: snapshot.companyId,
-          device_type: snapshot.deviceType,
-          device_fingerprint: snapshot.deviceFingerprint,
-          registered_at: new Date(snapshot.registeredAt),
-          last_seen_at: new Date(snapshot.lastSeenAt),
-          is_revoked: snapshot.isRevoked,
-        },
-      },
-    );
-  }
-}
-
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
@@ -120,17 +44,26 @@ export async function POST(
 
     const result = await new RevokeDevice(repo).execute({ deviceId: id });
 
+    // A revoked device that keeps a live refresh token is not revoked: the next
+    // refresh would hand it a fresh access token. The sessions opened on this
+    // device end here, and the refresh path refuses the device as well, so a
+    // session created between these two steps still cannot renew.
+    const sessionsEnded = await revokeRefreshTokensForDevice(result.device.id);
+
     await recordAuditEntry(request, {
       actionCode: 'device.revoked',
       entityType: 'device',
       entityId: result.device.id,
       before: { isRevoked: false, deviceType: existing.deviceType },
-      after: { isRevoked: true },
+      after: { isRevoked: true, sessionsEnded },
     });
 
     return NextResponse.json({
       success: true,
-      data: { device: { id: result.device.id, isRevoked: result.device.isRevoked } },
+      data: {
+        device: { id: result.device.id, isRevoked: result.device.isRevoked },
+        sessionsEnded,
+      },
     });
   } catch (error) {
     return handleApiError(error as unknown, request);

@@ -69,6 +69,21 @@ export class UnauthorizedError extends DomainError {
   }
 }
 
+/**
+ * The session belongs to a device that has since been revoked.
+ *
+ * It carries its own code so a client can tell the person holding the terminal
+ * what happened, instead of showing the generic "authentication required" that
+ * says nothing about why the session ended (Security.md §6.1).
+ */
+export class DeviceRevokedError extends DomainError {
+  public constructor() {
+    super('DEVICE_REVOKED', t('auth.deviceRevoked'), 401);
+    this.name = 'DeviceRevokedError';
+    this.messageKey = 'auth.deviceRevoked';
+  }
+}
+
 export class ForbiddenError extends DomainError {
   public permissionCode?: string;
 

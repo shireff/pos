@@ -9,7 +9,11 @@ export { StartTrial } from './start-trial';
 export type { StartTrialInput, StartTrialOutput } from './start-trial';
 export { RevokeDevice } from './revoke-device';
 export type { RevokeDeviceInput, RevokeDeviceOutput } from './revoke-device';
-export { RefreshToken } from './refresh-token';
+export {
+  RefreshToken,
+  REFRESH_DEVICE_REVOKED,
+  REFRESH_TOKEN_INVALID,
+} from './refresh-token';
 export type { RefreshTokenInput, RefreshTokenOutput } from './refresh-token';
 export { Logout } from './logout';
 export type { LogoutInput, LogoutOutput } from './logout';

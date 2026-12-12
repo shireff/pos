@@ -120,6 +120,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '023_shift_summary_rollup',
     note: 'Shift-scoped reporting: the shift summary read model, keyed by company, branch, shift session and cashier.',
   },
+  {
+    name: '024_refresh_tokens_schema',
+    note: 'Refresh tokens are stored by hash so a session can be ended and a revoked device cannot refresh.',
+  },
 ];
 
 /**

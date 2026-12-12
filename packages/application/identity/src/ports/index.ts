@@ -52,6 +52,15 @@ export interface RefreshTokenRecord {
   userId: string;
   companyId: string;
   branchRoles: string[];
+  /**
+   * The device this session was opened on, or null for a session with no device
+   * (a server-side integration, or a token issued before devices were recorded).
+   *
+   * A refresh token is the only thing that can extend a session, so the device a
+   * session belongs to has to travel with it. Without this, revoking a lost
+   * terminal would stop its next sign-in and leave the current one running.
+   */
+  deviceId: string | null;
   issuedAt: string;
   revokedAt: string | null;
 }

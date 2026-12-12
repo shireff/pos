@@ -4,8 +4,10 @@ import { AuthenticateUser } from '@packages/application-identity';
 import { handleApiError, ValidationError, UnauthorizedError } from '../../../../lib/errors';
 import { JwtTokenIssuer } from '../../../../lib/token';
 import { ScryptPasswordHasher } from '../../../../lib/password';
-import { User, Device } from '@packages/domain-identity';
+import { User } from '@packages/domain-identity';
 import { getMongoDb } from '../../../../lib/cloud-db';
+import { MongoDeviceRepository } from '../../../../lib/device-repository';
+import { MongoRefreshTokenRepository } from '../../../../lib/refresh-tokens';
 
 // Our collections use string _ids, not ObjectIds.
 // Explicitly typing _id as string prevents MongoDB's InferIdType from defaulting to ObjectId.
@@ -73,52 +75,6 @@ class MongoUserRepository {
   }
 }
 
-// ─── MongoDB Device Repository ────────────────────────────────────────────────
-
-class MongoDeviceRepository {
-  private mapDoc(doc: Doc): Device {
-    return Device.reconstitute({
-      id: String(doc._id),
-      companyId: String(doc.company_id),
-      deviceType: doc.device_type as 'desktop' | 'android',
-      deviceFingerprint: String(doc.device_fingerprint),
-      registeredAt: toIso(doc.registered_at),
-      lastSeenAt: toIso(doc.last_seen_at),
-      isRevoked: Boolean(doc.is_revoked ?? false),
-    });
-  }
-
-  public async findByFingerprint(fingerprint: string, companyId: string): Promise<Device | null> {
-    const db = await getMongoDb();
-    const doc = await db.collection<Doc>('devices').findOne({ device_fingerprint: fingerprint, company_id: companyId, is_revoked: { $ne: true } });
-    return doc ? this.mapDoc(doc) : null;
-  }
-
-  public async findById(id: string): Promise<Device | null> {
-    const db = await getMongoDb();
-    const doc = await db.collection<Doc>('devices').findOne({ _id: id });
-    return doc ? this.mapDoc(doc) : null;
-  }
-
-  public async findByCompany(companyId: string): Promise<Device[]> {
-    const db = await getMongoDb();
-    const docs = await db.collection<Doc>('devices').find({ company_id: companyId }).toArray();
-    return docs.map((doc) => this.mapDoc(doc));
-  }
-
-  public async save(device: Device): Promise<void> {
-    const db = await getMongoDb();
-    await db.collection<Doc>('devices').updateOne(
-      { _id: device.id },
-      {
-        $set: { company_id: device.companyId, device_type: device.deviceType, device_fingerprint: device.deviceFingerprint, registered_at: new Date(device.registeredAt), last_seen_at: new Date(device.lastSeenAt), is_revoked: device.isRevoked },
-        $setOnInsert: { _id: device.id },
-      },
-      { upsert: true },
-    );
-  }
-}
-
 // ─── Route Handler ────────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -162,10 +118,25 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // ── Issue JWT with resolved permissions ───────────────────────────────────
-    const accessToken = new JwtTokenIssuer().issueAccessToken({
+    const tokenIssuer = new JwtTokenIssuer();
+    const accessToken = tokenIssuer.issueAccessToken({
       userId: result.user.id,
       companyId: result.user.companyId,
       branchRoles: permissionCodes,
+    });
+
+    // The refresh token is stored against the device it was issued on. That link
+    // is what lets a revocation end this session at its next refresh instead of
+    // waiting for the token to expire (Security.md §6.1). The token itself is
+    // never stored, only its hash.
+    await new MongoRefreshTokenRepository().save({
+      tokenHash: tokenIssuer.hashToken(result.refreshToken),
+      userId: result.user.id,
+      companyId: result.user.companyId,
+      branchRoles: permissionCodes,
+      deviceId: result.device.id,
+      issuedAt: new Date().toISOString(),
+      revokedAt: null,
     });
 
     // Authentication events are audited with the identity that was just

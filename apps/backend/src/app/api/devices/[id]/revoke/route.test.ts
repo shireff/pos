@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   recorded: [] as Record<string, unknown>[],
   device: null as Record<string, unknown> | null,
   saved: [] as Record<string, unknown>[],
+  manyUpdated: [] as Record<string, unknown>[],
 }));
 
 vi.mock('../../../../../lib/audit-log', () => ({
@@ -36,6 +37,10 @@ const fakeCollection = () => ({
   updateOne: async (filter: Record<string, unknown>, update: Record<string, unknown>) => {
     state.saved.push({ filter, update });
     return { acknowledged: true };
+  },
+  updateMany: async (filter: Record<string, unknown>, update: Record<string, unknown>) => {
+    state.manyUpdated.push({ filter, update });
+    return { acknowledged: true, modifiedCount: 2 };
   },
   insertOne: async () => ({ acknowledged: true }),
 });
@@ -75,6 +80,7 @@ describe('POST /api/devices/:id/revoke', () => {
   beforeEach(() => {
     state.recorded.length = 0;
     state.saved.length = 0;
+    state.manyUpdated.length = 0;
     state.device = deviceDoc();
   });
 
@@ -94,7 +100,14 @@ describe('POST /api/devices/:id/revoke', () => {
     expect(entry?.entityType).toBe('device');
     expect(entry?.entityId).toBe('device-1');
     expect(entry?.before).toMatchObject({ isRevoked: false });
-    expect(entry?.after).toMatchObject({ isRevoked: true });
+    expect(entry?.after).toMatchObject({ isRevoked: true, sessionsEnded: 2 });
+
+    // Revoking the device ends the sessions opened on it. A revoked terminal that
+    // keeps a live refresh token would get a new access token on its next refresh,
+    // which is exactly what a revocation must prevent.
+    expect(state.manyUpdated).toHaveLength(1);
+    expect(state.manyUpdated[0].filter).toMatchObject({ device_id: 'device-1', revoked_at: null });
+    expect(body.data.sessionsEnded).toBe(2);
   });
 
   it('refuses a caller without sync.device.revoke and changes nothing', async () => {
