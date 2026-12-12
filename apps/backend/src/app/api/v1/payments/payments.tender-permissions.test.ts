@@ -31,7 +31,7 @@ vi.mock('@packages/infrastructure-mongodb', () => {
   };
 });
 
-import { POST as recordPayment } from './route';
+import { GET as listPaymentMethods, POST as recordPayment } from './route';
 import { POST as refundPayment } from './[id]/refund/route';
 import { authHeaders } from '../../../../test-support/auth-token';
 
@@ -67,6 +67,30 @@ describe('payment route tender permissions', () => {
     );
 
     expect(response.status).not.toBe(403);
+  });
+});
+
+describe('listing the payment methods a shop accepts', () => {
+  it('lets a cashier who may take a sale read how the shop takes payment', async () => {
+    const response = await listPaymentMethods(
+      new NextRequest('http://localhost/api/v1/payments', {
+        method: 'GET',
+        headers: authHeaders(['sales.view']),
+      }),
+    );
+
+    expect(response.status).not.toBe(403);
+  });
+
+  it('refuses someone with neither sales.view nor a provider permission', async () => {
+    const response = await listPaymentMethods(
+      new NextRequest('http://localhost/api/v1/payments', {
+        method: 'GET',
+        headers: authHeaders(['catalog.view']),
+      }),
+    );
+
+    expect(response.status).toBe(403);
   });
 });
 

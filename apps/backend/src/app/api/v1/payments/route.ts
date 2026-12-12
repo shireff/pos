@@ -53,7 +53,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    await assertSalesPermission(request, 'payments.provider.configure');
+    // Listing the tenders the shop accepts is part of taking money, not part of
+    // configuring a provider. It used to require payments.provider.configure, so
+    // a cashier could not see how the shop takes payment in order to take one.
+    await assertSalesPermission(request, 'sales.view');
     const companyId = getCompanyId(request);
 
     const repos = getSalesRepos();
