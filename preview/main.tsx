@@ -37,7 +37,7 @@ document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
 
 createRoot(document.getElementById('root')!).render(
   <Provider store={store}>
-    <LocaleProvider locale="ar" onChange={() => {}}>
+    <LocaleProvider locale={locale} onChange={() => {}}>
       <PlatformProvider value={{
           runtime: 'desktop',
           hardware,

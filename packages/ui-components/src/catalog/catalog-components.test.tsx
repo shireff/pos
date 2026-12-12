@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { LocaleProvider } from '../i18n';
+import { PlatformProvider } from '../platform';
 import { ProductCard } from './ProductCard';
 import { VariantBadge } from './VariantBadge';
 import { UnitSelector } from './UnitSelector';
@@ -11,14 +12,25 @@ describe('catalog components', () => {
   it('renders product card metadata', () => {
     const html = renderToString(
       React.createElement(LocaleProvider, { locale: 'ar' },
-        React.createElement(ProductCard, {
-          name: 'Coffee',
-          sku: 'SKU-1001',
-          price: 1490,
-          stockLabel: '12 units',
-          nameAr: 'قهوة',
-          nameEn: 'Coffee',
-        })
+        React.createElement(PlatformProvider, {
+          value: {
+            runtime: 'web' as const,
+            hardware: {} as never,
+            print: {} as never,
+            refreshSession: () => {},
+            company: { companyId: 'c1', currencyCode: 'EGP', locale: 'ar', timezone: 'Africa/Cairo' },
+          },
+          children: null,
+        },
+          React.createElement(ProductCard, {
+            name: 'Coffee',
+            sku: 'SKU-1001',
+            price: 1490,
+            stockBalance: 12,
+            nameAr: 'قهوة',
+            nameEn: 'Coffee',
+          })
+        )
       )
     );
     expect(html).toContain('قهوة');

@@ -19,3 +19,4 @@ export type {
 export { PlatformProvider, usePlatform, useHardware } from './PlatformProvider';
 export type { PlatformContextValue, PlatformProviderProps, CompanyProfile } from './PlatformProvider';
 export { useCompanyProfile } from './company-profile-loader';
+export { readLocalCompanyProfile, COMPANY_PROFILE_COMMAND, type Invoke } from './local-company';

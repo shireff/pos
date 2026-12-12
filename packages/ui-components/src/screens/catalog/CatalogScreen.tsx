@@ -196,7 +196,7 @@ export function CatalogScreen() {
   };
 
   const resolvedUnit = (selectedUnit || units[0]?.id) ?? '';
-  const lowStockCount = products.filter((p) => p.stockLabel?.toLowerCase().includes('low')).length;
+  const lowStockCount = products.filter((p) => p.stockBalance !== null && p.stockBalance <= 5).length;
   const subStatus = system.subscription?.status;
 
   const tabs: { id: SubTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [

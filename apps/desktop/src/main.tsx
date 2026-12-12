@@ -12,6 +12,7 @@ import { LocaleProvider, PlatformProvider, ToastProvider, useCompanyProfile } fr
 import { useSelector } from 'react-redux';
 import { setLocale } from '@packages/shared-kernel';
 import { desktopStartupProblem } from './bootstrap/startup-gate';
+import { tauriInvoke } from './bootstrap/tauri-bridge';
 import { installSettingsChangeTrigger } from './lib/backup/rolling-backup-controller';
 
 const container = document.getElementById('root');
@@ -28,7 +29,9 @@ const root = ReactDOM.createRoot(container);
  */
 function Shell() {
   const token = useSelector((state: { auth?: { token?: string | null } }) => state.auth?.token ?? null);
-  const company = useCompanyProfile(Boolean(token));
+  // Local row first (the shop's own database), API second: a till with no
+  // network still prints the right money.
+  const company = useCompanyProfile(Boolean(token), 60_000, (command) => tauriInvoke(command));
   // The shop's language comes from its own record, and the document follows it,
   // so an English shop is laid out left to right rather than Arabic with
   // English words in it.

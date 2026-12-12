@@ -1,13 +1,17 @@
-import { useLocale } from '../i18n';
+import { useT } from '../i18n';
+import { useMoney } from '../money';
+import { usePlatform } from '../platform';
 import { StatusBadge } from '../components/StatusBadge';
-import { formatMoney } from '../utils/format';
 import { Icon } from '../components/Icon';
 
 export interface ProductCardProps {
   name: string;
   sku: string;
   price: number;
-  stockLabel: string;
+  /** Balance, or null when unknown. The card writes the sentence, not the slice. */
+  stockBalance?: number | null;
+  /** Kept for a caller that already has translated words. */
+  stockLabel?: string;
   status?: string;
   nameAr?: string;
   nameEn?: string;
@@ -17,14 +21,21 @@ export function ProductCard({
   name,
   sku,
   price,
+  stockBalance = null,
   stockLabel,
   status = 'active',
   nameAr,
   nameEn,
 }: ProductCardProps) {
-  const { locale } = useLocale();
+  const t = useT();
+  const money = useMoney(usePlatform().company?.currencyCode ?? null);
+  const stockText =
+    stockLabel ??
+    (stockBalance === null
+      ? t('catalog.stockUnavailable')
+      : t('catalog.stockUnits', { count: stockBalance }));
   const primaryName = nameAr && nameEn ? `${nameAr} / ${nameEn}` : name;
-  const lowStock = stockLabel.toLowerCase().includes('low');
+  const lowStock = stockBalance !== null && stockBalance <= 5;
 
   return (
     <div className="card" style={{ padding: 'var(--space-4)' }}>
@@ -39,7 +50,7 @@ export function ProductCard({
       </div>
       <div className="row-between" style={{ marginTop: 'var(--space-4)' }}>
         <div className="num" style={{ fontWeight: 700, fontSize: 'var(--font-size-lg)' }}>
-          {formatMoney(price, locale)}
+          {money(price)}
         </div>
         <div
           className="row"
@@ -50,7 +61,7 @@ export function ProductCard({
           }}
         >
           <Icon name="box" size={16} />
-          <span>{stockLabel}</span>
+          <span>{stockText}</span>
         </div>
       </div>
     </div>

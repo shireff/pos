@@ -8,7 +8,8 @@ export interface Product {
   name: string;
   sku: string;
   price: number;
-  stockLabel: string;
+  /** Balance in the default warehouse, or null when it is unknown. */
+  stockBalance: number | null;
   status: 'active' | 'draft' | 'archived' | string;
   barcode?: string;
   description?: string;
@@ -96,7 +97,7 @@ export const fetchProducts = createAsyncThunk<
       name: item.name,
       sku: item.sku ?? item.id,
       price: item.price ?? 0,
-      stockLabel: 'In stock',
+      stockBalance: null,
       status: item.isDeleted ? 'archived' : 'active',
       description: item.description,
       categoryId: item.categoryId,
@@ -133,7 +134,7 @@ export const fetchProductById = createAsyncThunk<ProductDetail, string, { reject
         name: item?.name ?? '',
         sku: item?.sku ?? productId,
         price: item?.price ?? 0,
-        stockLabel: stockData ? `${stockData.balance ?? 0} وحدة` : 'غير متاح',
+        stockBalance: stockData ? (stockData.balance ?? 0) : null,
         status: item?.isDeleted ? 'archived' : 'active',
         description: item?.description ?? '',
         categoryId: item?.categoryId ?? null,
@@ -185,7 +186,7 @@ export const updateProduct = createAsyncThunk<
       name: item.name,
       sku: item.sku ?? item.id,
       price: item.price ?? 0,
-      stockLabel: 'In stock',
+      stockBalance: null,
       status: item.isDeleted ? 'archived' : 'active',
       description: item.description,
       categoryId: item.categoryId,
@@ -227,7 +228,7 @@ export const createProduct = createAsyncThunk<
       name: item.name,
       sku: item.sku ?? item.id,
       price: 0,
-      stockLabel: '0 وحدة',
+      stockBalance: 0,
       status: 'active',
       description: item.description,
       categoryId: item.categoryId,
@@ -502,7 +503,7 @@ const catalogSlice = createSlice({
           name: action.payload.name,
           sku: action.payload.sku,
           price: action.payload.price,
-          stockLabel: action.payload.stockLabel,
+          stockBalance: action.payload.stockBalance ?? null,
           status: action.payload.status,
           barcode: action.payload.barcode,
           description: action.payload.description,

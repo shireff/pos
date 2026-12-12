@@ -19,9 +19,10 @@ describe('money on screen matches money on paper', () => {
 });
 
 describe('currencyLabel', () => {
-  it('gives the label the paper uses, and passes an unknown market through', () => {
+  it('gives the label the paper uses in Arabic and the ISO code in English', () => {
     expect(currencyLabel('EGP')).toBe('ج.م');
     expect(currencyLabel('SAR')).toBe('ر.س');
+    expect(currencyLabel('EGP', 'en')).toBe('EGP');
     expect(currencyLabel('KWD')).toBe('KWD');
   });
 });
