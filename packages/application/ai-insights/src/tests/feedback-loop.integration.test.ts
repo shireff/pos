@@ -1,9 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { SubmitFeedbackHandler } from '../submit-feedback/submit-feedback.handler';
-import { AcceptRecommendationHandler } from '../accept-recommendation/accept-recommendation.handler';
 import { AdvisoryOnlyGuard } from '@packages/domain-ai-insights';
 import { AIRecommendation } from '@packages/domain-ai-insights';
-import { AIInsightFeedback } from '@packages/domain-ai-insights';
 import { AcceptanceRateTracker } from '@packages/domain-ai-insights';
 
 describe('Feedback loop integration', () => {

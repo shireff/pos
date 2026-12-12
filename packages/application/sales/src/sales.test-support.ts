@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { StockItem } from '@packages/domain-inventory';
-import { Order, Return, ShiftSession } from '@packages/domain-sales';
+import { Order } from '@packages/domain-sales';
 import type {
   OrderRepository,
   ReturnRepository,

@@ -35,7 +35,7 @@ export function BatchSelector({
             BatchExpiryGuardService.verify(batch, productId);
             NegativeStockGuardService.verify(batch.quantityRemaining, requiredQuantity, productId, warehouseId);
             onChange(batchId);
-        } catch (error) {
+        } catch {
             onChange(batchId);
         }
     };

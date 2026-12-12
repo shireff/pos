@@ -1,6 +1,5 @@
-import { CreditLedger, CreditLedgerEntry } from '@packages/domain-crm';
+import { CreditLedgerEntry } from '@packages/domain-crm';
 import { CreditLedgerBalanceRepository, CreditLedgerRepository } from '../ports';
-import { CreditEventType } from '@packages/domain-crm';
 
 export interface RecordCreditPaymentInput {
   companyId: string;
@@ -24,7 +23,7 @@ export class RecordCreditPaymentCommand {
   ) {}
 
   async execute(input: RecordCreditPaymentInput): Promise<RecordCreditPaymentResult> {
-    let ledger = await this.creditLedgerRepo.findByCustomer(input.customerId, input.companyId);
+    const ledger = await this.creditLedgerRepo.findByCustomer(input.customerId, input.companyId);
     if (!ledger) {
       throw new Error('Credit ledger not found for customer');
     }

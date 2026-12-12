@@ -22,7 +22,7 @@ export class DeadProductDetectionFeature {
       temperature: 0.3,
     });
 
-    return deadProducts.map((product, index) =>
+    return deadProducts.map((product, _index) =>
       AIRecommendation.create({
         companyId: command.companyId,
         insightType: 'dead_product',

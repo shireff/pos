@@ -143,7 +143,7 @@ export class DiscountEngine {
   public static evaluateCartDiscounts(
     discounts: Discount[],
     cartSubtotal: number,
-    cart: CartContext,
+    _cart: CartContext,
   ): Array<{ ruleId: string; name: string; discountAmountPiasters: number; exclusive: boolean }> {
     const applicable = discounts
       .filter((d) => d.isActive && !d.isDeleted)

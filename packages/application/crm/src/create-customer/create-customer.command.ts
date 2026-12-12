@@ -1,4 +1,3 @@
-import { Identifier } from '@packages/shared-kernel';
 import { Customer } from '@packages/domain-crm';
 import { CustomerRepository } from '../ports';
 

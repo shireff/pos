@@ -1,6 +1,5 @@
 import type { AssistantCommand } from './ai-features.types';
 import { AIPrediction } from '@packages/domain-ai-insights';
-import { Identifier } from '@packages/shared-kernel';
 import type { IAIProvider } from '@packages/application-ai';
 
 export class AssistantFeature {

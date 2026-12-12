@@ -1,8 +1,6 @@
 import type { AcceptRecommendationCommand, AcceptRecommendationResult } from './accept-recommendation.command';
 import { AdvisoryOnlyGuard } from '@packages/domain-ai-insights';
 import { AIRecommendation } from '@packages/domain-ai-insights';
-import { AIInsightFeedback } from '@packages/domain-ai-insights';
-import { Identifier } from '@packages/shared-kernel';
 
 export class AcceptRecommendationHandler {
   public async execute(command: AcceptRecommendationCommand): Promise<AcceptRecommendationResult> {
@@ -24,12 +22,6 @@ export class AcceptRecommendationHandler {
     if (validation.isFail()) {
       return { success: false };
     }
-
-    const feedback = AIInsightFeedback.record({
-      insightId: command.recommendationId,
-      accepted: true,
-      actingUserId: command.userId,
-    });
 
     return {
       success: true,

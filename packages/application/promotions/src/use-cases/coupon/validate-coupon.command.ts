@@ -1,4 +1,3 @@
-import { Coupon } from '@packages/domain-promotions';
 import { CouponRepository } from '../../ports';
 
 export interface ValidateCouponInput {

@@ -1,4 +1,3 @@
-import { TaxRule } from '@packages/domain-tax';
 import { TaxRuleRepository } from '../../ports';
 
 export interface GetApplicableTaxesInput {

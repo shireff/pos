@@ -1,4 +1,4 @@
-import { PriceChange, PriceChangeStatus } from '@packages/domain-tax';
+import { PriceChange } from '@packages/domain-tax';
 import { PriceChangeRepository } from '../../ports';
 
 export interface RequestPriceChangeInput {

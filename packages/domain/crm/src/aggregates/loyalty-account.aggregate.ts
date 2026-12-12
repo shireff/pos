@@ -1,4 +1,4 @@
-import { LoyaltyTier, getTierForPoints, LOYALTY_TIER_CONFIG } from '../value-objects';
+import { LoyaltyTier, getTierForPoints } from '../value-objects';
 
 export interface LoyaltyAccountProps {
   companyId: string;

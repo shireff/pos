@@ -1,4 +1,3 @@
-import { Db } from 'mongodb';
 import { TaxRule } from '@packages/domain-tax';
 import { TaxRuleRepository } from '@packages/application-tax';
 import { getMongoDb } from '../src/mongo-connection';

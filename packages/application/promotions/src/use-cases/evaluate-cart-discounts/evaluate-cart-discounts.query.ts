@@ -1,4 +1,3 @@
-import { Discount } from '@packages/domain-promotions';
 import { DiscountRepository } from '../../ports';
 import { CartContext, DiscountEngine } from '@packages/domain-promotions';
 

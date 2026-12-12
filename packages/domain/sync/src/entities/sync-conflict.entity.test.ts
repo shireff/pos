@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { Identifier } from '@packages/shared-kernel';
 import { HybridLogicalClock } from '@packages/shared-kernel';
 import { SyncConflict } from './sync-conflict.entity';
 

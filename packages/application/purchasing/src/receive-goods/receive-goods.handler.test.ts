@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ReceiveGoodsCommand } from '@packages/application-purchasing';
-import { PurchaseOrder, GoodsReceipt } from '@packages/domain-purchasing';
-import { StockMovementEvent, StockItem } from '@packages/domain-inventory';
+import { PurchaseOrder } from '@packages/domain-purchasing';
+import { StockMovementEvent } from '@packages/domain-inventory';
 
 function buildApprovedPo(ordered: number): PurchaseOrder {
   const po = PurchaseOrder.create({

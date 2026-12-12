@@ -100,5 +100,9 @@ describe('E2E Flow #1 — cash sale (e2e/flow-1-cash-sale.e2e.test.ts)', () => {
     // Sale completed despite the printer failure; UI shows digital receipt.
     expect(order.status).toBe('completed');
     expect(repos.stockMovementRepo.append).toHaveBeenCalledTimes(1);
+
+    // The HAL reports the printer unusable, which is what forces the digital receipt.
+    expect(await receiptPrinter.isAvailable()).toBe(false);
+    expect((await receiptPrinter.testPrint()).fallbackRequired).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { LoyaltyAccount, LoyaltyEvent, LoyaltyPointsReversed } from '@packages/domain-crm';
+import { LoyaltyAccount, LoyaltyEvent } from '@packages/domain-crm';
 import { LoyaltyAccountRepository, LoyaltyEventRepository } from '../ports';
 
 export interface ReverseLoyaltyInput {

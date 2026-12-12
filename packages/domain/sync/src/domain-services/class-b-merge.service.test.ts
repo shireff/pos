@@ -26,7 +26,7 @@ describe('ClassBMergeService', () => {
     const incoming = {
       price: { value: 120, hlc: hlc(10, 0, 'B') },
     };
-    const { merged, conflicts } = ClassBMergeService.merge('product', 'p1', current, incoming);
+    const { conflicts } = ClassBMergeService.merge('product', 'p1', current, incoming);
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0].field).toBe('price');
     expect(conflicts[0].localValue).toBe(100);

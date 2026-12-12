@@ -13,7 +13,7 @@ export interface LoyaltyRedemptionDialogProps {
 export function LoyaltyRedemptionDialog({
   open,
   onClose,
-  customerId,
+  customerId: _customerId,
   availablePoints,
   onConfirm,
 }: LoyaltyRedemptionDialogProps): React.ReactElement {

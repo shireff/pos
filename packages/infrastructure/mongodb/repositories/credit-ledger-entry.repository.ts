@@ -1,4 +1,4 @@
-import { CreditLedger, CreditLedgerEntry } from '@packages/domain-crm';
+import { CreditLedgerEntry } from '@packages/domain-crm';
 import { CreditLedgerRepository } from '@packages/application-crm';
 import { getMongoDb } from '../src/mongo-connection';
 

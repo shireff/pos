@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { VoidSaleCommand } from './use-cases';
 import { makeRepos, completedOrder } from './sales.test-support';
 

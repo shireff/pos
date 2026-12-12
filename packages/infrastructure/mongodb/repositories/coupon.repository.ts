@@ -1,4 +1,3 @@
-import { Db } from 'mongodb';
 import { Coupon } from '@packages/domain-promotions';
 import { CouponRepository } from '@packages/application-promotions';
 import { getMongoDb } from '../src/mongo-connection';

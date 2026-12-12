@@ -1,15 +1,6 @@
 import { Identifier } from '@packages/shared-kernel';
 import { OrderStatus, TenderType, ShiftStatus } from '../value-objects';
-import {
-  OrderLine,
-  OrderLineProps,
-  Payment,
-  PaymentProps,
-  Return,
-  ReturnProps,
-  ReturnLine,
-  ReturnLineProps,
-} from '../entities';
+import { OrderLine, OrderLineProps, Payment, PaymentProps, Return, ReturnProps } from '../entities';
 
 export interface OrderProps {
   id: string;

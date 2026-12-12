@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { CreateSaleCommand, ProcessReturnCommand, ApproveReturnCommand } from '../use-cases';
+import { ProcessReturnCommand, ApproveReturnCommand } from '../use-cases';
 import { makeRepos, completedOrder } from '../sales.test-support';
 
 /**

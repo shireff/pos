@@ -5,11 +5,7 @@ import {
   TERMINAL_STATUSES,
   DiscrepancyType,
 } from '../value-objects';
-import {
-  PurchaseOrderLine,
-  PurchaseOrderLineProps,
-  SupplierInvoice,
-} from '../entities';
+import { PurchaseOrderLine, PurchaseOrderLineProps } from '../entities';
 
 export interface PurchaseOrderProps {
   id: string;

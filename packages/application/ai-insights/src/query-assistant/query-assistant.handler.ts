@@ -1,9 +1,7 @@
 import type { QueryAssistantCommand, QueryAssistantResult } from './query-assistant.command';
-import { AIPrediction } from '@packages/domain-ai-insights';
 import { AssistantFeature } from '../features/assistant.feature';
 import { QueryClassifier } from '@packages/application-ai';
 import { ContextAssembler } from '@packages/application-ai';
-import { Identifier } from '@packages/shared-kernel';
 
 export class QueryAssistantHandler {
   public constructor(
@@ -13,8 +11,6 @@ export class QueryAssistantHandler {
   ) {}
 
   public async execute(command: QueryAssistantCommand): Promise<QueryAssistantResult> {
-    const classification = this.classifier.classify(command.question);
-
     const prediction = await this.assistantFeature.execute({
       question: command.question,
       companyId: command.companyId,

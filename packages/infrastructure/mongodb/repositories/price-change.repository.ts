@@ -1,4 +1,3 @@
-import { Db } from 'mongodb';
 import { PriceChange, PriceChangeStatus } from '@packages/domain-tax';
 import { PriceChangeRepository } from '@packages/application-tax';
 import { getMongoDb } from '../src/mongo-connection';

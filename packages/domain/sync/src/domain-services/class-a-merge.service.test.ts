@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HybridLogicalClock } from '@packages/shared-kernel';
 import { ClassAMergeService } from './class-a-merge.service';
-
-const hlc = (time: number, logical: number, nodeId: string) =>
-  new HybridLogicalClock(time, logical, nodeId);
 
 describe('ClassAMergeService', () => {
   it('sums signed quantities regardless of order', () => {

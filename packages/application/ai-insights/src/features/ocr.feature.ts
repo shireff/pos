@@ -1,6 +1,5 @@
 import type { OcrCommand } from './ai-features.types';
 import { AIRecommendation } from '@packages/domain-ai-insights';
-import { Identifier } from '@packages/shared-kernel';
 import type { IAIProvider } from '@packages/application-ai';
 
 export interface OcrResult {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { CreateSaleCommand, ProcessReturnCommand, ApproveReturnCommand, GetOrderQuery } from './use-cases';
-import { makeRepos, completedOrder } from './sales.test-support';
+import { CreateSaleCommand, GetOrderQuery } from './use-cases';
+import { makeRepos } from './sales.test-support';
 
 /**
  * Integration test for the orders API surface. Drives the same use-cases the

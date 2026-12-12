@@ -1,4 +1,3 @@
-import { Identifier } from '@packages/shared-kernel';
 import { Supplier, SupplierContact } from '@packages/domain-purchasing';
 import { SupplierRepository } from '../../ports';
 

@@ -1,4 +1,4 @@
-import { LoyaltyAccount, LoyaltyEvent, LoyaltyPointsRedeemed } from '@packages/domain-crm';
+import { LoyaltyEvent } from '@packages/domain-crm';
 import { LoyaltyAccountRepository, LoyaltyEventRepository } from '../ports';
 import { getMinimumRedemptionThreshold } from '@packages/domain-crm';
 
@@ -27,7 +27,7 @@ export class RedeemLoyaltyPointsCommand {
       throw new Error(`Minimum redemption threshold is ${minThreshold} points`);
     }
 
-    let account = await this.loyaltyAccountRepo.findByCustomer(input.customerId, input.companyId);
+    const account = await this.loyaltyAccountRepo.findByCustomer(input.customerId, input.companyId);
     if (!account) {
       throw new Error('Loyalty account not found for customer');
     }

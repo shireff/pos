@@ -1,5 +1,4 @@
 import { PurchaseOrder } from '../aggregates';
-import { DiscrepancyType } from '../value-objects';
 
 /**
  * POAutoApproveService decides whether a purchase order can skip the approval

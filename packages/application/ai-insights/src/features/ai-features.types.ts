@@ -1,11 +1,3 @@
-import type { IAIProvider, CompletionRequest } from '@packages/application-ai';
-import { QueryClassifier } from '@packages/application-ai';
-import { ContextAssembler } from '@packages/application-ai';
-import { AIPrediction, AIRecommendation, HealthScoreSnapshot, AIInsightFeedback } from '@packages/domain-ai-insights';
-import { AdvisoryOnlyGuard } from '@packages/domain-ai-insights';
-import { FraudScorer, type FraudSignal } from '@packages/domain-ai-insights';
-import { Identifier } from '@packages/shared-kernel';
-import { logger } from '@packages/shared-kernel';
 
 export interface AssistantCommand {
   question: string;

@@ -1,4 +1,3 @@
-import { Db } from 'mongodb';
 import { Customer, CustomerStatus } from '@packages/domain-crm';
 import { CustomerFilter, CustomerRepository } from '@packages/application-crm';
 import { getMongoDb } from '../src/mongo-connection';

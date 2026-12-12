@@ -1,4 +1,3 @@
-import { Identifier } from '@packages/shared-kernel';
 
 export interface CustomerMergeResult {
   targetCustomerId: string;

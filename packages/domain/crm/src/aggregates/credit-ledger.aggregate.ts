@@ -1,4 +1,3 @@
-import { Money } from '@packages/shared-kernel';
 
 export interface CreditLedgerProps {
   companyId: string;

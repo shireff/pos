@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { GetSupplierLedgerQuery, type GetSupplierLedgerInput } from './index';
+import { GetSupplierLedgerQuery } from './index';
 import { SupplierLedgerEntry } from '@packages/domain-purchasing';
 
 describe('GetSupplierLedgerQuery', () => {
