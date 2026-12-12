@@ -44,22 +44,25 @@ export class MongoConnection {
   /**
    * Establishes connection and initialises field-level encryption.
    *
-   * The connection is cached first so it can be reused even if encryption
-   * initialisation fails (e.g. CSFLE unsupported on a free Atlas tier). This
-   * prevents every request from re-establishing a slow cold connection.
+   * Encryption is not optional: Security.md §3.1 states there is no unencrypted
+   * fallback for a local database, so a failed initialisation stops the
+   * connection from coming up rather than silently serving plaintext. The
+   * client is closed before the error propagates so a retry starts clean.
    */
   public async connect(): Promise<void> {
     if (this.dbInstance) return;
     await this.client.connect();
-    this.dbInstance = this.client.db(this.dbName);
     try {
       await initEncryption(this.client);
     } catch (error) {
-      console.error(
-        '[MongoConnection] encryption init failed; continuing without CSFLE:',
-        error,
+      await this.client.close().catch(() => undefined);
+      throw new Error(
+        `MongoConnection: field-level encryption could not be initialised, refusing to connect unencrypted: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       );
     }
+    this.dbInstance = this.client.db(this.dbName);
   }
 
   /**
