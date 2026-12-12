@@ -60,6 +60,30 @@ export async function getMasterKey(): Promise<Buffer> {
     if (buf.length === 96) return buf;
   }
 
+  // The key the installer wrote into the shop's data folder. This is the copy
+  // that travels with the data and with a backup, so it wins over anything in a
+  // user profile: an app that generated a second key in ~ would encrypt with a
+  // key that is not in the backup it tells the owner to take.
+  const keyFs = nodeRequire('fs') as typeof import('fs');
+  const keyPathModule = nodeRequire('path') as typeof import('path');
+  const dataRoot =
+    process.env.SMART_RETAIL_DATA_ROOT?.trim() ||
+    (process.platform === 'win32'
+      ? 'C:\\SmartRetailOS'
+      : keyPathModule.join(process.env.HOME || '.', 'SmartRetailOS'));
+  const installedKeyPath =
+    process.env.SMART_RETAIL_MASTER_KEY_FILE?.trim() ||
+    keyPathModule.join(dataRoot, 'config', 'master.key');
+  try {
+    if (keyFs.existsSync(installedKeyPath)) {
+      const text = keyFs.readFileSync(installedKeyPath, 'utf-8').trim();
+      const fromFile = /^[0-9a-f]{192}$/i.test(text) ? Buffer.from(text, 'hex') : null;
+      if (fromFile && fromFile.length === 96) return fromFile;
+    }
+  } catch {
+    // unreadable key file: fall through to the development locations below
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const fs = nodeRequire('fs') as typeof import('fs');
   // eslint-disable-next-line @typescript-eslint/no-var-requires
