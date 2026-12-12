@@ -136,3 +136,8 @@ export type {
   UpdateCustomRoleInput,
   UpdateReceiptSettingsInput,
 } from './schemas';
+
+// The QR symbol encoder lives here because two lanes need it and neither owns
+// it: printing draws it on paper, e-invoicing puts the ZATCA payload inside it.
+export { encodeQr, matrixToRows, pickVersion, alignmentPatternPositions } from './qr/encode';
+export type { QrEcc, QrMatrix, QrOptions } from './qr/encode';

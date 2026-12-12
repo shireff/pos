@@ -1,0 +1,240 @@
+/**
+ * The ZATCA e-invoicing vocabulary (docs/Zatca.md).
+ *
+ * Everything here is the shape the domain reasons about: who the taxpayer is,
+ * what a signed invoice is, and what has happened to it since it was issued.
+ * Nothing in this file knows about HTTP, MongoDB or React, so the same objects
+ * describe an invoice on a shop's disk and an invoice on its way to Fatoora.
+ */
+
+/** Which Fatoora environment an EGS unit is onboarded to. */
+export type ZatcaEnvironment = 'simulation' | 'production';
+
+/**
+ * Which Fatoora transaction an invoice goes through.
+ *
+ * A standard tax invoice (B2B) is *cleared* before the buyer receives it, so it
+ * must be accepted at issue time. A simplified tax invoice (B2C) is *reported*
+ * within 24 hours and is valid the moment the shop stamps it. A POS sells to
+ * consumers, so its invoices are simplified; a shop that bills a company issues
+ * a standard one.
+ */
+export type InvoiceKind = 'standard' | 'simplified';
+
+/** Certificate a tenant holds for one EGS unit. */
+export type CertificateKind = 'compliance' | 'production';
+
+/**
+ * Where an invoice stands with ZATCA.
+ *
+ * `queued` and `rejected` are the two states a shopkeeper has to be able to see:
+ * one is work still owed, the other is work ZATCA refused and will never accept
+ * on its own. A rejected invoice is never retried in a loop.
+ */
+export type SubmissionState = 'queued' | 'submitting' | 'sent' | 'rejected';
+
+/** A Saudi national address, as ZATCA's UBL profile carries it. */
+export interface NationalAddress {
+  readonly buildingNumber: string;
+  readonly streetName: string;
+  readonly district: string;
+  readonly city: string;
+  readonly postalCode: string;
+  /** The four-digit additional number; ZATCA requires it when it exists. */
+  readonly additionalNumber?: string;
+  /** ISO 3166-1 alpha-2; Saudi invoices are always `SA`. */
+  readonly countryCode: string;
+}
+
+/** A seller or buyer as the invoice prints it. */
+export interface ZatcaParty {
+  readonly name: string;
+  /** 15-digit Saudi VAT registration number. */
+  readonly vatNumber: string;
+  readonly nationalAddress?: NationalAddress;
+  /** Commercial registration number, when the tenant has one. */
+  readonly registrationNumber?: string;
+}
+
+/**
+ * How far a branch has got through onboarding.
+ *
+ * Onboarding is resumable: a branch that generated a CSR and stopped can come
+ * back with an OTP and continue, without reissuing the key or the request. The
+ * state is stored rather than inferred so a half-onboarded branch is visible to
+ * the master panel instead of looking unconfigured.
+ */
+export type OnboardingStep =
+  | 'not-started'
+  | 'csr-generated'
+  | 'compliance-issued'
+  | 'compliance-checked'
+  | 'production-issued';
+
+/**
+ * The platform-owned switch plus a branch's own configuration.
+ *
+ * The unit is the **branch**, not the tenant: the invoice counter value and the
+ * previous-invoice hash are a chain, and two branches sharing one chain collide
+ * as soon as either is offline, which for this product is normal. A branch has
+ * its own sequence, its own certificate and its own previous hash.
+ *
+ * `enabled` is written only by the master panel (docs/Zatca.md §2). A tenant can
+ * read it and configure everything else, but the API refuses to let a tenant
+ * change it: the integration carries a cost the platform carries.
+ */
+export interface ZatcaSettings {
+  readonly companyId: string;
+  readonly branchId: string;
+  readonly enabled: boolean;
+  readonly environment: ZatcaEnvironment;
+  /** Default document type for this branch's sales. */
+  readonly invoiceKind: InvoiceKind;
+  /** EGS unit identity, in ZATCA's `1-…|2-…|3-…` form. Unique per branch. */
+  readonly egsSerial: string;
+  readonly seller: ZatcaParty;
+  /** Branch name printed on the invoice and used as the CSR `OU`. */
+  readonly branchName: string;
+  /** Solution name used in the EGS serial, e.g. the product's own name. */
+  readonly solutionName: string;
+  readonly modelVersion: string;
+  /** Where this branch has got to in onboarding. */
+  readonly onboarding: OnboardingStep;
+  /** Last invoice counter value handed out by this branch, 0 before the first. */
+  readonly lastInvoiceCounter: number;
+  /** Set when the platform enabled the integration; for the audit trail. */
+  readonly enabledAt?: string;
+  readonly enabledBy?: string;
+  readonly updatedAt?: string;
+}
+
+/**
+ * A branch as the master panel lists it.
+ *
+ * The panel needs to see onboarding per branch rather than one flag for the
+ * whole client: a tenant whose second branch never finished onboarding is a
+ * tenant whose second branch cannot submit, and that has to be visible before an
+ * inspector finds it.
+ */
+export interface ZatcaBranchSummary {
+  readonly branchId: string;
+  readonly branchName: string;
+  readonly enabled: boolean;
+  readonly environment: ZatcaEnvironment;
+  readonly onboarding: OnboardingStep;
+  /** True once a production certificate is held. */
+  readonly live: boolean;
+  readonly lastInvoiceCounter: number;
+  /** Invoices issued but not yet accepted by ZATCA. */
+  readonly pendingInvoices: number;
+  readonly rejectedInvoices: number;
+}
+
+/** One invoice line, in halalas (integer minor units, never a float). */
+export interface ZatcaInvoiceLine {
+  readonly id: string;
+  readonly name: string;
+  readonly quantity: number;
+  /** Unit price excluding VAT, in halalas. */
+  readonly unitPriceHalalas: number;
+  /** Line total excluding VAT, in halalas. */
+  readonly lineExtensionHalalas: number;
+  /** VAT rate as a percentage: 15, 5 or 0. */
+  readonly vatRate: number;
+  /** VAT amount for the line, in halalas. */
+  readonly vatHalalas: number;
+  /** ZATCA VAT category code: `S` standard, `Z` zero-rated, `E` exempt. */
+  readonly taxCategory: 'S' | 'Z' | 'E';
+}
+
+/** Invoice totals, in halalas. */
+export interface ZatcaTotals {
+  /** Sum of line extensions, i.e. the amount before VAT. */
+  readonly taxExclusiveHalalas: number;
+  /** Total VAT (BT-110). */
+  readonly taxHalalas: number;
+  /** Amount including VAT (BT-112). */
+  readonly taxInclusiveHalalas: number;
+  /** Amount due (BT-115). */
+  readonly payableHalalas: number;
+  /** Document-level discount, when the sale had one. */
+  readonly allowanceHalalas?: number;
+}
+
+/** Everything needed to issue one invoice, before it is signed. */
+export interface ZatcaInvoiceInput {
+  readonly kind: InvoiceKind;
+  /** Sequential invoice number the tenant's books use (cbc:ID). */
+  readonly invoiceNumber: string;
+  /** Invoice UUID; ZATCA identifies the document by it on every call. */
+  readonly uuid: string;
+  /** Issue instant, ISO 8601 with offset. */
+  readonly issuedAt: string;
+  /** IANA zone the issue date/time are printed in; ZATCA expects Riyadh. */
+  readonly timeZone: string;
+  /** Invoice counter value: strictly increasing per EGS unit. */
+  readonly invoiceCounterValue: number;
+  /** Base64 hash of the previous invoice from this EGS unit. */
+  readonly previousInvoiceHash: string;
+  readonly currencyCode: string;
+  readonly seller: ZatcaParty;
+  readonly buyer?: ZatcaParty;
+  readonly lines: readonly ZatcaInvoiceLine[];
+  readonly totals: ZatcaTotals;
+  /** UN/ECE 4461 payment means code; cash is `10`. */
+  readonly paymentMeansCode?: string;
+  /** Optional note printed on the invoice. */
+  readonly notes?: readonly string[];
+  /** Credit or debit note reference, when this document corrects another. */
+  readonly billingReference?: { readonly invoiceNumber: string; readonly uuid: string };
+}
+
+/** A signed invoice: the bytes ZATCA receives, plus what they commit to. */
+export interface SignedInvoice {
+  /** The complete UBL XML, including the signature and the QR. */
+  readonly xml: string;
+  /** Base64 SHA-256 of the canonicalised invoice; the ZATCA `invoiceHash`. */
+  readonly invoiceHash: string;
+  /** Base64 TLV payload printed as the QR code. */
+  readonly qr: string;
+  /** Base64 DER ECDSA signature, as carried in `ds:SignatureValue`. */
+  readonly signature: string;
+}
+
+/** What verification of a stored invoice found. */
+export interface InvoiceVerification {
+  readonly valid: boolean;
+  /** Hash recomputed from the stored XML. */
+  readonly invoiceHash: string;
+  /** The digest the signature block claims. */
+  readonly signedHash: string;
+  readonly qrMatches: boolean;
+  /** Human-readable reasons the invoice does not verify; empty when it does. */
+  readonly problems: readonly string[];
+}
+
+/** The first previous-invoice-hash value, used for an EGS unit's first invoice. */
+export const ZERO_PREVIOUS_INVOICE_HASH = 'X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=';
+
+/**
+ * Invoice counter values may have gaps.
+ *
+ * More than one till submits against one branch's chain, so numbers are handed
+ * out and some are never used: a sale voided before it was recorded, a terminal
+ * that took a number and died. ZATCA tolerates the gaps; what it does not
+ * tolerate is a number that repeats or goes backwards. So the rule is
+ * monotonic, not gapless, and nothing here should try to enforce gaplessness.
+ */
+export function isNextInvoiceCounterAcceptable(previous: number, next: number): boolean {
+  return Number.isInteger(next) && next > previous;
+}
+
+/** Rounding and limits ZATCA enforces, kept here so callers share one copy. */
+export const ZATCA_LIMITS = {
+  /** VAT registration numbers are exactly 15 digits. */
+  vatNumberLength: 15,
+  /** The QR payload must stay inside this many base64 characters. */
+  qrMaxCharacters: 700,
+  /** Reporting window for a simplified invoice, in hours. */
+  simplifiedReportingWindowHours: 24,
+} as const;

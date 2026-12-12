@@ -1,0 +1,444 @@
+# ZATCA e-invoicing (Fatoora)
+
+The Saudi Zakat, Tax and Customs Authority's e-invoicing platform, integrated as a
+**per-tenant option the platform enables and a tenant configures**. A tenant with
+it enabled prints a QR on every invoice and submits invoices to Fatoora; a tenant
+without it is untouched.
+
+Everything in this document was decided against a published ZATCA document, not
+from memory. The versions are named in §9 because a future reader has to be able
+to defend each decision.
+
+## 0. The unit is the branch
+
+The switch is per tenant; the **chain is per branch**, and that decides the data
+model. The invoice counter value (ICV) and the previous-invoice hash form a
+sequence that has to be monotonic, and two branches sharing one sequence collide
+the moment either is offline — which, for this product, is the normal state
+rather than the exception. So each branch has its own sequence, its own
+certificate and its own previous hash, and a branch that loses connectivity
+cannot corrupt another's chain.
+
+**Gaps in the sequence are expected and allowed.** More than one till submits
+against one branch's chain, so numbers are handed out and some are never used: a
+sale voided before it was recorded, a terminal that took a number and died.
+ZATCA tolerates a gap; what it does not tolerate is a repeat or a step backwards.
+So the rule is *monotonic*, not *gapless*, and nothing in this implementation
+tries to enforce gaplessness. A reader who assumes otherwise will try to close
+the gaps and will break the next invoice.
+
+## 1. The shape of the feature
+
+| Layer | Where | What it owns |
+| --- | --- | --- |
+| Domain | `packages/domain/e-invoicing` | The invoice tree, the hash transform, the QR payload, the submission rules, verification. No I/O, no `node:crypto`. |
+| Crypto + transport | `packages/infrastructure/e-invoicing` | `node:crypto` signing (secp256k1), certificate description, the Fatoora HTTP client. |
+| QR symbol | `packages/shared-kernel/src/qr` | The one QR encoder in the repository. Printing draws it; e-invoicing does not own a copy. |
+| Paper | `packages/infrastructure/printing` | The `qr` block in the document flow, drawn on thermal, PDF and HTML. |
+| Console + API | `apps/backend` | The platform toggle, the tenant's settings and onboarding, submission, the send-unsent action. |
+
+**The QR is not optional.** A tenant with the integration enabled prints a QR on
+every invoice whether or not it has a certificate and whether or not submission is
+configured. The five-tag Phase 1 code is what an inspector's app reads, and it is
+the part that has a person standing in front of it. Tags 6-9 are added as soon as
+the invoice is stamped.
+
+## 2. The platform toggle (contract for the master panel lane)
+
+The flag is platform-owned. A tenant can read it and configure everything else,
+but cannot set it: the integration carries a cost the platform carries. The API
+refuses a tenant attempt with `EINVOICING_NOT_TENANT_CONTROLLED` rather than
+silently ignoring the field.
+
+### Enable or disable for one branch
+
+`POST /api/platform-admin/companies/:companyId/branches/:branchId/e-invoicing`
+Platform-admin bearer token. Records the acting admin as `enabledBy`.
+
+Request:
+
+```json
+{ "enabled": true, "environment": "simulation", "note": "approved on the call" }
+```
+
+- `enabled` (boolean, required) — the switch.
+- `environment` (`"simulation" | "production"`, optional, default `simulation`) —
+  which Fatoora environment this tenant onboards to. A tenant starts in
+  simulation; production is a separate, deliberate change.
+- `note` (string, optional) — free text kept on the audit entry.
+
+Response `200`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "companyId": "cmp_123",
+    "branchId": "br_9",
+    "enabled": true,
+    "environment": "simulation",
+    "enabledAt": "2026-12-12T10:00:00.000Z",
+    "enabledBy": "admin_42",
+    "updatedAt": "2026-12-12T10:00:00.000Z"
+  }
+}
+```
+
+### Read it for one branch
+
+`GET /api/platform-admin/companies/:companyId/branches/:branchId/e-invoicing`
+returns the same `data` object, with `enabled: false` and `null` timestamps when
+the branch has never had the integration.
+
+### Every branch of one client, with its onboarding state
+
+`GET /api/platform-admin/companies/:companyId/e-invoicing/branches`
+
+Onboarding is per branch, so the master panel needs a list rather than one flag:
+a client whose second branch never finished onboarding is a client whose second
+branch cannot submit, and that has to be visible before an inspector finds it.
+
+```json
+{
+  "success": true,
+  "data": {
+    "branches": [
+      {
+        "branchId": "br_9",
+        "branchName": "Al Olaya",
+        "enabled": true,
+        "environment": "simulation",
+        "onboarding": "production-issued",
+        "live": true,
+        "lastInvoiceCounter": 412,
+        "pendingInvoices": 3,
+        "rejectedInvoices": 0
+      },
+      {
+        "branchId": "br_10",
+        "branchName": "Malaz",
+        "enabled": true,
+        "environment": "simulation",
+        "onboarding": "csr-generated",
+        "live": false,
+        "lastInvoiceCounter": 0,
+        "pendingInvoices": 0,
+        "rejectedInvoices": 0
+      }
+    ]
+  }
+}
+```
+
+`onboarding` is one of `not-started`, `csr-generated`, `compliance-issued`,
+`compliance-checked`, `production-issued`.
+
+### Errors
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `EINVOICING_COMPANY_NOT_FOUND` | 404 | No such company |
+| `EINVOICING_INVALID_ENVIRONMENT` | 400 | Environment is not `simulation` or `production` |
+| `EINVOICING_NOT_TENANT_CONTROLLED` | 403 | A tenant token tried to change `enabled` |
+| `EINVOICING_NOT_ENABLED` | 403 | A tenant called an e-invoicing route the platform has not enabled |
+
+Envelope: `{ "success": false, "error": { "code", "message", "requestId" } }`, the
+same shape the licensing routes use.
+
+## 3. The tenant's own API
+
+All routes below answer `EINVOICING_NOT_ENABLED` unless the platform has enabled
+the integration for the caller's company. The owner (and only the owner) sees the
+settings panel; the submission status list and the send-unsent action are open to
+every user of the tenant, because a cashier is who notices an invoice stuck.
+
+Every route is scoped to a branch: `?branchId=` on reads, `{ "branchId": … }` in
+bodies.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/e-invoicing/settings?branchId=` | The branch's configuration and onboarding state |
+| PUT | `/api/v1/e-invoicing/settings` | Company data: VAT number, name, branch, national address |
+| POST | `/api/v1/e-invoicing/onboarding/csr` | Generate the key pair and the CSR |
+| POST | `/api/v1/e-invoicing/onboarding/compliance-csid` | Exchange the CSR and the OTP for a compliance certificate |
+| POST | `/api/v1/e-invoicing/onboarding/compliance-check` | Run ZATCA's compliance checks against a sample invoice |
+| POST | `/api/v1/e-invoicing/onboarding/production-csid` | Exchange the compliance certificate for the production one |
+| GET | `/api/v1/e-invoicing/invoices?branchId=&state=` | Every invoice and where it stands |
+| POST | `/api/v1/e-invoicing/invoices/:id/submit` | Submit one invoice now |
+| POST | `/api/v1/e-invoicing/send-unsent` | Send everything still unsent for that branch |
+
+Onboarding is **resumable**: each step checks the one before it and stores the new
+state, so a branch that generated a CSR and stopped can come back with the OTP
+tomorrow and continue. Nothing is reissued to continue, and a branch that changes
+its VAT number is sent back to `not-started`, because the certificate carries the
+VAT number in its subject and would no longer match the seller printed on the
+invoice.
+
+`POST /api/v1/e-invoicing/send-unsent` is the button every user gets. Its answer
+distinguishes "sent some" from "there was nothing to send":
+
+```json
+{ "success": true, "data": { "attempted": 3, "sent": 2, "rejected": 1, "stillQueued": 0, "alreadySent": false } }
+```
+
+```json
+{ "success": true, "data": { "attempted": 0, "sent": 0, "rejected": 0, "stillQueued": 0, "alreadySent": true } }
+```
+
+`alreadySent: true` is the "everything is already sent" case, and the UI says so
+rather than retrying.
+
+Company data (`PUT /api/v1/e-invoicing/settings`):
+
+```json
+{
+  "vatNumber": "310975123400003",
+  "companyName": "Nady Market",
+  "branchName": "Al Olaya",
+  "nationalAddress": {
+    "buildingNumber": "1234",
+    "streetName": "King Fahd Road",
+    "district": "Al Olaya",
+    "city": "Riyadh",
+    "postalCode": "12211",
+    "additionalNumber": "5678",
+    "countryCode": "SA"
+  }
+}
+```
+
+The VAT number is validated on write (15 digits, starts with 3, ends with 3). A
+number that fails is refused here, not at Fatoora after a sale.
+
+## 4. The invoice
+
+UBL 2.1, built as a tree in the schema's own element order
+(`packages/domain/e-invoicing/src/ubl.ts`), because the schema's `sequence` groups
+reject a document whose children are out of order.
+
+| Field | Value |
+| --- | --- |
+| `cbc:ProfileID` | `reporting:1.0` for a simplified invoice, `clearance:1.0` for a standard one |
+| `cbc:InvoiceTypeCode` | `388`, with `name="0200000"` (simplified) or `name="0100000"` (standard) |
+| `cac:AdditionalDocumentReference` `ICV` | Invoice counter value, strictly increasing per EGS unit |
+| `cac:AdditionalDocumentReference` `PIH` | Base64 SHA-256 of the previous invoice from this unit |
+| `cac:AdditionalDocumentReference` `QR` | The Base64 TLV payload |
+| `ext:UBLExtensions` | The XAdES signature block |
+
+Totals are checked before the document is returned: lines sum to the tax-exclusive
+total, line VAT sums to the tax total, the inclusive total is the two added, and
+the payable amount equals it (BR-CO-13 to BR-CO-16). A sale that does not add up
+throws in the domain instead of becoming an invoice ZATCA rejects.
+
+**The first PIH.** For an EGS unit's first invoice the value is
+`X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`, the Base64 of the raw SHA-256 of
+`"0"`. ZATCA's own sample invoices use the Base64 of the *hex* digest instead
+(`NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==`);
+ZATCA confirmed on its developer forum in January 2025 that the raw-digest form is
+correct and that both have been accepted. This implementation uses the confirmed
+form.
+
+## 5. The hash, the stamp and the QR
+
+### 5.1 The hash
+
+1. Remove `ext:UBLExtensions`, any `cac:Signature`, and the
+   `cac:AdditionalDocumentReference` whose `cbc:ID` is `QR`.
+2. Canonicalise the rest with XML C14N 1.1.
+3. SHA-256, Base64.
+
+Step 1 is why the QR is excluded from the signature: ZATCA replaces it during
+clearance, and the stamp must survive that.
+
+The canonicaliser in `src/xml.ts` was checked byte for byte against an independent
+implementation (Python `lxml`, C14N with the same three removals) on a signed
+invoice; the two produce identical bytes and therefore identical hashes. Two
+details it gets right, both found by that comparison rather than by reasoning: a
+namespace declaration is written where it is declared even when the stripped
+subtree no longer uses it, and a subtree is canonicalised with every namespace
+that was in scope above it.
+
+### 5.2 The stamp
+
+ECDSA over **secp256k1** with SHA-256, XAdES enveloped (`B-B` level), with the
+certificate chain in `ds:KeyInfo/ds:X509Data` up to the trust anchor.
+
+| Element | Value |
+| --- | --- |
+| `ds:CanonicalizationMethod` | `http://www.w3.org/2006/12/xml-c14n11` |
+| `ds:SignatureMethod` | `http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256` |
+| Reference 1 | `Id="invoiceSignedData"`, `URI=""`, three XPath transforms (drop `UBLExtensions`, drop `cac:Signature`, drop the `QR` reference) then C14N 1.1, digest = the invoice hash |
+| Reference 2 | `URI="#xadesSignedProperties"`, digest over the signed properties |
+| `ds:SignatureValue` | Base64 **DER** signature |
+
+Two encodings are needed and they are not interchangeable: the XML signature
+carries DER, the QR carries IEEE P1363 (`r‖s`, 64 bytes).
+
+**The signed-properties digest quirk.** ZATCA's sample invoices carry the Base64
+of the *hex* SHA-256 of the canonicalised `SignedProperties` — 88 characters
+where the invoice digest is 44. This implementation matches the sample, because a
+validator that recomputes it expects that form.
+
+The signature is over **the exact bytes that are submitted**: `verifyInvoice`
+re-reads the stored XML, recomputes the hash, checks it against the digest inside
+the signature, verifies the signature value against the certificate in the
+document, and checks the QR against the same hash. Editing an amount in a stored
+invoice fails that check, and a test proves it.
+
+### 5.3 The QR
+
+TLV, one tag byte, one length byte (**UTF-8 byte count, not characters**), then
+the value. Then Base64. The whole payload must stay inside 700 characters.
+
+| Tag | Field | Present |
+| --- | --- | --- |
+| 1 | Seller name | always |
+| 2 | VAT number | always |
+| 3 | Issue timestamp, ISO 8601 | always |
+| 4 | Total with VAT | always |
+| 5 | VAT total (BT-110) | always |
+| 6 | Invoice hash | once stamped |
+| 7 | ECDSA signature of the hash | once stamped |
+| 8 | ECDSA public key | once stamped |
+| 9 | CA's signature on the stamp | simplified invoices only |
+
+The Arabic name is the trap: `سوق ندى` is 7 characters and 13 bytes, so its length
+byte is 13. Using the character count shifts every later field and the code reads
+as different fields with no error anywhere. A test pins the five-tag payload byte
+for byte for exactly that reason.
+
+**Where the ZATCA documents disagree.** The Security Features standard says tag 6
+is 32 raw bytes and tag 7 is a raw signature; the Technical Guideline's published
+nine-tag sample encodes tags 6, 7 and 8 as Base64 *text* and tag 9 as raw DER.
+This implementation follows the published sample, because that is what ZATCA's own
+SDK emits and what the ZATCA app has been tested against. If a future spec
+revision makes the literal reading mandatory, `encodeTlv` in `src/qr.ts` is the
+single place that changes.
+
+Tag 9 is left off a standard invoice: ZATCA stamps those itself during clearance.
+
+## 6. Submission: offline first
+
+A sale completes and prints with no network. Submission is a queue, never in the
+path of the sale.
+
+- Every invoice is written locally with state `queued`, its ICV and its PIH, and
+  the signed XML it will send.
+- The drain attempts what is due, in ICV order. Backoff is 1, 2, 4, 8, 15, 30
+  minutes then hourly — bounded, so an outage does not become a request storm.
+- `sent` and `rejected` are terminal. A rejection keeps ZATCA's own error codes
+  and messages and is shown to the shop; it is never retried in a loop.
+- A 401/403/429/5xx keeps the invoice `queued` with the reason: credentials,
+  throttling and outages are not the invoice's fault.
+
+States a shop can see: `queued`, `submitting`, `sent`, `rejected` (with the
+reason). The list is what makes a rejected invoice visible rather than silently
+retried forever.
+
+**Clearance versus reporting.** A standard invoice (B2B) is *cleared* before it
+reaches the buyer, so it must be accepted at issue time. A simplified invoice
+(B2C) is *reported* within 24 hours and is valid the moment the shop stamps it.
+A POS sells to consumers, so its sales are simplified; a shop billing a company
+issues a standard one. The endpoint follows the document type, not a setting.
+
+## 7. Onboarding
+
+1. The owner enters the company data in the settings panel (§3).
+2. `POST /onboarding/csr` generates a secp256k1 key pair (stored locally, never
+   exported) and a PKCS#10 CSR.
+3. The owner generates an OTP in the Fatoora portal (valid one hour) and enters it.
+4. `POST /onboarding/compliance-csid` exchanges CSR + OTP for a compliance
+   certificate and its secret.
+5. `POST /onboarding/compliance-check` runs ZATCA's compliance checks against a
+   generated sample invoice.
+6. `POST /onboarding/production-csid` exchanges the compliance certificate for the
+   production one.
+7. Simulation is used first: the tenant's `environment` stays `simulation` until
+   the platform moves it, so a shop cannot go live by accident.
+
+### The CSR
+
+| RDN | Value |
+| --- | --- |
+| `C` | `SA` |
+| `O` | The taxpayer's name |
+| `OU` | The branch name |
+| `CN` | The asset tracking number the taxpayer gives the unit |
+
+`subjectAltName` (directory name) carries the EGS identity and the address:
+
+| Name | OID | Value |
+| --- | --- | --- |
+| `SN` | 2.5.4.5 | `1-<solution>\|2-<model>\|3-<serial>` |
+| `UID` | 0.9.2342.19200300.100.1.1 | The 15-digit VAT number |
+| `title` | 2.5.4.12 | `1100` — the TSCZ flags: tax invoice and simplified both supported |
+| `registeredAddress` | 2.5.4.26 | The national address |
+| `businessCategory` | 2.5.4.15 | The taxpayer's industry |
+
+Extensions: `certificateTemplateName` (1.3.6.1.4.1.311.20.2) as a PrintableString,
+`ZATCA-Code-Signing` in production and `PREZATCA-Code-Signing` in simulation;
+`basicConstraints` `CA:FALSE`; `keyUsage` digitalSignature, nonRepudiation,
+keyEncipherment. The CSR is signed with the private key as proof of possession.
+
+### The endpoints
+
+| Purpose | Production | Simulation |
+| --- | --- | --- |
+| Compliance CSID | `/e-invoicing/core/compliance` | `/e-invoicing/simulation/compliance` |
+| Compliance checks | `/e-invoicing/core/compliance/invoices` | `/e-invoicing/simulation/compliance/invoices` |
+| Production CSID | `/e-invoicing/core/production/csids` | `/e-invoicing/simulation/production/csids` |
+| Reporting (simplified) | `/e-invoicing/core/invoices/reporting/single` | `/e-invoicing/simulation/invoices/reporting/single` |
+| Clearance (standard) | `/e-invoicing/core/invoices/clearance/single` | `/e-invoicing/simulation/invoices/clearance/single` |
+
+Host `gw-fatoora.zatca.gov.sa`. Every call sends `Accept-Version: V2`. The
+compliance call sends the OTP in an `OTP` header; every later call authenticates
+with HTTP Basic, the `binarySecurityToken` as the username and the `secret` as the
+password. Submission bodies are `{ invoiceHash, uuid, invoice }` where `invoice`
+is Base64 of the signed XML.
+
+## 8. Deliberately not done
+
+- **The routes and the sale hook are not built yet.** The use cases they call
+  exist and are tested (`packages/application/e-invoicing`), and the contracts are
+  in §2 and §3, but `apps/backend` has no `/api/v1/e-invoicing` route and the sale
+  path does not call `RecordInvoiceForSale` yet.
+- **No owner settings screen.** The master panel lane is landing the three-layer
+  settings system that owns the enable flag, and the tenant configure screens will
+  hang off it rather than duplicating it.
+
+- **No PDF/A-3 hybrid.** ZATCA accepts XML; a PDF/A-3 with the XML embedded is an
+  alternative representation, not a requirement. The PDF this product prints is
+  for the customer, and the XML is what is submitted.
+- **No CRL/OCSP check before stamping.** The standard expects it before a
+  certificate is used. This implementation relies on the certificate's validity
+  window and on ZATCA rejecting a revoked certificate at submission.
+- **No credit or debit notes yet.** The builder accepts a `billingReference`, but
+  no route issues a note from a return.
+- **No second EGS unit per till.** One EGS unit per branch, shared by that
+  branch's tills. Per-till units would remove the counter contention entirely,
+  but they multiply certificates and onboarding again, and the branch-level
+  sequence with tolerated gaps is what ZATCA's own guidance describes.
+- **The settings panel is not built yet**, by agreement with the master panel
+  lane: it owns the settings system the enable flag will live in.
+
+## 9. What this was built against
+
+| Document | Version / date | Used for |
+| --- | --- | --- |
+| Security Features Implementation Standards (`20230519_ZATCA_Electronic_Invoice_Security_Features_Implementation_Standards_vF.pdf`) | v1.2, 2023-05-19 | Hash transform, XAdES profile, QR TLV structure, CSR profile |
+| Electronic Invoice XML Implementation Standard (`20230519_ZATCA_Electronic_Invoice_XML_Implementation_Standard_vF.pdf`) | v1.2, 2023-05-19 | UBL structure, invoice type codes, validation rules BR-CO/BR-KSA |
+| Fatoora Portal User Manual (English) | v3, May 2023 | The five endpoints, the simulation and core base paths |
+| Developer Portal Manual | v3, Nov 2022 | Request and response shapes, `Accept-Version: V2`, secp256k1 per the SDK note, the P1363 signature note |
+| E-invoicing Detailed Technical Guidelines | v2, Nov 2022 | Clearance versus reporting, the nine-tag QR sample |
+
+Two places where the documents disagree, and the reading taken:
+
+1. **The curve.** The Security standard's certificate profile table says
+   `SubjectPublicKeyInfo ... Key length: P-256`. The Developer Portal manual says
+   the SDK runs on secp256k1 "as per ZATCA security regulations". secp256k1 is
+   what ZATCA's own tooling uses and what was implemented.
+2. **QR tag byte formats**, as recorded in §5.3.
+
+A third, smaller one: the QR's tag 3 timestamp is the invoice's local (Riyadh)
+date and time with a trailing `Z`, which is what ZATCA's own samples carry, rather
+than a UTC instant converted from it.

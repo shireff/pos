@@ -1,18 +1,14 @@
-/**
- * QR matrix encoding (Printing.md §5.2).
- *
- * A thin, typed wrapper over the vendored encoder. The three renderers ask it for
- * a module grid and draw the grid their own way — bitmap on thermal paper, vector
- * rectangles in a PDF, an inline SVG in HTML — so the payload is encoded once and
- * cannot differ between outputs.
- *
- * Error correction is level M, the level QR implementations commonly use for
- * printed codes: it tolerates the smudging and partial scanning a paper receipt
- * gets, without inflating the grid the way level H does on an 80mm head.
- */
-import qrcode, { type QrCodeInstance } from './vendor/qrcode-generator-1.4.4.js';
+import { encodeQr, type QrEcc, type QrMatrix as SharedQrMatrix } from '@packages/shared-kernel';
 
-/** A square grid of modules; `true` is a dark module. */
+/**
+ * The print service's view of a QR symbol.
+ *
+ * The encoder itself lives in @packages/shared-kernel because two lanes need it
+ * and neither owns it: printing draws the symbol on paper, e-invoicing puts the
+ * ZATCA payload inside it. This module adapts that one implementation to the
+ * shape the renderers here already draw, so there is a single encoder in the
+ * product and no second copy to drift.
+ */
 export interface QrMatrix {
   /** Modules per side. */
   readonly moduleCount: number;
@@ -21,7 +17,7 @@ export interface QrMatrix {
 }
 
 /** Error correction level. M is the printed-code default. */
-export type QrErrorCorrection = 'L' | 'M' | 'Q' | 'H';
+export type QrErrorCorrection = QrEcc;
 
 /** Raised when the text cannot be encoded. */
 export class QrEncodeError extends Error {
@@ -31,26 +27,24 @@ export class QrEncodeError extends Error {
   }
 }
 
+function adapt(matrix: SharedQrMatrix): QrMatrix {
+  return {
+    moduleCount: matrix.size,
+    isDark: (row: number, column: number): boolean => matrix.modules[row]?.[column] === true,
+  };
+}
+
 /**
  * Encodes text into a QR module grid.
  *
- * Type number 0 lets the encoder pick the smallest version that fits, which is
- * what keeps a receipt's code small enough to print at a readable module size.
+ * The version is chosen automatically as the smallest that fits, which is what
+ * keeps a receipt's code small enough to print at a readable module size.
  */
 export function encodeQrMatrix(text: string, errorCorrection: QrErrorCorrection = 'M'): QrMatrix {
   if (text.length === 0) throw new QrEncodeError('cannot encode an empty string as a QR code');
-  let code: QrCodeInstance;
   try {
-    // The vendored encoder takes (typeNumber, errorCorrectionLevel); 0 means
-    // "choose the version automatically".
-    code = qrcode(0, errorCorrection);
-    // Byte mode: the ZATCA payload is Base64, so it is ASCII, and byte mode keeps
-    // the encoder from second-guessing the content.
-    code.addData(text, 'Byte');
-    code.make();
-  } catch (cause) {
-    throw new QrEncodeError(`the QR payload could not be encoded: ${(cause as Error).message}`, { cause });
+    return adapt(encodeQr(text, { ecc: errorCorrection }));
+  } catch (error) {
+    throw new QrEncodeError((error as Error).message, { cause: error });
   }
-  const moduleCount = code.getModuleCount();
-  return { moduleCount, isDark: (row: number, column: number) => code.isDark(row, column) };
 }
