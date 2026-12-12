@@ -49,6 +49,20 @@ describe('the tax report', () => {
     expect(byTreatment.exempt.taxPiasters).toBe(0);
   });
 
+  it('never reports the payment total as tax, which is what it used to do', async () => {
+    // A 10,000 sale at 14%: the customer paid 11,400 and the tax is 1,400. The
+    // old report returned 11,400 as "tax collected" because it summed tenders.
+    const report = new TaxEtaReport(
+      repo([line({ lineId: 'l1', netPiasters: 10000, taxPiasters: 1400 })]),
+    );
+    const result = await report.execute({ companyId: 'c1', year: 2026, month: 12 });
+
+    expect(result.totalTaxCollected).toBe(1400);
+    expect(result.totalTaxCollected).not.toBe(11400);
+    // And the base it was charged on is reported beside it.
+    expect(result.buckets.find((b) => b.treatment === 'standard')?.netPiasters).toBe(10000);
+  });
+
   it('says which exemption entries the shop relied on', async () => {
     const report = new TaxEtaReport(
       repo([
