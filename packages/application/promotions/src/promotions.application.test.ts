@@ -3,7 +3,7 @@ import { CreateDiscountRuleCommand } from './use-cases/discount/create-discount-
 import { UpdateDiscountRuleCommand } from './use-cases/discount/update-discount-rule.command';
 import { DeactivateDiscountRuleCommand } from './use-cases/discount/deactivate-discount-rule.command';
 import { Discount } from '@packages/domain-promotions';
-import type { DiscountRepository } from '../ports';
+import type { DiscountRepository } from './ports';
 
 function makeRepo(): DiscountRepository {
   const store = new Map<string, Discount>();
