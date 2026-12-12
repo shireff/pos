@@ -24,13 +24,12 @@ import {
  *  - `LICENSE_PUBLIC_KEY`          — base64 raw (32-byte) Ed25519 public key.
  *  - `LICENSE_SIGNING_KEY_ID`      — optional key id echoed in each file.
  *
- * When neither is set the development key pair below is used, which is what makes
- * a local install work out of the box. It is a published key and proves nothing
+ * When neither is set the development key below is used (its public half is
+ * derived from it), which is what makes a local install work out of the box. It is a published key and proves nothing
  * about authorship; a production deployment must set both variables.
  */
 const DEV_PRIVATE_KEY_PKCS8_B64 =
   'MC4CAQAwBQYDK2VwBCIEIHIlLJ38hccJngfXnrOU8TA+GDr2bJDoy4EpJperVXXV';
-const DEV_PUBLIC_KEY_B64 = 'phOJ/podVaXdt7Jfz7IDyFUYgkThwwwlKzzLybJCPtQ=';
 
 /** SPKI prefix that turns a raw 32-byte Ed25519 key into a DER public key. */
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');

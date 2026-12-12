@@ -10,6 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AUDIT_ACTION_CODES, AUDIT_ACTION_CODE_SET, renderAuditActionCodeTable } from './audit-action-codes';
@@ -42,6 +43,42 @@ describe('audit action code table', () => {
       expect(definition.event).toMatch(/^[A-Z][A-Za-z]+$/);
       expect(definition.description.length).toBeGreaterThan(10);
     }
+  });
+
+  it('lists every code in the generated block, by count and by name', () => {
+    // A text comparison alone is not enough: if the generator dropped an entry
+    // and the comparison were made against that same dropped output, it would
+    // pass. This counts the rows and checks membership, so a missing code is a
+    // failure whatever produced the file.
+    const doc = fs.readFileSync(CATALOG, 'utf8');
+    const start = doc.indexOf(START);
+    const end = doc.indexOf(END);
+    expect(start, 'the generated block is missing from Event_Catalog.md').toBeGreaterThan(-1);
+
+    const block = doc.slice(start + START.length, end);
+    const listed = [...block.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]);
+
+    expect(listed).toHaveLength(AUDIT_ACTION_CODES.length);
+    for (const definition of AUDIT_ACTION_CODES) {
+      expect(listed, `${definition.code} is missing from the catalog`).toContain(definition.code);
+    }
+    // And nothing in the file that the table does not declare.
+    expect(listed.filter((code) => !AUDIT_ACTION_CODE_SET.has(code))).toEqual([]);
+  });
+
+  it('agrees with the generator script itself, which no longer parses the source', () => {
+    // The script used to re-read audit-action-codes.ts with a regex that stopped
+    // at the first single quote, so a description containing an apostrophe was
+    // dropped from the documentation without a word. It now bundles the module
+    // and calls renderAuditActionCodeTable(), so there is one renderer. This runs
+    // the real script in check mode: it fails if the file would change, and it
+    // reports the count it rendered.
+    const result = execFileSync('node', [path.join(REPO_ROOT, 'scripts/generate-audit-catalog.mjs'), '--check'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+    });
+
+    expect(result).toContain(`(${AUDIT_ACTION_CODES.length} codes)`);
   });
 
   it('matches the generated catalog block in docs/Event_Catalog.md', () => {

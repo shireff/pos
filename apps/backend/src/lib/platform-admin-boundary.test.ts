@@ -96,6 +96,11 @@ describe('platform-admin import boundary', () => {
         'apps/backend/src/lib/platform-admin-audit.ts',
         'apps/backend/src/lib/platform-admin-clients.ts',
         'apps/backend/src/lib/platform-admin-services.ts',
+        // The license audit recorder writes license decisions into the same
+        // append-only cross-tenant trail (Security.md §11.4). It is a platform
+        // writer, not tenant code, so it belongs on this list; tenant modules
+        // still may not import the console.
+        'apps/backend/src/lib/license-audit.ts',
       ].sort(),
     );
   });

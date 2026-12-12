@@ -7,9 +7,6 @@ import { Subscription } from '@packages/domain-billing';
 import { getMongoDb } from '../../../../../../../lib/cloud-db';
 import { loadPlatformAdmin, requirePlatformAdminActor } from '../../../../../../../lib/platform-admin-actor';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Doc = Record<string, any>;
-
 const getSubscriptionByCompanyId = async (companyId: string): Promise<Subscription | null> => {
   const db = await getMongoDb();
   const doc = await db.collection('subscriptions').findOne({ company_id: companyId });

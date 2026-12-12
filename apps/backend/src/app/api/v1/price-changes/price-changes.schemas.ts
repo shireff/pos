@@ -16,3 +16,11 @@ export const ApprovePriceChangeSchema = z.object({
 export const RejectPriceChangeSchema = z.object({
   id: z.string().min(1),
 });
+
+/** Query for the price-change list (API.md §4.7). */
+export const ListPriceChangesQuerySchema = z.object({
+  status: z.enum(['pending_approval', 'approved', 'rejected']).optional(),
+  productId: z.string().min(1).optional(),
+  limit: z.coerce.number().int().positive().max(200).default(50),
+  offset: z.coerce.number().int().nonnegative().default(0),
+});

@@ -12,12 +12,6 @@ export interface SyncEvent {
     payload: Record<string, unknown>;
 }
 
-export interface SyncPushResult {
-    accepted: number;
-    duplicates: number;
-    conflicts: number;
-}
-
 export interface SyncConflict {
     id: string;
     aggregateType: string;
@@ -32,8 +26,6 @@ export interface SyncState {
     lastSyncAt: string | null;
     pendingEvents: SyncEvent[];
     conflicts: SyncConflict[];
-    pushStatus: 'idle' | 'loading' | 'succeeded' | 'failed';
-    pullStatus: 'idle' | 'loading' | 'succeeded' | 'failed';
     error: string | null;
 }
 
@@ -41,52 +33,16 @@ const initialState: SyncState = {
     lastSyncAt: null,
     pendingEvents: [],
     conflicts: [],
-    pushStatus: 'idle',
-    pullStatus: 'idle',
     error: null,
 };
 
 // ─── Thunks ───────────────────────────────────────────────────────────────────
 
-export const pushSyncEvents = createAsyncThunk<
-    SyncPushResult,
-    { deviceId: string; events: SyncEvent[] },
-    { rejectValue: string }
->('sync/push', async ({ deviceId, events }, thunkAPI) => {
-    try {
-        const response = await client.post(ApiEndpoints.SyncPush, { deviceId, events });
-        return response.data.data as SyncPushResult;
-    } catch (error) {
-        if (axios.isAxiosError(error)) {
-            return thunkAPI.rejectWithValue(
-                (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
-                error.message,
-            );
-        }
-        return thunkAPI.rejectWithValue('Failed to push sync events');
-    }
-});
-
-export const pullSyncEvents = createAsyncThunk<
-    SyncEvent[],
-    { deviceId: string; since?: number },
-    { rejectValue: string }
->('sync/pull', async ({ deviceId, since }, thunkAPI) => {
-    try {
-        const query = new URLSearchParams({ deviceId });
-        if (since !== undefined) query.set('since', String(since));
-        const response = await client.get(`${ApiEndpoints.SyncPull}?${query.toString()}`);
-        return (response.data.data ?? []) as SyncEvent[];
-    } catch (error) {
-        if (axios.isAxiosError(error)) {
-            return thunkAPI.rejectWithValue(
-                (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
-                error.message,
-            );
-        }
-        return thunkAPI.rejectWithValue('Failed to pull sync events');
-    }
-});
+// Push and pull are gone on purpose. They posted to /api/v1/sync/push and
+// /api/v1/sync/pull, endpoints that do not exist: API.md §5.1 replaced that REST
+// contract with the sync transport layer (LAN, Supabase Realtime, WebSocket
+// relay). A slice that posts into nothing is worse than one that obviously does
+// not sync, so the calls are removed until the transport is wired in here.
 
 export const fetchConflicts = createAsyncThunk<
     SyncConflict[],
@@ -147,30 +103,6 @@ const syncSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder
-            .addCase(pushSyncEvents.pending, (state) => {
-                state.pushStatus = 'loading';
-                state.error = null;
-            })
-            .addCase(pushSyncEvents.fulfilled, (state) => {
-                state.pushStatus = 'succeeded';
-                state.lastSyncAt = new Date().toISOString();
-                state.pendingEvents = [];
-            })
-            .addCase(pushSyncEvents.rejected, (state, action) => {
-                state.pushStatus = 'failed';
-                state.error = action.payload ?? 'Sync push failed';
-            })
-            .addCase(pullSyncEvents.pending, (state) => {
-                state.pullStatus = 'loading';
-            })
-            .addCase(pullSyncEvents.fulfilled, (state) => {
-                state.pullStatus = 'succeeded';
-                state.lastSyncAt = new Date().toISOString();
-            })
-            .addCase(pullSyncEvents.rejected, (state, action) => {
-                state.pullStatus = 'failed';
-                state.error = action.payload ?? 'Sync pull failed';
-            })
             .addCase(fetchConflicts.fulfilled, (state, action) => {
                 state.conflicts = action.payload;
             })

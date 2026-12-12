@@ -23,6 +23,19 @@ export class MongoPriceChangeRepository implements PriceChangeRepository {
     return docs.map((d) => this.reconstitute(d));
   }
 
+  async findByCompany(companyId: string, status?: PriceChangeStatus): Promise<PriceChange[]> {
+    const db = await getMongoDb();
+    const query: Record<string, unknown> = { company_id: companyId };
+    if (status) query.status = status;
+
+    const docs = await db
+      .collection<any>('price_changes')
+      .find(query)
+      .sort({ requested_at: -1 })
+      .toArray();
+    return docs.map((d) => this.reconstitute(d));
+  }
+
   async findByCompanyPendingApproval(companyId: string): Promise<PriceChange[]> {
     const db = await getMongoDb();
     const docs = await db

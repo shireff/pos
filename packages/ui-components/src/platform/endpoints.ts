@@ -18,7 +18,6 @@ export enum ApiEndpoints {
   PlatformAdminAccountSuspend = '/api/platform-admin/accounts/:companyId/suspend',
   PlatformAdminAccountReactivate = '/api/platform-admin/accounts/:companyId/reactivate',
   PlatformAdminAccountTrialExtend = '/api/platform-admin/accounts/:companyId/trial/extend',
-  PlatformAdminAudit = '/api/platform-admin/audit',
 
   // ── Licensing ────────────────────────────────────────────────
   License = '/api/license',
@@ -27,7 +26,6 @@ export enum ApiEndpoints {
   // ── Devices & Subscription ───────────────────────────────────
   DevicesRegister = '/api/devices/register',
   Subscription = '/api/subscription',
-  SubscriptionUpgrade = '/api/subscription/upgrade',
   Health = '/api/health',
 
   // ── Catalog — Products ───────────────────────────────────────
@@ -82,7 +80,6 @@ export enum ApiEndpoints {
   PurchaseOrderReceive = '/api/v1/purchase-orders/:id/receive',
   PurchaseOrderInvoice = '/api/v1/purchase-orders/:id/invoice',
   PurchaseOrderOcr = '/api/v1/purchase-orders/:id/ocr',
-  SupplierInvoiceOcr = '/api/v1/supplier-invoices/ocr',
 
   // ── Customers ─────────────────────────────────────────────────
   Customers = '/api/v1/customers',
@@ -123,8 +120,6 @@ export enum ApiEndpoints {
   AiOcr = '/api/v1/ai/ocr',
 
   // ── Sync ─────────────────────────────────────────────────────
-  SyncPush = '/api/v1/sync/push',
-  SyncPull = '/api/v1/sync/pull',
   SyncConflicts = '/api/v1/sync/conflicts',
   SyncConflictResolve = '/api/v1/sync/conflicts/:id/resolve',
 

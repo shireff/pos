@@ -190,6 +190,7 @@ All endpoints below require the permissions noted per operation.
 
 #### Price Changes
 
+- `GET /v1/price-changes?status=&productId=&limit=&offset=` — list price changes, newest first, optionally filtered by status (`pending_approval` | `approved` | `rejected`) or product. Returns `{ data: PriceChange[], total, limit, offset }`. Requires `pricing.change`.
 - `POST /v1/price-changes` — request a price change. Body: `{ companyId, productId, variantId?, oldPricePiasters, newPricePiasters, notes?, autoApproveThresholdPiasters? }`. When `abs(newPricePiasters - oldPricePiasters) <= autoApproveThresholdPiasters`, the change is auto-approved; otherwise status is `pending_approval`. Requires `pricing.change`.
 - `POST /v1/price-changes/{id}/approve` — approve a pending price change. Requires `pricing.change.approve`.
 - `POST /v1/price-changes/{id}/reject` — reject a pending price change. Requires `pricing.change.approve`.

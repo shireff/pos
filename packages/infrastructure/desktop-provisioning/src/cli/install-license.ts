@@ -1,7 +1,5 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import { installLicenseFile, LicenseFileError, readInstalledLicense } from '../license-file';
-import { layoutFor, resolveDataRoot } from '../paths';
+import { resolveDataRoot } from '../paths';
 
 function argument(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
