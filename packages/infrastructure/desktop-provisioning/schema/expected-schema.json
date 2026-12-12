@@ -30,7 +30,8 @@
     "025_offline_pin_lockout",
     "026_licensing_schema",
     "027_platform_admin_clients_schema",
-    "028_sales_cash_change"
+    "028_sales_cash_change",
+    "029_license_delivery_fields"
   ],
   "collections": [
     {
@@ -915,6 +916,9 @@
         "created_at",
         "issued_at",
         "issued_by",
+        "last_delivered_at",
+        "last_delivered_device_id",
+        "last_delivered_fingerprint",
         "license_name",
         "license_number",
         "notes",
