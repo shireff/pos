@@ -2,8 +2,8 @@
 
 Built on 2026-12-12 from `5129abf`. The wholesaler's credit is in: terms on the
 customer, a due date on every charge, an ageing report that reconciles to the
-receivable account, and a statement a customer can check. The delivery note and
-the purchase return are not built, and the reason for each is below.
+receivable account, and a statement a customer can check. The delivery note is built end to end through the API; the purchase return is not
+a second document here, and the reason is below.
 
 **Proof level, stated plainly.** What follows is proven by tests against the
 domain services, the report and the API wiring, not by a driven run of the whole
@@ -60,32 +60,54 @@ type is not closed and no number here comes from a live tenant.
 
 ## Not built, and why
 
-### 2. A delivery note that is not an invoice
+### 2. A delivery note: built
 
-The model cannot express it today: there is no delivery document anywhere in
-`sales`, and the sale is the only thing that moves stock and posts revenue.
+`DeliveryNote` (packages/domain/sales) is the paper for goods that leave before
+the invoice: the shop's own note number, lines with quantity and the agreed
+price, and a status that only moves forward. The rules a wholesaler would state
+without thinking about software are held by 6 tests: no lines or a non-positive
+quantity refused at creation; issued once, the second issue naming the date of
+the first; no invoice before the goods leave; the invoice taken once and naming
+the sale that billed it; only goods that never left can be cancelled, and after
+the customer signed the answer is to reverse the sale.
 
-The smallest shape that can, and the decision it needs first: a `DeliveryNote`
-aggregate (company, branch, warehouse, customer, lines, `issued`/`invoiced`/
-`cancelled`) that issues once and invoices once, with the invoice being the
-existing sale path carrying the note's id. The open question is the books, not
-the document. Goods that leave before the invoice are no longer in the shop but
-are still owed to it, so issuing has to move the value out of inventory (113)
-into an asset account for goods delivered and not yet invoiced, and the invoice
-then clears that account into the receivable. That account does not exist in the
-chart, and the chart lane is the one adding accounts this hour. Moving stock
-without that posting would be the same defect the chart lane just closed for
-write-offs: stock leaves and the ledger does not notice. So the document waits
-for the account rather than shipping a stock movement the books cannot follow.
+The wiring, proven by 6 more tests in packages/application/sales: issuing posts
+the cost through `DeliveryNotePosting.lines` (debit 118 بضاعة مسلمة ولم تُفوتر,
+credit 113, and nothing else - no revenue, no tax, no receivable) and writes the
+stock movement, the entry and the note through one commit; the invoice clears 118
+through `DeliveredGoodsInvoicePosting.lines` (debit 112 the gross, credit 41 and
+212, debit 51 the cost, credit 118) using the note's own recorded cost, so the
+account empties exactly as far as the delivery filled it. Numbers from the tests:
+24 units at 900 plus 6 at 2,500 post 36,600 out of stock; the invoice for 48,000
+net and 6,720 tax posts 54,720 to the receivable and clears the same 36,600 from
+118. Routes: POST /api/v1/delivery-notes, .../[id]/issue, .../[id]/invoice.
+
+The journal gained `delivery_note` and `delivered_goods_invoice` source types, and
+migration 064 widens the entries validator, which knew five source types while the
+code posted sixteen - a shift float, a purchase or a return would have been refused
+by the database.
+
+Two gaps, stated rather than hidden:
+
+- **The cost comes from the request.** Issuing takes `costByVariant` in the body
+  because a stock item carries a quantity, not a cost. That is a number a client
+  supplies, and it must become the stock's own valuation before a wholesaler can
+  rely on it. The note keeps what it posted, so the invoice cannot disagree with
+  the delivery.
+- **The three writes are ordered, not atomic.** A standalone mongod cannot run a
+  multi-document transaction, so the commit writes the entry, then the movement,
+  then the note. If the stock write fails, the books show goods delivered that the
+  shelf still holds - which 118 explains and a count finds. The reverse order would
+  leave stock short with nothing in the books to say where it went. A replica set
+  turns this into one transaction, and that is the fix.
 
 ### 4. A purchase return
 
-Not built. `purchasing` has no return document, and the posting side is the
-chart/vouchers lane's: مردودات المشتريات and the payable side of a supplier
-return are on their list from the same round of instructions. Building the
-document before their account lands would put two truths in the chart, which is
-the thing we are trying not to do. The document is the next thing in this lane
-once that account exists.
+Not a second document. The supplier credit note route now posts a purchase return
+properly (payable relieved of the gross, contra inventory, input tax back off, the
+note carrying its branch), so the wholesaler's return is built on that path when it
+needs its own shape - a return against a delivery note rather than against an
+invoice. What must not happen is a parallel return that posts differently.
 
 ## Still to drive for this type
 

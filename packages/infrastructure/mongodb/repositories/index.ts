@@ -798,3 +798,4 @@ export * from './sale-line-override.repository';
 export * from './customer-credit.repository';
 export * from './quote.repository';
 export * from './accounting.repository';
+export * from './delivery-note.repository';

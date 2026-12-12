@@ -145,6 +145,8 @@ export type JournalSourceType =
   | 'supplier_payment'
   | 'stock_write_off'
   | 'stock_count'
+  | 'delivery_note'
+  | 'delivered_goods_invoice'
   | 'manual';
 
 /** Which tender settled which part of a sale. Mirrors the till's tender types. */

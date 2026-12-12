@@ -12,10 +12,11 @@
   "dependencies": {
     "@packages/application-inventory": "*",
     "@packages/application-sync": "*",
+    "@packages/domain-accounting": "*",
     "@packages/domain-inventory": "*",
     "@packages/domain-sales": "*",
-    "@packages/shared-kernel": "*",
-    "@packages/domain-tax": "*"
+    "@packages/domain-tax": "*",
+    "@packages/shared-kernel": "*"
   },
   "devDependencies": {
     "typescript": "^5.4.5"

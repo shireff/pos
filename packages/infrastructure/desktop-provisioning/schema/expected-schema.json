@@ -58,7 +58,9 @@
     "060_customer_credit_terms",
     "061_decimal_quantities",
     "062_customer_nullable_contact_fields",
-    "063_decimal_purchasing_quantities"
+    "063_decimal_purchasing_quantities",
+    "064_journal_source_types",
+    "065_delivery_notes"
   ],
   "collections": [
     {
@@ -753,6 +755,45 @@
             "company_id": 1,
             "branch_id": 1,
             "date": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "delivery_notes",
+      "fields": [
+        "_id",
+        "branch_id",
+        "cancelled_at",
+        "company_id",
+        "cost_piasters",
+        "created_at",
+        "customer_id",
+        "invoice_order_id",
+        "issued_at",
+        "lines",
+        "note_number",
+        "status",
+        "warehouse_id"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_customer_id_1_status_1",
+          "key": {
+            "company_id": 1,
+            "customer_id": 1,
+            "status": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_note_number_1",
+          "key": {
+            "company_id": 1,
+            "note_number": 1
           },
           "options": {
             "unique": true
@@ -3223,7 +3264,7 @@
     }
   ],
   "totals": {
-    "collections": 91,
-    "indexes": 164
+    "collections": 92,
+    "indexes": 166
   }
 }

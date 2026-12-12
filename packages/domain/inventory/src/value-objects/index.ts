@@ -8,6 +8,7 @@ export type StockEventType =
   | 'EXPIRY_WRITE_OFF'
   | 'DAMAGE_WRITE_OFF'
   | 'BUNDLE_DEDUCTION'
+  | 'DELIVERY_OUT'
   | 'CORRECTION';
 
 export type TransferStatus = 'draft' | 'pending_approval' | 'approved' | 'shipped' | 'received' | 'cancelled';

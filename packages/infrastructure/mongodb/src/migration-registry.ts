@@ -252,6 +252,14 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '063_decimal_purchasing_quantities',
     note: 'Widens the buying side - purchase order lines, goods receipt lines, discrepancies and stock transfer lines - from int to int-or-double, so a butcher can buy the 10.5 kg he sells.',
   },
+  {
+    name: '064_journal_source_types',
+    note: 'Widens journal_entries.source_type from the five values 057 declared to every source type the code posts, including the delivery note and the invoice that follows it.',
+  },
+  {
+    name: '065_delivery_notes',
+    note: 'The delivery note: goods that leave the shop before the invoice, with the cost they left at, so the invoice can clear exactly that from 118.',
+  },
 ];
 
 /**

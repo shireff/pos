@@ -37,6 +37,14 @@ export interface DeliveryNoteProps {
   lines: DeliveryNoteLine[];
   status: DeliveryNoteStatus;
   issuedAt: string | null;
+  /**
+   * What the goods on this note cost, fixed when they left the shelf.
+   *
+   * The invoice that follows must clear exactly this from 118, so the number is
+   * recorded by the note that posted it rather than recomputed later from a
+   * stock valuation that has moved since.
+   */
+  costPiasters: number | null;
   invoiceOrderId: string | null;
   cancelledAt: string | null;
   createdAt: string;
@@ -50,7 +58,8 @@ export class DeliveryNoteError extends Error {
       | 'DELIVERY_NOTE_ALREADY_ISSUED'
       | 'DELIVERY_NOTE_NOT_ISSUED'
       | 'DELIVERY_NOTE_ALREADY_INVOICED'
-      | 'DELIVERY_NOTE_CANCELLED',
+      | 'DELIVERY_NOTE_CANCELLED'
+      | 'DELIVERY_NOTE_COST_MISSING',
     message: string,
   ) {
     super(message);
@@ -69,6 +78,7 @@ export class DeliveryNote {
   public readonly createdAt: string;
   private _status: DeliveryNoteStatus;
   private _issuedAt: string | null;
+  private _costPiasters: number | null;
   private _invoiceOrderId: string | null;
   private _cancelledAt: string | null;
 
@@ -82,6 +92,7 @@ export class DeliveryNote {
     this.lines = [...props.lines];
     this._status = props.status;
     this._issuedAt = props.issuedAt;
+    this._costPiasters = props.costPiasters ?? null;
     this._invoiceOrderId = props.invoiceOrderId;
     this._cancelledAt = props.cancelledAt;
     this.createdAt = props.createdAt;
@@ -93,6 +104,10 @@ export class DeliveryNote {
 
   public get issuedAt(): string | null {
     return this._issuedAt;
+  }
+
+  public get costPiasters(): number | null {
+    return this._costPiasters;
   }
 
   public get invoiceOrderId(): string | null {
@@ -132,6 +147,7 @@ export class DeliveryNote {
       lines: [...props.lines],
       status: 'draft',
       issuedAt: null,
+      costPiasters: null,
       invoiceOrderId: null,
       cancelledAt: null,
       createdAt: new Date().toISOString(),
@@ -143,7 +159,7 @@ export class DeliveryNote {
   }
 
   /** The goods leave. From here the note is a document the customer signed. */
-  public issue(at: string = new Date().toISOString()): void {
+  public issue(costPiasters: number, at: string = new Date().toISOString()): void {
     if (this._status === 'cancelled') {
       throw new DeliveryNoteError('DELIVERY_NOTE_CANCELLED', 'This delivery note was cancelled.');
     }
@@ -153,8 +169,15 @@ export class DeliveryNote {
         `This delivery note was already issued on ${this._issuedAt}.`,
       );
     }
+    if (!Number.isFinite(costPiasters) || costPiasters <= 0) {
+      throw new DeliveryNoteError(
+        'DELIVERY_NOTE_COST_MISSING',
+        'Goods cannot leave without their cost: the delivery posts that cost out of stock, and a note with no cost would move stock the ledger cannot follow.',
+      );
+    }
     this._status = 'issued';
     this._issuedAt = at;
+    this._costPiasters = costPiasters;
   }
 
   /** The invoice catches up with the goods, and points at the sale that billed them. */

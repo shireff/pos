@@ -31,10 +31,11 @@ describe('delivery note', () => {
 
   it('is issued once, and the second issue is refused', () => {
     const n = note();
-    n.issue('2026-12-12T09:00:00.000Z');
+    n.issue(60000, '2026-12-12T09:00:00.000Z');
+    expect(n.costPiasters).toBe(60000);
     expect(n.status).toBe('issued');
     expect(n.issuedAt).toBe('2026-12-12T09:00:00.000Z');
-    expect(() => n.issue()).toThrow(DeliveryNoteError);
+    expect(() => n.issue(60000)).toThrow(DeliveryNoteError);
   });
 
   it('cannot be invoiced before the goods have left', () => {
@@ -44,7 +45,7 @@ describe('delivery note', () => {
 
   it('takes the invoice once, and names the sale that billed it', () => {
     const n = note();
-    n.issue('2026-12-12T09:00:00.000Z');
+    n.issue(60000, '2026-12-12T09:00:00.000Z');
     n.markInvoiced('order-1');
     expect(n.status).toBe('invoiced');
     expect(n.invoiceOrderId).toBe('order-1');
@@ -79,10 +80,10 @@ describe('delivery note', () => {
     const draft = note();
     draft.cancel('2026-12-12T08:00:00.000Z');
     expect(draft.status).toBe('cancelled');
-    expect(() => draft.issue()).toThrow(/cancelled/);
+    expect(() => draft.issue(60000)).toThrow(/cancelled/);
 
     const taken = note();
-    taken.issue();
+    taken.issue(60000);
     taken.markInvoiced('order-9');
     expect(() => taken.cancel()).toThrow(/reverse the sale/);
   });
