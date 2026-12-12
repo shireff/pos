@@ -9,7 +9,12 @@ import {
   MongoSaleLineOverrideRepository,
   MongoCustomerCreditPort,
 } from '@packages/infrastructure-mongodb';
-import { assertSalesPermission, getActorId, getCompanyId } from '../../../../lib/sales-permissions';
+import {
+  assertSalesPermission,
+  assertTenderPermissions,
+  getActorId,
+  getCompanyId,
+} from '../../../../lib/sales-permissions';
 import { handleApiError, ValidationError, DomainError } from '../../../../lib/errors';
 import { getSalesRepos, resolveWarehouseId } from '../sales/sales.deps';
 import { CreateSaleSchema } from '../sales/sales.schemas';
@@ -60,6 +65,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
     const data = parsed.data;
+
+    // Every tender in the body, before anything is read from the database: a
+    // cashier without sales.tender.customer_credit must not be able to record a
+    // credit sale by posting past the register screen.
+    await assertTenderPermissions(
+      request,
+      data.payments.map((payment) => payment.tenderType),
+    );
 
     const companyId = getCompanyId(request);
 

@@ -23,6 +23,26 @@ export async function assertSalesPermission(
   throw new ForbiddenError(requiredPermission);
 }
 
+/**
+ * Asserts the caller may record a payment of each of these tender types.
+ *
+ * One code per tender rather than the coarse `payments.tender.record`, because
+ * the risk is not the same: cash leaves the drawer, while customer credit gives
+ * goods away on account. The coarse code stays as the entry check on the route;
+ * this is the check that decides whether a particular payment may be recorded.
+ *
+ * The wildcard rule lives in assertSalesPermission, so an Owner holding '*' is
+ * allowed every tender type here without a second copy of that rule.
+ */
+export async function assertTenderPermissions(
+  request: NextRequest,
+  tenders: readonly string[],
+): Promise<void> {
+  for (const tender of tenders) {
+    await assertSalesPermission(request, `sales.tender.${tender}`);
+  }
+}
+
 /** Best-effort extraction of the acting user id from the auth context. */
 export { getActorId };
 
