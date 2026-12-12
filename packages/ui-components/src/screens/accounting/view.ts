@@ -54,8 +54,16 @@ export function describeVoucher(voucher: Voucher): string {
 }
 
 /** The chips, in the order the shop seeded them, with the owner's additions after. */
-export function categoryChips(categories: readonly ExpenseCategory[]): Array<{ id: string; label: string }> {
-  return categories.map((category) => ({ id: category.id, label: category.name }));
+export function categoryChips(
+  categories: readonly ExpenseCategory[],
+  locale: 'ar' | 'en' = 'ar',
+): Array<{ id: string; label: string }> {
+  // A category has both names on the record; the screen shows the one the shop
+  // is reading in, so an English voucher does not read Arabic chips.
+  return categories.map((category) => ({
+    id: category.id,
+    label: locale === 'en' ? (category.nameEn ?? category.name) : category.name,
+  }));
 }
 
 /**

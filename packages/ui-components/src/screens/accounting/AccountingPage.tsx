@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useT } from '../../i18n';
+import { useLocale, useT } from '../../i18n';
+import { currencyLabel } from '../../money';
+import { usePlatform } from '../../platform';
 import { buildVoucherDocument, DEFAULT_PRINT_SETTINGS } from '@packages/domain-printing';
 import { renderHtml } from '@packages/infrastructure-printing';
 import { useTenantDisplayName } from '../../tenant/TenantBrandProvider';
@@ -71,6 +73,21 @@ const CHIP_ROW: React.CSSProperties = {
 const FULL_WIDTH: React.CSSProperties = { width: '100%' };
 
 /**
+ * A voucher tab carries a title and a plain sentence under it. At thumb height
+ * with a fixed line, the English sentence clipped into its neighbour; the tab
+ * grows to its words instead, and both tabs stay the same height.
+ */
+const VOUCHER_TAB: React.CSSProperties = {
+  height: 'auto',
+  minHeight: 'var(--control-lg)',
+  paddingBlock: 'var(--space-2)',
+  whiteSpace: 'normal',
+  lineHeight: 1.35,
+  alignItems: 'center',
+  justifyContent: 'center',
+};
+
+/**
  * The card is only as wide as the form it holds.
  *
  * A card that spans the page with a narrow column inside it reads as a form that
@@ -107,7 +124,11 @@ export function AccountingPage({
   const [cash, setCash] = useState<CashBook | null>(null);
   const [expenses, setExpenses] = useState<ExpenseReport | null>(null);
 
-  const chips = useMemo(() => categoryChips(chart?.categories ?? []), [chart]);
+  const { locale } = useLocale();
+  const company = usePlatform().company;
+  const chips = useMemo(() => categoryChips(chart?.categories ?? [], locale), [chart, locale]);
+  // The amount hint names the shop's own money: pounds is Egypt, not Saudi.
+  const moneyLabel = currencyLabel(company?.currencyCode ?? '', locale);
 
   const load = useCallback(async () => {
     try {
@@ -345,10 +366,11 @@ export function AccountingPage({
 
           <section className="card" style={FORM_CARD}>
             <div className="card-body" style={FORM_COLUMN}>
-              <div className="form-grid">
+              <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
                 <button
                   type="button"
                   className={`btn btn-lg btn-block ${kind === 'receipt' ? 'btn-success' : 'btn-secondary'}`}
+                  style={VOUCHER_TAB}
                   onClick={() => setKind('receipt')}
                 >
                   <span>{t('accounting.receipt')}</span>
@@ -359,6 +381,7 @@ export function AccountingPage({
                 <button
                   type="button"
                   className={`btn btn-lg btn-block ${kind === 'payment' ? 'btn-primary' : 'btn-secondary'}`}
+                  style={VOUCHER_TAB}
                   onClick={() => setKind('payment')}
                 >
                   <span>{t('accounting.payment')}</span>
@@ -375,7 +398,7 @@ export function AccountingPage({
                   className="input"
                   style={FULL_WIDTH}
                   inputMode="decimal"
-                  placeholder={t('accounting.amountHint')}
+                  placeholder={t('accounting.amountHint', { currency: moneyLabel })}
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
                 />
@@ -397,6 +420,11 @@ export function AccountingPage({
                 <div style={FIELD_COLUMN}>
                   <span className="form-label">{t('accounting.category')}</span>
                   <div style={CHIP_ROW}>
+                    {chips.length === 0 && (
+                      <p className="section-label" style={{ margin: 0 }}>
+                        {t('accounting.categoriesUnavailable')}
+                      </p>
+                    )}
                     {chips.map((chip) => (
                       <button
                         key={chip.id}
