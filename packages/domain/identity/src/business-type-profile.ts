@@ -246,3 +246,41 @@ export function businessTypeProfile(type: BusinessType): BusinessTypeProfile {
 
 /** Every type the product supports, in the order the master panel offers them. */
 export const BUSINESS_TYPES = Object.keys(PROFILE) as BusinessType[];
+
+/**
+ * The permission codes this trade has no use for.
+ *
+ * A role is created for the client's trade, not for the product's whole catalog: a
+ * grocery cashier is never handed batch management for stock that has no batches,
+ * and a shop that does not sell on account is not given the credit capability. The
+ * codes are withheld from every role of that tenant, which keeps the three roles
+ * nested (Owner ⊇ Admin ⊇ Cashier) while making each tenant's roles describe its
+ * own shop.
+ *
+ * Withholding is a provisioning decision, not an enforcement one: the permission
+ * matrix still defines what a role may hold, and a capability a trade does grow
+ * into later can be granted by the owner through a custom role.
+ */
+export function tradeWithheldPermissions(type: BusinessType): readonly string[] {
+  const profile = businessTypeProfile(type);
+  const withheld: string[] = [];
+
+  // Batches and expiry: stock that is not tracked in batches cannot be managed in
+  // them, and no till can override an expiry it never had.
+  if (!profile.tracksBatches) {
+    withheld.push('inventory.batch.manage', 'sales.expired_batch.override');
+  }
+
+  // Buying on account: a shop that does not sell on credit has no customer credit
+  // to manage and no credit tender to take.
+  if (!profile.sellsOnCredit) {
+    withheld.push('customers.credit.manage', 'sales.tender.customer_credit');
+  }
+
+  // A printed or screen menu belongs to a shop with tables to serve it at.
+  if (!profile.hasTables) {
+    withheld.push('catalog.menu.publish');
+  }
+
+  return withheld;
+}

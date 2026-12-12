@@ -12,6 +12,7 @@ import {
   TenantSlug,
   User,
   UserBranchRole,
+  tradeWithheldPermissions,
   type BusinessType,
 } from '@packages/domain-identity';
 import type { PasswordHasher } from '../ports';
@@ -207,7 +208,14 @@ export class ProvisionTenant {
 
     // Every tenant permission gets a row scoped to this tenant, so a role's grant
     // is a set of ids inside one company and can never name another tenant's row.
-    const codes = TENANT_ROLE_NAMES.flatMap((roleName) => [...tenantRolePermissions(roleName)]);
+    // The roles are created for the trade this client was provisioned as: a code
+    // the shop cannot use is never granted, and never created as a row here.
+    // Withholding the same set from all three roles keeps them nested.
+    const withheld = new Set(tradeWithheldPermissions(company.businessType));
+    const grantedFor = (roleName: string): string[] =>
+      tenantRolePermissions(roleName).filter((code) => !withheld.has(code));
+
+    const codes = TENANT_ROLE_NAMES.flatMap((roleName) => grantedFor(roleName));
     const permissionIdsByCode = await this.ports.createPermissions(company.id, [
       ...new Set(codes),
     ]);
@@ -216,7 +224,7 @@ export class ProvisionTenant {
     const roleIdsByName = new Map<string, string>();
 
     for (const { key, name: roleName } of ROLE_KEYS) {
-      const granted = tenantRolePermissions(roleName);
+      const granted = grantedFor(roleName);
       const permissionIds = granted
         .map((code) => permissionIdsByCode.get(code))
         .filter((id): id is string => typeof id === 'string');
