@@ -97,7 +97,7 @@ vi.mock('@packages/infrastructure-mongodb/src/mongo-connection', () => ({
 import { GET as getSettings, PATCH as patchSettings } from './route';
 import { GET as adminGetSettings, PATCH as adminPatchSettings } from '../../platform-admin/clients/[companyId]/settings/route';
 import { GET as listOverrides, POST as createOverride } from '../sale-overrides/route';
-import { JwtTokenIssuer, PlatformAdminTokenIssuer } from '../../../../lib/token';
+import { PlatformAdminTokenIssuer } from '../../../../lib/token';
 
 const COMPANY = { params: Promise.resolve({ companyId: 'company-1' }) };
 

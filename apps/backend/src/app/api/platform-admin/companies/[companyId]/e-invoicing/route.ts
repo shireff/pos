@@ -13,11 +13,11 @@ import { toApiError } from '../../../../../../lib/e-invoicing-http';
  */
 export async function GET(
   request: NextRequest,
-  context: { params: { companyId: string } },
+  context: { params: Promise<{ companyId: string }> },
 ): Promise<NextResponse> {
   try {
     await requirePlatformAdmin(request);
-    const branches = await getEInvoicingDeps().listStatus.execute({ companyId: context.params.companyId });
+    const branches = await getEInvoicingDeps().listStatus.execute({ companyId: (await context.params).companyId });
     return NextResponse.json({ success: true, data: { branches } });
   } catch (error) {
     return handleApiError(toApiError(error) as never, request);

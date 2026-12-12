@@ -13,14 +13,13 @@ import { requireBranch, requireSeller } from '../../../../../../../../lib/e-invo
  */
 export async function GET(
   request: NextRequest,
-  context: { params: { companyId: string; branchId: string } },
+  context: { params: Promise<{ companyId: string; branchId: string }> },
 ): Promise<NextResponse> {
   try {
     await requirePlatformAdmin(request);
-    const settings = await getEInvoicingDeps().getSettings.execute({
-      companyId: context.params.companyId,
-      branchId: context.params.branchId,
-    });
+    // Next 15 hands the route params as a promise.
+    const { companyId, branchId } = await context.params;
+    const settings = await getEInvoicingDeps().getSettings.execute({ companyId, branchId });
     return NextResponse.json({ success: true, data: { settings } });
   } catch (error) {
     return handleApiError(toApiError(error) as never, request);
@@ -29,7 +28,7 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  context: { params: { companyId: string; branchId: string } },
+  context: { params: Promise<{ companyId: string; branchId: string }> },
 ): Promise<NextResponse> {
   try {
     const { adminId } = await requirePlatformAdmin(request);
@@ -40,9 +39,10 @@ export async function POST(
       seller?: unknown;
     };
     if (typeof body.enabled !== 'boolean') throw new ValidationError('enabled must be true or false.');
+    const { companyId, branchId } = await context.params;
     const settings = await getEInvoicingDeps().enableForBranch.execute({
-      companyId: context.params.companyId,
-      branchId: context.params.branchId,
+      companyId,
+      branchId,
       enabled: body.enabled,
       environment: body.environment as never,
       actorId: adminId,

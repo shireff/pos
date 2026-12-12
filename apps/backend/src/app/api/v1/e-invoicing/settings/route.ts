@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getActorId, getCompanyId } from '../../../../../lib/auth';
-import { handleApiError, ValidationError } from '../../../../../lib/errors';
+import { handleApiError } from '../../../../../lib/errors';
 import { getEInvoicingDeps } from '../../../../../lib/e-invoicing-deps';
 import { toApiError } from '../../../../../lib/e-invoicing-http';
 import { requireBranchId, requireCompanyData } from '../../../../../lib/e-invoicing-requests';

@@ -1,5 +1,5 @@
 import { Identifier, isPlatformPermission } from '@packages/shared-kernel';
-import { CustomRole, Role, User, UserBranchRole } from '@packages/domain-identity';
+import { CustomRole, User, UserBranchRole } from '@packages/domain-identity';
 import { RoleCeilingEnforcer } from '@packages/domain-identity';
 import { getMongoDb } from './cloud-db';
 

@@ -7,7 +7,7 @@
  * claim rests on, so they exercise the real token issuer and the real resolver
  * rather than a stand-in for either.
  */
-import { describe, expect, it, beforeAll } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 
 process.env.JWT_SECRET = 'tenant-signing-key-that-is-32-chars!!';

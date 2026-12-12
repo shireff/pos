@@ -21,7 +21,7 @@ import { ACCOUNT_CREATED_ACTION } from '@packages/domain-platform-admin';
 const provisioner = new ProvisionTenant(new MongoTenantProvisioning(), new ScryptPasswordHasher());
 
 /** The acting platform admin, as the master console authenticated them. */
-async function actingAdminId(request: NextRequest): Promise<string> {
+async function actingAdminId(_request: NextRequest): Promise<string> {
   const db = await getMongoDb();
   const adminDoc = await db.collection<Record<string, unknown>>('platform_admins').findOne({
     is_active: true,

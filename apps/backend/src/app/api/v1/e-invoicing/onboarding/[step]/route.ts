@@ -17,11 +17,11 @@ const STEPS = ['csr', 'compliance-csid', 'compliance-check', 'production-csid'] 
  */
 export async function POST(
   request: NextRequest,
-  context: { params: { step: string } },
+  context: { params: Promise<{ step: string }> },
 ): Promise<NextResponse> {
   try {
     const companyId = getCompanyId(request);
-    const step = context.params.step;
+    const step = (await context.params).step;
     if (!STEPS.includes(step as (typeof STEPS)[number])) {
       throw new ValidationError(`Unknown onboarding step "${step}".`);
     }

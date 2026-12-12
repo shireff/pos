@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { DomainError, ValidationError, handleApiError } from '../../../../../../../lib/errors';
+import { ValidationError, handleApiError } from '../../../../../../../lib/errors';
 import { requirePlatformAdminActor } from '../../../../../../../lib/platform-admin-actor';
 import {
   MongoPrintTemplateStore,
@@ -116,6 +116,3 @@ export async function DELETE(
     return handleApiError(error, request);
   }
 }
-
-/** Re-exported so the conflict code is discoverable from the route's own module. */
-export { DomainError };
