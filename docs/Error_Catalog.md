@@ -64,6 +64,19 @@ Each entry: **Code**, **Category**, **HTTP Mapping** (if applicable — some cod
 
 ## 3. Authorization Errors
 
+### ACCOUNT_LOCKED
+
+- **Category:** Auth
+- **HTTP:** 423
+- **Message:** "Too many incorrect PIN attempts; the account is temporarily locked."
+- **Cause:** The offline PIN failed `OFFLINE_PIN_MAX_ATTEMPTS` (5) times within the lockout window (State_Machines.md §7 `locked_out`, Security.md §2.2).
+- **Recovery:** Wait for the lockout window (15 minutes) to elapse, or have the PIN reset by a permitted role. A successful PIN set clears the lock.
+- **User Message:** "Too many incorrect PIN attempts. Try again in 15 minutes, or ask a manager to reset your PIN."
+- **Developer Notes:** 423 rather than 401 — the credential was not rejected this time, the account is locked, so the client must not invite another attempt. The attempt count and the lock expiry live on the user record, not in memory, so restarting the device does not reset them.
+- **Logging Level:** `warn`.
+- **Retry Policy:** None until the lockout window ends; the PIN is not even checked while locked.
+- **Localization:** Required (ar/en).
+
 ### PERMISSION_DENIED
 
 - **Category:** Authorization

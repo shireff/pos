@@ -4,76 +4,10 @@ import { AuthenticateUser } from '@packages/application-identity';
 import { handleApiError, ValidationError, UnauthorizedError } from '../../../../lib/errors';
 import { JwtTokenIssuer } from '../../../../lib/token';
 import { ScryptPasswordHasher } from '../../../../lib/password';
-import { User } from '@packages/domain-identity';
-import { getMongoDb } from '../../../../lib/cloud-db';
 import { MongoDeviceRepository } from '../../../../lib/device-repository';
 import { MongoRefreshTokenRepository } from '../../../../lib/refresh-tokens';
-
-// Our collections use string _ids, not ObjectIds.
-// Explicitly typing _id as string prevents MongoDB's InferIdType from defaulting to ObjectId.
-interface Doc {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  [key: string]: any;
-  _id: string;
-}
-
-function toIso(v: unknown): string {
-  return v instanceof Date ? v.toISOString() : new Date().toISOString();
-}
-
-// ─── MongoDB User Repository ──────────────────────────────────────────────────
-
-class MongoUserRepository {
-  private mapDoc(doc: Doc): User {
-    return User.reconstitute({
-      id: String(doc._id),
-      companyId: String(doc.company_id),
-      name: String(doc.name ?? ''),
-      phone: String(doc.phone ?? ''),
-      email: String(doc.email ?? ''),
-      passwordHash: String(doc.password_hash ?? ''),
-      offlinePinHash: doc.offline_pin_hash ? String(doc.offline_pin_hash) : null,
-      isActive: Boolean(doc.is_active ?? true),
-      defaultBranchId: doc.default_branch_id ? String(doc.default_branch_id) : null,
-      isDeleted: Boolean(doc.is_deleted ?? false),
-      createdAt: toIso(doc.created_at),
-      updatedAt: toIso(doc.updated_at),
-    });
-  }
-
-  public async findByEmail(email: string, companyId: string): Promise<User | null> {
-    const db = await getMongoDb();
-    const doc = await db.collection<Doc>('users').findOne({ email, company_id: companyId, is_deleted: { $ne: true } });
-    return doc ? this.mapDoc(doc) : null;
-  }
-
-  public async findById(id: string, companyId: string): Promise<User | null> {
-    const db = await getMongoDb();
-    const doc = await db.collection<Doc>('users').findOne({ _id: id, company_id: companyId, is_deleted: { $ne: true } });
-    return doc ? this.mapDoc(doc) : null;
-  }
-
-  public async findByPhone(phone: string, companyId: string): Promise<User | null> {
-    const db = await getMongoDb();
-    const doc = await db.collection<Doc>('users').findOne({ phone, company_id: companyId, is_deleted: { $ne: true } });
-    return doc ? this.mapDoc(doc) : null;
-  }
-
-  public async save(user: User): Promise<void> {
-    const db = await getMongoDb();
-    await db.collection<Doc>('users').updateOne(
-      { _id: user.id },
-      { $set: { company_id: user.companyId, name: user.name, phone: user.phone, email: user.email, password_hash: user.passwordHash, offline_pin_hash: user.offlinePinHash, is_active: user.isActive, default_branch_id: user.defaultBranchId, is_deleted: user.isDeleted, updated_at: new Date(user.updatedAt) } },
-      { upsert: true },
-    );
-  }
-
-  public async findAll(companyId: string): Promise<User[]> {
-    const db = await getMongoDb();
-    const docs = await db.collection<Doc>('users').find({ company_id: companyId, is_deleted: { $ne: true } }).toArray();
-    return docs.map((doc) => this.mapDoc(doc));
-  }
-}
+import { MongoUserRepository } from '../../../../lib/user-repository';
+import { resolvePermissionCodes } from '../../../../lib/user-permissions';
 
 // ─── Route Handler ────────────────────────────────────────────────────────────
 
@@ -101,21 +35,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     ).execute({ email, password, companyId, deviceFingerprint, deviceType });
 
     // ── Resolve permissions from DB ───────────────────────────────────────────
-    const db = await getMongoDb();
-
-    const branchRoleRows = await db.collection<Doc>('user_branch_roles').find({ user_id: result.user.id }).toArray();
-    const roleIds = [...new Set(branchRoleRows.map((r) => String(r.role_id)))];
-    let permissionCodes: string[] = [];
-
-    if (roleIds.length > 0) {
-      const roleDocs = await db.collection<Doc>('roles').find({ _id: { $in: roleIds }, company_id: companyId, is_deleted: { $ne: true } }).toArray();
-      const permissionIds = [...new Set(roleDocs.flatMap((r) => (Array.isArray(r.permission_ids) ? (r.permission_ids as string[]) : [])))];
-
-      if (permissionIds.length > 0) {
-        const permDocs = await db.collection<Doc>('permissions').find({ _id: { $in: permissionIds }, company_id: companyId, is_deleted: { $ne: true } }).toArray();
-        permissionCodes = permDocs.map((p) => String(p.code));
-      }
-    }
+    const permissionCodes = await resolvePermissionCodes(result.user.id, companyId);
 
     // ── Issue JWT with resolved permissions ───────────────────────────────────
     const tokenIssuer = new JwtTokenIssuer();

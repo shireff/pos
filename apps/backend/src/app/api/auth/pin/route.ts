@@ -1,108 +1,68 @@
-import { recordAuditEntry, recordAuditEntryFor } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
-import { OfflinePinLogin, SetOfflinePin } from '@packages/application-identity';
-import { User, Device } from '@packages/domain-identity';
+import {
+  OfflinePinLogin,
+  SetOfflinePin,
+  PIN_DEVICE_NOT_REGISTERED,
+  PIN_INVALID,
+  PIN_INVALID_FORMAT,
+  PIN_LOCKED,
+  PIN_NOT_SET,
+} from '@packages/application-identity';
+import { recordAuditEntry, recordAuditEntryFor } from '../../../../lib/audit-log';
 import { getAuthContext } from '../../../../lib/auth';
-import { handleApiError, ValidationError } from '../../../../lib/errors';
+import {
+  AccountLockedError,
+  DeviceNotRegisteredError,
+  OfflinePinNotSetError,
+  UnauthorizedError,
+  ValidationError,
+  handleApiError,
+} from '../../../../lib/errors';
+import { MongoUserRepository } from '../../../../lib/user-repository';
+import { MongoDeviceRepository } from '../../../../lib/device-repository';
+import { MongoRefreshTokenRepository } from '../../../../lib/refresh-tokens';
+import { resolvePermissionCodes } from '../../../../lib/user-permissions';
+import { ScryptPasswordHasher } from '../../../../lib/password';
+import { JwtTokenIssuer } from '../../../../lib/token';
 
-class InMemoryUserRepository {
-  private readonly users: User[] = [
-    User.create({
-      companyId: 'company-demo',
-      name: 'Demo User',
-      phone: '0000000000',
-      email: 'demo@smartretail.local',
-      passwordHash: 'hashed-password',
-      offlinePinHash: 'hashed-1234',
-      isActive: true,
-      defaultBranchId: null,
-    }),
-  ];
-  async findById(id: string, companyId: string): Promise<User | null> {
-    return this.users.find((u) => u.id === id && u.companyId === companyId) ?? null;
-  }
-  async findByEmail(email: string, companyId: string): Promise<User | null> {
-    return this.users.find((u) => u.email === email && u.companyId === companyId) ?? null;
-  }
-  async findByPhone(): Promise<User | null> {
-    return null;
-  }
-  async findAll(): Promise<User[]> {
-    return [];
-  }
-  async save(user: User): Promise<void> {
-    const idx = this.users.findIndex((u) => u.id === user.id);
-    if (idx >= 0) this.users[idx] = user;
+/**
+ * Offline PIN sign-in and PIN management (Security.md §2.2, API.md §2.1).
+ *
+ * A cashier on a till with no network signs in with a PIN and keeps selling. The
+ * PIN is compared against a scrypt hash on the user record and never stored in
+ * the clear; failed attempts are counted on that record, so the lockout survives a
+ * restart; and the token this route returns is signed exactly like an online
+ * login's, because an offline session is still a session.
+ *
+ * This route is reached over the device's own loopback/LAN surface; the offline
+ * guarantee is that it needs no server-side validation beyond the local database.
+ */
+
+/** Maps a use-case failure to the error the API contract names for it. */
+function toApiError(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  switch (error.message) {
+    case PIN_LOCKED:
+      return new AccountLockedError();
+    case PIN_NOT_SET:
+      return new OfflinePinNotSetError();
+    case PIN_DEVICE_NOT_REGISTERED:
+      return new DeviceNotRegisteredError();
+    case PIN_INVALID_FORMAT:
+      return new ValidationError(PIN_INVALID_FORMAT);
+    case PIN_INVALID:
+      return new UnauthorizedError('Invalid PIN');
+    default:
+      return error;
   }
 }
-
-class InMemoryDeviceRepository {
-  private readonly devices: Device[] = [];
-  async findByFingerprint(fp: string, companyId: string): Promise<Device | null> {
-    return (
-      this.devices.find((d) => d.deviceFingerprint === fp && d.companyId === companyId) ?? null
-    );
-  }
-  async findById(): Promise<Device | null> {
-    return null;
-  }
-  async findByCompany(): Promise<Device[]> {
-    return [];
-  }
-  async save(device: Device): Promise<void> {
-    const idx = this.devices.findIndex((d) => d.id === device.id);
-    if (idx >= 0) this.devices[idx] = device;
-    else this.devices.push(device);
-  }
-}
-
-class DemoPasswordHasher {
-  async verify(plain: string, hash: string): Promise<boolean> {
-    return hash === `hashed-${plain}`;
-  }
-  async hash(plain: string): Promise<string> {
-    return `hashed-${plain}`;
-  }
-}
-
-class DemoTokenIssuer {
-  issueAccessToken(payload: { userId: string; companyId: string; branchRoles: string[] }): string {
-    const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
-    const body = Buffer.from(
-      JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + 900 }),
-    ).toString('base64url');
-    return `${header}.${body}.signature`;
-  }
-  issueRefreshToken(): string {
-    return 'refresh-token';
-  }
-  hashToken(t: string): string {
-    return t;
-  }
-  verifyAccessToken(
-    token: string,
-  ): { userId: string; companyId: string; branchRoles: string[] } | null {
-    try {
-      const parts = token.split('.');
-      if (parts.length !== 3) return null;
-      return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
-        userId: string;
-        companyId: string;
-        branchRoles: string[];
-      };
-    } catch {
-      return null;
-    }
-  }
-}
-
-const userRepo = new InMemoryUserRepository();
-const deviceRepo = new InMemoryDeviceRepository();
-const hasher = new DemoPasswordHasher();
-const tokenIssuer = new DemoTokenIssuer();
 
 /** POST /api/auth/pin — offline PIN login (no network required after initial setup) */
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  // Kept outside the try so a failed attempt can be attributed without reading
+  // the request body a second time (a body can only be read once).
+  let attempted: { userId?: string; companyId?: string } = {};
+
   try {
     const body = (await request.json()) as {
       userId?: string;
@@ -111,6 +71,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       deviceFingerprint?: string;
       deviceType?: 'desktop' | 'android';
     };
+    attempted = { userId: body.userId, companyId: body.companyId };
 
     if (
       !body.userId ||
@@ -124,21 +85,44 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const result = await new OfflinePinLogin(userRepo, deviceRepo, hasher, tokenIssuer).execute({
+    // Resolved before the PIN is checked so the issued access token carries the
+    // same authority an online login would give this user. A wrong PIN still
+    // answers with a 401 and reveals nothing.
+    const branchRoles = await resolvePermissionCodes(body.userId, body.companyId);
+
+    const result = await new OfflinePinLogin(
+      new MongoUserRepository(),
+      new MongoDeviceRepository(),
+      new ScryptPasswordHasher(),
+      new JwtTokenIssuer(),
+    ).execute({
       companyId: body.companyId,
       userId: body.userId,
       pin: body.pin,
       deviceFingerprint: body.deviceFingerprint,
       deviceType: body.deviceType,
+      branchRoles,
     });
 
-    // An offline PIN login is an authentication event like any other; the PIN
-    // is never recorded (Security.md §5).
+    // The offline session gets a refresh token like any other session, bound to
+    // the device it was opened on, so a revoked device cannot extend it later.
+    const tokenIssuer = new JwtTokenIssuer();
+    await new MongoRefreshTokenRepository().save({
+      tokenHash: tokenIssuer.hashToken(result.refreshToken),
+      userId: result.user.id,
+      companyId: result.user.companyId,
+      branchRoles,
+      deviceId: result.device.id,
+      issuedAt: new Date().toISOString(),
+      revokedAt: null,
+    });
+
+    // The PIN is never recorded, only that an offline sign-in happened and by whom.
     await recordAuditEntryFor(
       {
         companyId: result.user.companyId,
         actorUserId: result.user.id,
-        deviceId: body.deviceFingerprint,
+        deviceId: result.device.deviceFingerprint,
       },
       {
         actionCode: 'user.login',
@@ -146,45 +130,82 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         entityId: result.user.id,
         after: { authMethod: 'offline_pin', deviceId: result.device.id },
       },
-    ).catch(() => undefined);
+    );
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        accessToken: result.accessToken,
-        isOffline: result.isOffline,
-        user: { id: result.user.id, companyId: result.user.companyId, name: result.user.name },
-        device: { id: result.device.id, deviceFingerprint: result.device.deviceFingerprint },
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
+          user: {
+            id: result.user.id,
+            companyId: result.user.companyId,
+            name: result.user.name,
+            email: result.user.email,
+          },
+          device: {
+            id: result.device.id,
+            deviceFingerprint: result.device.deviceFingerprint,
+            deviceType: result.device.deviceType,
+          },
+          isOffline: true,
+        },
       },
-    });
+      { status: 200 },
+    );
   } catch (error) {
-    return handleApiError(error as unknown, request);
+    const mapped = toApiError(error);
+
+    // A failed PIN attempt is an event in its own right (§5). The reason is
+    // recorded, the PIN is not, and no identity is invented for a user id that
+    // did not resolve.
+    if (mapped instanceof UnauthorizedError || mapped instanceof AccountLockedError) {
+      const userId = attempted.userId ?? 'unknown-user';
+      const companyId = attempted.companyId ?? 'unknown-company';
+      await recordAuditEntryFor(
+        { companyId, actorUserId: userId },
+        {
+          actionCode: 'user.login_failed',
+          entityType: 'user',
+          entityId: userId,
+          after: {
+            authMethod: 'offline_pin',
+            reason: mapped instanceof AccountLockedError ? 'account_locked' : 'invalid_pin',
+          },
+        },
+      ).catch(() => undefined);
+    }
+
+    return handleApiError(mapped, request);
   }
 }
 
-/** PUT /api/auth/pin — set/update offline PIN (requires valid online Bearer token) */
+/** PUT /api/auth/pin — sets or changes the signed-in user's offline PIN */
 export async function PUT(request: NextRequest): Promise<NextResponse> {
   try {
-    const context = getAuthContext(request);
+    const auth = getAuthContext(request);
     const body = (await request.json()) as { pin?: string };
-    if (!body.pin) throw new ValidationError('pin is required');
 
-    await new SetOfflinePin(userRepo, hasher).execute({
-      companyId: context.companyId,
-      userId: context.userId,
+    if (!body.pin) {
+      throw new ValidationError('pin is required');
+    }
+
+    await new SetOfflinePin(new MongoUserRepository(), new ScryptPasswordHasher()).execute({
+      companyId: auth.companyId,
+      userId: auth.userId,
       pin: body.pin,
     });
 
-    // The PIN itself is never recorded, only that it was set or changed.
     await recordAuditEntry(request, {
       actionCode: 'user.pin_changed',
       entityType: 'user',
-      entityId: context.userId,
-      after: { pinUpdated: true },
+      entityId: auth.userId,
+      after: { authMethod: 'offline_pin' },
     });
 
-    return NextResponse.json({ success: true, data: { updated: true } });
+    return NextResponse.json({ success: true, data: { updated: true } }, { status: 200 });
   } catch (error) {
-    return handleApiError(error as unknown, request);
+    return handleApiError(toApiError(error), request);
   }
 }

@@ -45,7 +45,17 @@ export type {
 } from './platform-admin-reactivate-tenant';
 export { ExtendTrial } from './platform-admin-extend-trial';
 export type { ExtendTrialInput, ExtendTrialOutput } from './platform-admin-extend-trial';
-export { OfflinePinLogin, SetOfflinePin } from './offline-pin-login';
+export {
+  OfflinePinLogin,
+  SetOfflinePin,
+  OFFLINE_PIN_MAX_ATTEMPTS,
+  OFFLINE_PIN_LOCKOUT_MINUTES,
+  PIN_INVALID,
+  PIN_LOCKED,
+  PIN_NOT_SET,
+  PIN_DEVICE_NOT_REGISTERED,
+  PIN_INVALID_FORMAT,
+} from './offline-pin-login';
 export type {
   OfflinePinLoginInput,
   OfflinePinLoginOutput,

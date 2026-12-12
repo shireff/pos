@@ -92,6 +92,7 @@ describe('authentication events are audited', () => {
       user: USER,
       device: DEVICE,
       accessToken: 'a',
+      refreshToken: 'r',
       isOffline: true,
     };
   });

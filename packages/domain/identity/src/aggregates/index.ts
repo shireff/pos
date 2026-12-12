@@ -260,6 +260,14 @@ export interface UserProps {
   isDeleted: boolean;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Failed offline PIN attempts since the last success, and the instant the
+   * lockout ends. Both are stored on the user so a lockout survives the process:
+   * a counter held in memory would reset every time the till restarted, which is
+   * exactly what someone guessing a PIN would do.
+   */
+  offlinePinFailedAttempts?: number;
+  offlinePinLockedUntil?: string | null;
 }
 
 /** User aggregate that owns authentication state, profile data, and branch defaults. */
@@ -276,6 +284,8 @@ export class User {
   private _isDeleted: boolean;
   public readonly createdAt: string;
   private _updatedAt: string;
+  private _offlinePinFailedAttempts: number;
+  private _offlinePinLockedUntil: string | null;
 
   private constructor(props: UserProps) {
     this.id = props.id;
@@ -290,6 +300,8 @@ export class User {
     this._isDeleted = props.isDeleted;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
+    this._offlinePinFailedAttempts = props.offlinePinFailedAttempts ?? 0;
+    this._offlinePinLockedUntil = props.offlinePinLockedUntil ?? null;
   }
 
   public static create(
@@ -353,6 +365,48 @@ export class User {
 
   public verifyOfflinePin(pinHash: string): boolean {
     return this._offlinePinHash !== null && this._offlinePinHash === pinHash;
+  }
+
+  public get offlinePinFailedAttempts(): number {
+    return this._offlinePinFailedAttempts;
+  }
+
+  public get offlinePinLockedUntil(): string | null {
+    return this._offlinePinLockedUntil;
+  }
+
+  /**
+   * True while the lockout window is open. The lock is an expiry rather than a
+   * state flag because nothing runs to clear a flag on a device that is offline:
+   * a till with no network and no background job would stay locked forever.
+   */
+  public isOfflinePinLocked(now: string): boolean {
+    return this._offlinePinLockedUntil !== null && Date.parse(this._offlinePinLockedUntil) > Date.parse(now);
+  }
+
+  /**
+   * Counts one failed PIN attempt and opens the lockout when the threshold is
+   * reached. The count is deliberately kept after the lock opens so the caller
+   * can persist it; it resets to zero at that point, so the next window needs a
+   * full set of attempts rather than one.
+   */
+  public recordOfflinePinFailure(now: string, maxAttempts: number, lockoutMinutes: number): void {
+    if (this.isOfflinePinLocked(now)) return;
+
+    this._offlinePinFailedAttempts += 1;
+    if (this._offlinePinFailedAttempts >= maxAttempts) {
+      this._offlinePinLockedUntil = new Date(
+        Date.parse(now) + lockoutMinutes * 60_000,
+      ).toISOString();
+      this._offlinePinFailedAttempts = 0;
+    }
+    this._updatedAt = now;
+  }
+
+  public clearOfflinePinFailures(now: string = new Date().toISOString()): void {
+    this._offlinePinFailedAttempts = 0;
+    this._offlinePinLockedUntil = null;
+    this._updatedAt = now;
   }
 
   public updateProfile(

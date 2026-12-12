@@ -124,6 +124,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '024_refresh_tokens_schema',
     note: 'Refresh tokens are stored by hash so a session can be ended and a revoked device cannot refresh.',
   },
+  {
+    name: '025_offline_pin_lockout',
+    note: 'Offline PIN sign-in: the hash lives on the user, with failed attempts and a lockout expiry that survives a restart.',
+  },
 ];
 
 /**

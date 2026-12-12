@@ -84,6 +84,39 @@ export class DeviceRevokedError extends DomainError {
   }
 }
 
+/**
+ * Too many failed offline PIN attempts (Security.md §2.2, State_Machines.md §7).
+ *
+ * 423 rather than 401: the credential was not rejected this time, the account is
+ * temporarily locked, and the client should tell the cashier to wait rather than
+ * to try the PIN again.
+ */
+export class AccountLockedError extends DomainError {
+  public constructor() {
+    super('ACCOUNT_LOCKED', t('auth.pinLocked'), 423);
+    this.name = 'AccountLockedError';
+    this.messageKey = 'auth.pinLocked';
+  }
+}
+
+/** The user has no offline PIN yet, so there is nothing to check. */
+export class OfflinePinNotSetError extends DomainError {
+  public constructor() {
+    super('OFFLINE_PIN_NOT_SET', t('auth.pinNotSet'), 409);
+    this.name = 'OfflinePinNotSetError';
+    this.messageKey = 'auth.pinNotSet';
+  }
+}
+
+/** The device must be registered online before a PIN can be used on it. */
+export class DeviceNotRegisteredError extends DomainError {
+  public constructor() {
+    super('DEVICE_NOT_REGISTERED', t('auth.deviceNotRegistered'), 409);
+    this.name = 'DeviceNotRegisteredError';
+    this.messageKey = 'auth.deviceNotRegistered';
+  }
+}
+
 export class ForbiddenError extends DomainError {
   public permissionCode?: string;
 
