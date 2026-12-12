@@ -496,11 +496,13 @@ export class MongoWarehouseRepository {
           is_active: snap.isActive,
           is_deleted: snap.isDeleted ?? false,
           updated_at: new Date(),
+          // A warehouse with no address or manager has no such field: the schema
+          // declares both as strings, and a null is not a string.
+          ...(snap.address ? { address: snap.address } : {}),
+          ...(snap.managerId ? { manager_id: snap.managerId } : {}),
         },
-        // A warehouse with no address or manager has no such field: the schema
-        // declares both as strings, and a null is not a string.
-        ...(snap.address ? { $set: { ...{}, address: snap.address } } : { $unset: { address: '' } }),
-        ...(snap.managerId ? { $set: { manager_id: snap.managerId } } : { $unset: { manager_id: '' } }),
+        ...(snap.address ? {} : { $unset: { address: '' } }),
+        ...(snap.managerId ? {} : { $unset: { manager_id: '' } }),
         $setOnInsert: {
           created_at: new Date(),
         },
