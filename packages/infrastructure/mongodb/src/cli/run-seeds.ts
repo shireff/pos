@@ -24,6 +24,9 @@ async function runSeed(modulePath: string, dbUrl: string, dbName: string) {
     await mod.seedSubscriptionPlans(db);
   } else if (typeof mod.seedPermissions === 'function') {
     await mod.seedPermissions(db);
+  } else if (typeof mod.seedDemoLicense === 'function') {
+    const result = await mod.seedDemoLicense(db);
+    log(`  license: ${result.reason}`);
   } else {
     // generic fallback: if module exports a function named `seed`
     if (typeof mod.seed === 'function') await mod.seed(db);
