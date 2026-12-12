@@ -14,6 +14,7 @@ import {
   PosScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
+import { rollingBackup } from '../lib/backup/rolling-backup-controller';
 // The POS register is the cashier's whole job: it stays in the initial bundle so a
 // sale never waits on a chunk fetch. Every other route is split and loaded on
 // first visit (plan/phase-19-performance-optimization, "Lazy Loading").
@@ -143,6 +144,9 @@ export default function App() {
 
   useEffect(() => {
     if (isAuthenticated) {
+      // Opening the app is one of the three moments the shop is backed up: the
+      // API takes the backup that was missed while it was closed.
+      void rollingBackup.start();
       void dispatch(fetchSubscription());
       // The license carries the tenant's display name, so it is loaded with the
       // session rather than per screen.

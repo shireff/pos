@@ -11,6 +11,7 @@ import { printService, settingsFor } from './lib/printing';
 import { LocaleProvider, PlatformProvider, ToastProvider } from '@packages/ui-components';
 import { setLocale } from '@packages/shared-kernel';
 import { desktopStartupProblem } from './bootstrap/startup-gate';
+import { installSettingsChangeTrigger } from './lib/backup/rolling-backup-controller';
 
 const container = document.getElementById('root');
 if (!container) {
@@ -18,6 +19,9 @@ if (!container) {
 }
 
 const root = ReactDOM.createRoot(container);
+
+// Every successful settings write refreshes the shop's rolling backup.
+installSettingsChangeTrigger();
 
 // Refuse to start on an installation whose database is not where it should be,
 // instead of coming up empty and looking like the shop lost its data.

@@ -1,140 +1,88 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   useT,
   Icon,
   Modal,
   Field,
   useToast,
-  BackupHistoryList,
-  BackupHealthIndicator,
-  RestoreConfirmDialog,
   BackupProgressBanner,
-  type BackupView,
   type BackupProgressStatus,
 } from '@packages/ui-components';
-import { backupsApi, computeBackupHealth } from '../../lib/api/backups';
+import {
+  rollingBackupApi,
+  type RollingBackupRestoreResult,
+  type RollingBackupSettingsView,
+  type RollingBackupStatusView,
+  type RollingBackupTrigger,
+} from '../../lib/api/backups';
+import { rollingBackup } from '../../lib/backup/rolling-backup-controller';
 
-const SETTINGS_KEY = 'sro.backup.settings';
-
-interface BackupSettings {
-  scheduleTime: string; // HH:MM
-  retentionLocal: number;
-  retentionRemote: number;
-}
-
-const DEFAULT_SETTINGS: BackupSettings = {
-  scheduleTime: '02:00',
-  retentionLocal: 30,
-  retentionRemote: 90,
+const TRIGGER_LABELS: Record<RollingBackupTrigger, string> = {
+  daily: 'backup.trigger.daily',
+  'settings-change': 'backup.trigger.settingsChange',
+  'app-close': 'backup.trigger.appClose',
+  manual: 'backup.trigger.manual',
+  'catch-up': 'backup.trigger.catchUp',
+  restore: 'backup.trigger.restore',
 };
 
-function loadSettings(): BackupSettings {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-  } catch {
-    /* ignore */
+export function formatBackupSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
   }
-  return DEFAULT_SETTINGS;
+  return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${units[unit]}`;
 }
 
-export function BackupRestorePage(): React.ReactElement {
+export interface RollingBackupViewProps {
+  view: RollingBackupStatusView | null;
+  loading: boolean;
+  progress: BackupProgressStatus;
+  progressMessage?: string;
+  restored: RollingBackupRestoreResult | null;
+  onRunNow: () => void;
+  onSaveSettings: (patch: Partial<RollingBackupSettingsView>) => void;
+  onOpenRestore: () => void;
+}
+
+/**
+ * What the screen shows, with nothing fetched inside it.
+ *
+ * Kept separate from the page so the facts on it can be checked: which file,
+ * when it was written, why, how much is in it, and whether restoring it is even
+ * possible. Those are the things a person reads before trusting a backup.
+ */
+export function RollingBackupView({
+  view,
+  loading,
+  progress,
+  progressMessage,
+  restored,
+  onRunNow,
+  onSaveSettings,
+  onOpenRestore,
+}: RollingBackupViewProps): React.ReactElement {
   const t = useT();
-  const toast = useToast();
 
-  const [backups, setBackups] = useState<BackupView[]>([]);
-  const [loading, setLoading] = useState(true);
+  const file = view?.status.file;
+  const header = file?.header ?? null;
+  const lastRun = view?.status.lastRun ?? null;
+  const lastGood = view?.status.lastSuccessfulRun ?? null;
+  const settings = view?.settings;
 
-  const [settings, setSettings] = useState<BackupSettings>(loadSettings);
-  const [progress, setProgress] = useState<BackupProgressStatus>('idle');
-  const [progressMsg, setProgressMsg] = useState<string | undefined>();
+  const nextDaily = useMemo(() => {
+    if (!view?.nextDailyAt) return null;
+    return new Date(view.nextDailyAt);
+  }, [view?.nextDailyAt]);
 
-  const [restoreTarget, setRestoreTarget] = useState<BackupView | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [restoreError, setRestoreError] = useState<string | null>(null);
-
-  const [verifyTarget, setVerifyTarget] = useState<BackupView | null>(null);
-  const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
-
-  const health = useMemo(() => computeBackupHealth(backups), [backups]);
-
-  const refresh = async () => {
-    setLoading(true);
-    try {
-      setBackups(await backupsApi.list());
-    } catch {
-      toast.push({ type: 'error', msg: t('backup.failure') });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-  }, []);
-
-  const persistSettings = (next: BackupSettings) => {
-    setSettings(next);
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const handleBackUpNow = async () => {
-    setProgress('running');
-    setProgressMsg(undefined);
-    try {
-      await backupsApi.create('auto');
-      setProgress('success');
-      setProgressMsg(t('backup.success'));
-      await refresh();
-    } catch {
-      setProgress('error');
-      setProgressMsg(t('backup.failure'));
-    }
-  };
-
-  const handleConfirmRestore = async () => {
-    if (!restoreTarget) return;
-    setConfirming(true);
-    setRestoreError(null);
-    try {
-      await backupsApi.restore(restoreTarget.id);
-      toast.push({ type: 'success', msg: t('backup.restoreRequiresRestart') });
-      setRestoreTarget(null);
-      await refresh();
-    } catch {
-      setRestoreError(t('backup.failure'));
-    } finally {
-      setConfirming(false);
-    }
-  };
-
-  const handleVerify = async (b: BackupView) => {
-    setVerifyTarget(b);
-    setVerifyMsg(null);
-    try {
-      const res = await backupsApi.verify(b.id);
-      setVerifyMsg(res.pass ? t('backup.verified') : t('backup.failed'));
-    } catch {
-      setVerifyMsg(t('backup.failed'));
-    }
-  };
-
-  const handleDelete = async (b: BackupView) => {
-    try {
-      await backupsApi.remove(b.id);
-      toast.push({ type: 'success', msg: t('common.delete') });
-      await refresh();
-    } catch {
-      toast.push({ type: 'error', msg: t('backup.failure') });
-    }
-  };
+  const canRestore = Boolean(file?.exists) && !file?.damaged;
 
   return (
-    <div className="page">
+    <>
       <div className="page-header">
         <div>
           <h1 className="page-title">{t('backup.title')}</h1>
@@ -142,105 +90,286 @@ export function BackupRestorePage(): React.ReactElement {
         <button
           type="button"
           className="btn btn-primary"
-          onClick={handleBackUpNow}
-          disabled={progress === 'running'}
+          onClick={onRunNow}
+          disabled={progress === 'running' || view?.status.running}
         >
           <Icon name="archive" size={16} />
-          {progress === 'running' ? t('backup.backingUp') : t('backup.backUpNow')}
+          {progress === 'running' || view?.status.running
+            ? t('backup.backingUp')
+            : t('backup.backUpNow')}
         </button>
       </div>
 
-      <BackupProgressBanner status={progress} message={progressMsg} />
+      <BackupProgressBanner status={progress} message={progressMessage} />
+
+      {restored && (
+        <div className="info-banner">
+          {t('backup.restored', {
+            collections: restored.restoredCollections,
+            rows: restored.restoredRows,
+          })}
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">{t('backup.settings')}</h2>
-        </div>
-        <div className="card-body backup-settings">
-          <Field label={t('backup.scheduleTime')} htmlFor="schedule-time">
-            <input
-              id="schedule-time"
-              type="time"
-              className="form-input"
-              value={settings.scheduleTime}
-              onChange={(e) =>
-                persistSettings({ ...settings, scheduleTime: e.target.value })
-              }
-            />
-          </Field>
-          <Field label={t('backup.retentionLocal')} htmlFor="retention-local">
-            <input
-              id="retention-local"
-              type="number"
-              min={1}
-              className="form-input"
-              value={settings.retentionLocal}
-              onChange={(e) =>
-                persistSettings({
-                  ...settings,
-                  retentionLocal: Math.max(1, Number(e.target.value) || 1),
-                })
-              }
-            />
-          </Field>
-          <Field label={t('backup.retentionRemote')} htmlFor="retention-remote">
-            <input
-              id="retention-remote"
-              type="number"
-              min={1}
-              className="form-input"
-              value={settings.retentionRemote}
-              onChange={(e) =>
-                persistSettings({
-                  ...settings,
-                  retentionRemote: Math.max(1, Number(e.target.value) || 1),
-                })
-              }
-            />
-          </Field>
-        </div>
-      </div>
-
-      <BackupHealthIndicator health={health} />
-
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">{t('backup.history')}</h2>
+          <h2 className="card-title">{t('backup.file')}</h2>
         </div>
         <div className="card-body">
-          <BackupHistoryList
-            backups={backups}
-            loading={loading}
-            onRestore={setRestoreTarget}
-            onVerify={handleVerify}
-            onDelete={handleDelete}
-          />
+          {loading ? (
+            <p className="muted">{t('common.loading')}</p>
+          ) : !file?.exists ? (
+            <p className="muted">{t('backup.noFileYet')}</p>
+          ) : (
+            <>
+              {file.damaged && (
+                <div className="info-banner">
+                  {t('backup.damaged')}
+                  {file.problemMessage ? ` — ${file.problemMessage}` : ''}
+                </div>
+              )}
+
+              <p>
+                <span className="muted">{t('backup.lastWritten')}: </span>
+                <strong>{header ? new Date(header.createdAt).toLocaleString() : '—'}</strong>
+              </p>
+              <p>
+                <span className="muted">{t('backup.trigger')}: </span>
+                <strong>{header ? t(TRIGGER_LABELS[header.trigger]) : '—'}</strong>
+              </p>
+              <p>
+                <span className="muted">{t('backup.rowsCount')}: </span>
+                <strong>{header ? header.rowCount.toLocaleString() : '—'}</strong>
+                <span className="muted"> · {t('backup.size')}: </span>
+                <strong>{formatBackupSize(file.sizeBytes)}</strong>
+              </p>
+              <p className="muted small">
+                {t('backup.filePath')}: <code dir="ltr">{view?.filePath}</code>
+              </p>
+              {header && (
+                <p className="muted small">
+                  {t('backup.integrity')}: <code dir="ltr">{header.checksum.slice(0, 16)}</code>
+                </p>
+              )}
+
+              {lastRun && !lastRun.ok && (
+                <p className="muted small">
+                  {t('backup.lastAttemptFailed')}: {lastRun.error ?? t('backup.failure')}
+                  {lastGood
+                    ? ` · ${t('backup.lastGoodBackup')}: ${new Date(lastGood.finishedAt).toLocaleString()}`
+                    : ''}
+                </p>
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      <RestoreConfirmDialog
-        open={Boolean(restoreTarget)}
-        backup={restoreTarget}
-        confirming={confirming}
-        error={restoreError}
-        onClose={() => setRestoreTarget(null)}
-        onConfirm={handleConfirmRestore}
+      <div className="card">
+        <div className="card-header">
+          <h2 className="card-title">{t('backup.triggers')}</h2>
+        </div>
+        <div className="card-body backup-settings">
+          <Field label={t('backup.dailyTime')} htmlFor="backup-daily-at">
+            <input
+              id="backup-daily-at"
+              type="time"
+              className="form-input"
+              value={settings?.dailyAt ?? '02:00'}
+              onChange={(event) => onSaveSettings({ dailyAt: event.target.value || '02:00' })}
+            />
+          </Field>
+
+          <Field label={t('backup.onSettingsChange')} htmlFor="backup-on-settings-change">
+            <input
+              id="backup-on-settings-change"
+              type="checkbox"
+              checked={settings?.onSettingsChange ?? true}
+              onChange={(event) => onSaveSettings({ onSettingsChange: event.target.checked })}
+            />
+          </Field>
+
+          <Field label={t('backup.onAppClose')} htmlFor="backup-on-app-close">
+            <input
+              id="backup-on-app-close"
+              type="checkbox"
+              checked={settings?.onAppClose ?? true}
+              onChange={(event) => onSaveSettings({ onAppClose: event.target.checked })}
+            />
+          </Field>
+
+          {nextDaily && (
+            <p className="muted small">
+              {t('backup.nextRun', { time: nextDaily.toLocaleString() })}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h2 className="card-title">{t('backup.restore')}</h2>
+        </div>
+        <div className="card-body">
+          <p className="muted">{t('backup.restoreExplain')}</p>
+          <button type="button" className="btn btn-ghost" disabled={!canRestore} onClick={onOpenRestore}>
+            <Icon name="refresh" size={16} />
+            {t('backup.restoreThis')}
+          </button>
+          {!canRestore && !loading && (
+            <p className="muted small">{t('backup.restoreUnavailable')}</p>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * One file, three reasons, and a way back.
+ *
+ * The screen shows the file rather than a list of backups, because there is one:
+ * when it was written, why, how much is in it, and where it lives. The restore
+ * card acts on that same file, and says plainly what it will replace.
+ */
+export function BackupRestorePage(): React.ReactElement {
+  const t = useT();
+  const toast = useToast();
+
+  const [view, setView] = useState<RollingBackupStatusView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [progress, setProgress] = useState<BackupProgressStatus>('idle');
+  const [progressMessage, setProgressMessage] = useState<string | undefined>();
+
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restored, setRestored] = useState<RollingBackupRestoreResult | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setView(await rollingBackupApi.status());
+    } catch {
+      toast.push({ type: 'error', msg: t('backup.failure') });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast, t]);
+
+  useEffect(() => {
+    void refresh();
+    return rollingBackup.subscribe(() => void refresh());
+  }, [refresh]);
+
+  // While a backup is being written, follow it rather than showing a still frame.
+  useEffect(() => {
+    if (!view?.status.running) return undefined;
+    const timer = setInterval(() => void refresh(), 2_000);
+    return () => clearInterval(timer);
+  }, [view?.status.running, refresh]);
+
+  const handleRunNow = async () => {
+    setProgress('running');
+    setProgressMessage(undefined);
+    try {
+      const result = await rollingBackupApi.run('manual');
+      await refresh();
+      setProgress(result.run?.ok === false ? 'error' : 'success');
+      setProgressMessage(
+        result.run?.ok === false ? result.run?.error ?? t('backup.failure') : t('backup.success'),
+      );
+    } catch {
+      setProgress('error');
+      setProgressMessage(t('backup.failure'));
+    }
+  };
+
+  const saveSettings = async (patch: Partial<RollingBackupSettingsView>) => {
+    try {
+      await rollingBackupApi.saveSettings(patch);
+      await refresh();
+      toast.push({ type: 'success', msg: t('backup.saved') });
+    } catch {
+      toast.push({ type: 'error', msg: t('backup.failure') });
+    }
+  };
+
+  const handleRestore = async () => {
+    setRestoreBusy(true);
+    setRestoreError(null);
+    try {
+      const result = await rollingBackupApi.restore();
+      setRestored(result);
+      setRestoreOpen(false);
+      setConfirmText('');
+      await refresh();
+    } catch (error) {
+      setRestoreError(
+        error instanceof Error && error.message ? error.message : t('backup.failure'),
+      );
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
+  const header = view?.status.file.header ?? null;
+
+  return (
+    <div className="page">
+      <RollingBackupView
+        view={view}
+        loading={loading}
+        progress={progress}
+        progressMessage={progressMessage}
+        restored={restored}
+        onRunNow={() => void handleRunNow()}
+        onSaveSettings={(patch) => void saveSettings(patch)}
+        onOpenRestore={() => {
+          setRestoreError(null);
+          setConfirmText('');
+          setRestoreOpen(true);
+        }}
       />
 
       <Modal
-        open={Boolean(verifyTarget)}
-        onClose={() => setVerifyTarget(null)}
-        title={t('backup.verify')}
+        open={restoreOpen}
+        onClose={() => setRestoreOpen(false)}
+        title={t('backup.confirmRestore')}
         footer={
-          <button type="button" className="btn btn-ghost" onClick={() => setVerifyTarget(null)}>
-            {t('common.close')}
-          </button>
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setRestoreOpen(false)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={confirmText !== 'RESTORE' || restoreBusy}
+              onClick={() => void handleRestore()}
+            >
+              {restoreBusy ? t('backup.restoring') : t('backup.confirmRestore')}
+            </button>
+          </>
         }
       >
-        <p>
-          {verifyTarget ? new Date(verifyTarget.createdAt).toLocaleString() : ''}
-        </p>
-        {verifyMsg && <div className="info-banner">{verifyMsg}</div>}
+        <p>{t('backup.confirmRestoreDesc')}</p>
+        {header && (
+          <p className="muted small">
+            {new Date(header.createdAt).toLocaleString()} · {header.rowCount.toLocaleString()}{' '}
+            {t('backup.rowsCount')}
+          </p>
+        )}
+        <Field label={t('backup.confirmText')} htmlFor="backup-confirm-text">
+          <input
+            id="backup-confirm-text"
+            className="form-input"
+            dir="ltr"
+            value={confirmText}
+            onChange={(event) => setConfirmText(event.target.value)}
+            placeholder="RESTORE"
+          />
+        </Field>
+        {restoreError && <div className="info-banner">{restoreError}</div>}
       </Modal>
     </div>
   );

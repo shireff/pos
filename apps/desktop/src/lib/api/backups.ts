@@ -1,86 +1,119 @@
-import { ApiEndpoints, buildEndpoint } from './endpoints';
-import type { BackupView, BackupHealth } from '@packages/ui-components';
+import { client } from './client';
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-  const body = (await res.json()) as { data: T };
-  return body.data;
+/**
+ * The shop's rolling backup: one file, replaced.
+ *
+ * Everything here reads or writes that one file. There is no list of backups to
+ * page through, because there is one.
+ */
+
+export type RollingBackupTrigger =
+  | 'daily'
+  | 'settings-change'
+  | 'app-close'
+  | 'manual'
+  | 'catch-up'
+  | 'restore';
+
+export interface RollingBackupRunView {
+  id: string;
+  trigger: RollingBackupTrigger;
+  startedAt: string;
+  finishedAt: string;
+  ok: boolean;
+  sizeBytes?: number;
+  rowCount?: number;
+  checksum?: string;
+  error?: string;
 }
 
-async function postJson<T>(url: string, payload?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
-  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-  const body = (await res.json()) as { data: T };
-  return body.data;
+export interface RollingBackupFileView {
+  exists: boolean;
+  sizeBytes: number;
+  modifiedAt: string | null;
+  damaged: boolean;
+  problem?: string;
+  problemMessage?: string;
+  header: {
+    createdAt: string;
+    trigger: RollingBackupTrigger;
+    rowCount: number;
+    checksum: string;
+    keyId: string;
+    collections: Array<{ name: string; rowCount: number }>;
+  } | null;
 }
 
-async function deleteJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-  const body = (await res.json()) as { data: T };
-  return body.data;
+export interface RollingBackupSettingsView {
+  dailyAt: string;
+  onSettingsChange: boolean;
+  onAppClose: boolean;
 }
 
-export interface RestoreResult {
-  backupId: string;
+export interface RollingBackupStatusView {
+  status: {
+    running: boolean;
+    file: RollingBackupFileView;
+    lastRun: RollingBackupRunView | null;
+    lastSuccessfulRun: RollingBackupRunView | null;
+    recentRuns: RollingBackupRunView[];
+  };
+  settings: RollingBackupSettingsView;
+  nextDailyAt: string;
+  folder: string;
+  filePath: string;
+}
+
+export interface RollingBackupRunResult {
+  status: 'ran' | 'coalesced';
+  run?: RollingBackupRunView;
+}
+
+export interface RollingBackupRestoreResult {
+  createdAt: string;
   restoredCollections: number;
   restoredRows: number;
   requiresRestart: boolean;
 }
 
-export interface VerifyResult {
-  backupId: string;
-  pass: boolean;
-  message: string;
+export interface RollingBackupSessionResult {
+  scheduled: boolean;
+  nextDailyAt: string;
+  catchUp: { due: boolean; trigger?: string; ok?: boolean; error?: string } | null;
 }
 
-export const backupsApi = {
-  async list(): Promise<BackupView[]> {
-    return getJson<BackupView[]>(ApiEndpoints.Backups);
+const BASE = '/api/v1/backups/rolling';
+
+export const rollingBackupApi = {
+  async status(): Promise<RollingBackupStatusView> {
+    const response = await client.get<{ data: RollingBackupStatusView }>(BASE);
+    return response.data.data;
   },
-  async create(type?: 'full' | 'incremental' | 'auto'): Promise<{ backupId: string }> {
-    return postJson<{ backupId: string }>(ApiEndpoints.Backups, { type });
+
+  async run(trigger: Exclude<RollingBackupTrigger, 'daily' | 'catch-up' | 'restore'>): Promise<RollingBackupRunResult> {
+    const response = await client.post<{ data: RollingBackupRunResult }>(BASE, { trigger });
+    return response.data.data;
   },
-  async detail(id: string): Promise<BackupView> {
-    return getJson<BackupView>(buildEndpoint(ApiEndpoints.BackupById, { id }));
-  },
-  async restore(id: string): Promise<RestoreResult> {
-    return postJson<RestoreResult>(buildEndpoint(ApiEndpoints.BackupRestore, { id }), {
+
+  async restore(): Promise<RollingBackupRestoreResult> {
+    const response = await client.post<{ data: RollingBackupRestoreResult }>(`${BASE}/restore`, {
       confirmText: 'RESTORE',
     });
+    return response.data.data;
   },
-  async verify(id: string): Promise<VerifyResult> {
-    return postJson<VerifyResult>(buildEndpoint(ApiEndpoints.BackupVerify, { id }));
-  },
-  async remove(id: string): Promise<{ backupId: string; deleted: boolean }> {
-    return deleteJson<{ backupId: string; deleted: boolean }>(
-      buildEndpoint(ApiEndpoints.BackupById, { id }),
+
+  async saveSettings(
+    patch: Partial<RollingBackupSettingsView>,
+  ): Promise<{ settings: RollingBackupSettingsView; nextDailyAt: string }> {
+    const response = await client.put<{ data: { settings: RollingBackupSettingsView; nextDailyAt: string } }>(
+      `${BASE}/settings`,
+      patch,
     );
+    return response.data.data;
+  },
+
+  async startSession(): Promise<RollingBackupSessionResult> {
+    const response = await client.post<{ data: RollingBackupSessionResult }>(`${BASE}/session`);
+    return response.data.data;
   },
 };
-
-export function computeBackupHealth(backups: BackupView[]): BackupHealth {
-  const latest = backups
-    .filter((b) => !b.deleted)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
-  if (!latest) {
-    return {
-      status: 'none',
-      lastBackupAt: null,
-      hoursSinceLastBackup: null,
-      message: '',
-    };
-  }
-  const hours = (Date.now() - new Date(latest.createdAt).getTime()) / (1000 * 60 * 60);
-  return {
-    status: hours > 25 ? 'stale' : 'healthy',
-    lastBackupAt: latest.createdAt,
-    hoursSinceLastBackup: Math.round(hours),
-    message: '',
-  };
-}
