@@ -43,7 +43,7 @@ void desktopStartupProblem().then((startupProblem) => {
       <Provider store={store}>
         <LocaleProvider locale="ar" onChange={(locale) => setLocale(locale)}>
           <PlatformProvider
-            value={{ runtime: hardware.runtime, hardware, print: { print: (doc, settings, options) => printService.print(doc, settings, options), settingsFor }, refreshSession: () => void store.dispatch(fetchMe()) }}
+            value={{ runtime: hardware.runtime, hardware, print: { print: (doc, settings, options) => printService.print(doc, settings, options), settingsFor }, refreshSession: () => void store.dispatch(fetchMe()), currencyCode: 'EGP' }}
           >
             <ToastProvider>
               <App />

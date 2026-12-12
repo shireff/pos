@@ -23,6 +23,7 @@ import {
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
 import { useHardware, usePlatform } from '../../platform';
+import { useMoney } from '../../money';
 import { useSessionPermissions } from '../../permissions/session-permissions';
 
 interface CartItem {
@@ -72,10 +73,6 @@ function toPiasters(value: string): number {
     return Number.isFinite(n) ? n : 0;
 }
 
-function formatEgp(piasters: number): string {
-    return (piasters / 100).toFixed(2);
-}
-
 export function PosScreen() {
     // The receipt prints the tenant's resolved name, not a literal: once the
     // license is active that is the licensed name.
@@ -104,11 +101,13 @@ export function PosScreen() {
 
     const barcodeRef = useRef<HTMLInputElement>(null);
     const t = useT();
+    const money = useMoney(usePlatform().currencyCode);
     const { locale } = useLocale();
     const hardware = useHardware();
     // One print service for the whole app, composed by the shell's bootstrap.
     // The shell composes the print service; the screen only picks the document.
-    const printService = usePlatform().print;
+    const platform = usePlatform();
+    const printService = platform.print;
 
     // What this person may do at the till. The server refuses an action the
     // token does not carry, so the register must not offer one: every gate below
@@ -305,7 +304,7 @@ export function PosScreen() {
                 },
                 locale: 'ar',
                 numerals: 'arabic-indic',
-                currencyCode: 'EGP',
+                currencyCode: platform.currencyCode,
                 timeZone: 'Africa/Cairo',
             },
         );
@@ -472,7 +471,7 @@ export function PosScreen() {
                             {searchResults.map((p: any) => (
                                 <li key={p.id} className="row" style={{ justifyContent: 'space-between' }}>
                                     <span>
-                                        {p.name} — {formatEgp(p.pricePiasters ?? 0)} EGP
+                                        {p.name} — {money(p.pricePiasters ?? 0)}
                                     </span>
                                     <button
                                         type="button"
@@ -521,7 +520,7 @@ export function PosScreen() {
                                 <button type="button" className="btn btn-sm" onClick={() => setCart((c) => c.map((x) => (x.key === item.key ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x)))}>−</button>
                                 <span className="num">{item.quantity}</span>
                                 <button type="button" className="btn btn-sm" onClick={() => setCart((c) => c.map((x) => (x.key === item.key ? { ...x, quantity: x.quantity + 1 } : x)))}>+</button>
-                                <span className="section-label">{formatEgp(item.unitPricePiasters)} EGP</span>
+                                <span className="section-label">{money(item.unitPricePiasters)}</span>
                             </div>
                             <div className="row" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
                                 <input
@@ -538,22 +537,22 @@ export function PosScreen() {
                                         )
                                     }
                                 />
-                                <span className="num">= {formatEgp(item.unitPricePiasters * item.quantity - item.discountPiasters)} EGP</span>
+                                <span className="num">= {money(item.unitPricePiasters * item.quantity - item.discountPiasters)}</span>
                             </div>
                         </div>
                     ))}
 
                     <div className="row" style={{ justifyContent: 'space-between' }}>
                         <span>{t('pos.subtotal')}</span>
-                        <span className="num">{formatEgp(subtotalPiasters)} EGP</span>
+                        <span className="num">{money(subtotalPiasters)}</span>
                     </div>
                     <div className="row" style={{ justifyContent: 'space-between' }}>
                         <span>{t('pos.discount')}</span>
-                        <span className="num">−{formatEgp(discountPiasters)} EGP</span>
+                        <span className="num">−{money(discountPiasters)}</span>
                     </div>
                     <div className="pos-till__total">
                         <span>{t('pos.total')}</span>
-                        <span className="num">{formatEgp(grandTotalPiasters)} EGP</span>
+                        <span className="num">{money(grandTotalPiasters)}</span>
                     </div>
 
                     <h4 className="pos-till__section-title">{t('pos.payments')}</h4>
@@ -585,18 +584,18 @@ export function PosScreen() {
                     ))}
                     <div className="row" style={{ justifyContent: 'space-between' }}>
                         <span>{t('pos.paid')}</span>
-                        <span className="num">{formatEgp(paidPiasters)} EGP</span>
+                        <span className="num">{money(paidPiasters)}</span>
                     </div>
                     {payments.length > 0 && paidPiasters < grandTotalPiasters && (
                         <div className="row" style={{ justifyContent: 'space-between', color: 'var(--color-danger)' }}>
                             <span>{t('pos.due')}</span>
-                            <span className="num">{formatEgp(grandTotalPiasters - paidPiasters)} EGP</span>
+                            <span className="num">{money(grandTotalPiasters - paidPiasters)}</span>
                         </div>
                     )}
                     {changePiasters > 0 && (
                         <div className="row" style={{ justifyContent: 'space-between', color: 'var(--color-success)' }}>
                             <span>{t('pos.change')}</span>
-                            <span className="num">{formatEgp(changePiasters)} EGP</span>
+                            <span className="num">{money(changePiasters)}</span>
                         </div>
                     )}
 
@@ -617,7 +616,7 @@ export function PosScreen() {
                         cart already explains itself above, so only money does. */}
                     {cart.length > 0 && payments.length > 0 && paidPiasters < grandTotalPiasters ? (
                         <p className="section-label" style={{ margin: 0, textAlign: 'center' }}>
-                            {t('pos.due')}: {formatEgp(grandTotalPiasters - paidPiasters)} EGP
+                            {t('pos.due')}: {money(grandTotalPiasters - paidPiasters)}
                         </p>
                     ) : null}
 
@@ -671,7 +670,7 @@ export function PosScreen() {
                 <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setShowShiftClose(false)}>
                     <div className="card" style={{ maxWidth: 360, margin: 'auto', padding: 'var(--space-4)' }} onClick={(e) => e.stopPropagation()}>
                         <h3 style={{ marginTop: 0 }}>{t('pos.closeShift')}</h3>
-                        <p className="section-label">{t('pos.openingCash')}: {formatEgp(currentShift?.openingCashPiasters ?? 0)} EGP</p>
+                        <p className="section-label">{t('pos.openingCash')}: {money(currentShift?.openingCashPiasters ?? 0)}</p>
                         <Field label={t('pos.actualCash')}>
                             <input className="form-input num" value={closingCash} onChange={(e) => setClosingCash(e.target.value)} placeholder="0.00" />
                         </Field>

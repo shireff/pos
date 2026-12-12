@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Modal, Field } from '../components/ui';
 import { useT } from '../i18n';
+import { useMoney } from '../money';
+import { usePlatform } from '../platform';
 import type { TenderType } from '@packages/domain-sales';
 
 export interface RefundPaymentDialogProps {
@@ -11,10 +13,6 @@ export interface RefundPaymentDialogProps {
   submitting?: boolean;
 }
 
-function formatEgp(piasters: number): string {
-  return (piasters / 100).toFixed(2);
-}
-
 export function RefundPaymentDialog({
   open,
   onClose,
@@ -23,6 +21,7 @@ export function RefundPaymentDialog({
   submitting = false,
 }: RefundPaymentDialogProps): React.ReactElement {
   const t = useT();
+  const money = useMoney(usePlatform().currencyCode);
   const [amounts, setAmounts] = useState<Record<string, number>>(
     () => Object.fromEntries(tenders.map((t) => [t.tenderType, t.amountPiasters])),
   );
@@ -62,15 +61,15 @@ export function RefundPaymentDialog({
           <div key={tender.tenderType} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <span>{tender.tenderType.replace('_', ' ')}</span>
-              <span className="num">{formatEgp(tender.amountPiasters)} EGP</span>
+              <span className="num">{money(tender.amountPiasters)}</span>
             </div>
             <Field label={t('payments.refundAmount')}>
               <input
                 className="form-input num"
                 type="number"
                 step="0.01"
-                max={formatEgp(tender.amountPiasters)}
-                defaultValue={formatEgp(tender.amountPiasters)}
+                max={money(tender.amountPiasters)}
+                defaultValue={money(tender.amountPiasters)}
                 onBlur={(e) => {
                   const raw = Number(e.target.value);
                   const val = Math.round(raw * 100);
@@ -85,7 +84,7 @@ export function RefundPaymentDialog({
         ))}
         <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700 }}>
           <span>{t('payments.totalRefund')}</span>
-          <span className="num">{formatEgp(totalRefund)} EGP</span>
+          <span className="num">{money(totalRefund)}</span>
         </div>
       </div>
     </Modal>

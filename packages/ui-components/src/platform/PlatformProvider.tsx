@@ -16,6 +16,8 @@ export interface PlatformContextValue {
   print: PrintPort;
   /** Re-reads the signed-in user from the API; the session slice is shell-owned. */
   refreshSession: () => void;
+  /** The company's ISO currency code, from the company profile the shell loaded. */
+  currencyCode: string;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
