@@ -90,3 +90,23 @@ td.actions button { margin: 0 4px 0 0; padding: 4px 10px; font-size: 12px; }
 .badge.active { color: var(--ok); border-color: var(--ok); }
 .badge.pending { color: var(--warn); border-color: var(--warn); }
 .badge.suspended, .badge.revoked, .badge.expired { color: var(--danger); border-color: var(--danger); }
+
+.setting-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.setting-row:first-of-type { border-top: 0; }
+.setting-row p { margin: 4px 0 0; }
+
+label.switch {
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  color: var(--text); font-size: 13px; margin: 0;
+}
+label.switch input { width: auto; margin: 0; }
+
+/* The settings list is prose-heavy: it reads across the grid, not in a column. */
+.card.settings { grid-column: 1 / -1; }

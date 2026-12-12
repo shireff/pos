@@ -67,6 +67,45 @@ export interface ResolvedSetting {
 /** The settings this product declares. One entry per setting, never per screen. */
 export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
   {
+    key: 'pricing.pricesIncludeTax',
+    overridableTo: 'branch',
+    type: 'boolean',
+    defaultValue: true,
+    platformGate: false,
+    labelAr: 'الأسعار تشمل الضريبة',
+    labelEn: 'Prices include tax',
+    descriptionAr:
+      'هل السعر المعروض على المنتج يتضمن الضريبة بالفعل. الافتراضي شامل، وهو المعتاد في مصر؛ ومن يسعّر قبل الضريبة يوقف هذا الخيار.',
+    descriptionEn:
+      'Whether the price on a product already contains tax. Inclusive is the Egyptian default; a client that prices before tax turns this off.',
+  },
+  {
+    key: 'pos.saleOverride.enabled',
+    overridableTo: 'branch',
+    type: 'boolean',
+    defaultValue: false,
+    platformGate: false,
+    labelAr: 'السماح للكاشير بتعديل السعر والكمية',
+    labelEn: 'Cashier may override price and quantity',
+    descriptionAr:
+      'هل يجوز للكاشير تغيير سعر أو كمية بند على شاشة البيع. كل تعديل يُسجَّل بمن عدّله وأي بند والقيمة قبل وبعد ومتى.',
+    descriptionEn:
+      'Whether a cashier may change a line price or quantity on the sale screen. Every override is recorded with who, which line, the original and the new value, and when.',
+  },
+  {
+    key: 'tax.zatca.enabled',
+    overridableTo: 'company',
+    type: 'boolean',
+    defaultValue: false,
+    platformGate: true,
+    labelAr: 'الفاتورة الإلكترونية (ZATCA)',
+    labelEn: 'ZATCA e-invoicing',
+    descriptionAr:
+      'يُسمح به من المنصة لكل عميل على حدة، ثم يفعّله مالك النشاط ويضبطه. المنصة تمنح الإذن ولا تشغّل الميزة عن العميل.',
+    descriptionEn:
+      'Allowed by the platform per client, then turned on and configured by the tenant owner. The platform grants it; it never switches it on for the client.',
+  },
+  {
     key: 'tax.exemption.enabled',
     overridableTo: 'company',
     type: 'boolean',

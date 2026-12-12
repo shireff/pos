@@ -248,6 +248,47 @@ export class InvalidTenantSlugError extends DomainError {
 }
 
 /**
+ * Settings errors.
+ *
+ * A tenant writing a value for a feature the platform has not allowed is
+ * refused, never stored and ignored: a control that appears to work and does
+ * nothing is worse than a control that explains itself.
+ */
+export class UnknownSettingError extends DomainError {
+  public constructor(key: string) {
+    super('UNKNOWN_SETTING', `No setting named "${key}" exists`, 400);
+    this.name = 'UnknownSettingError';
+  }
+}
+
+export class InvalidSettingValueError extends DomainError {
+  public constructor(message: string) {
+    super('INVALID_SETTING_VALUE', message, 400);
+    this.name = 'InvalidSettingValueError';
+  }
+}
+
+/** The platform has not allowed this feature for this client. */
+export class SettingNotGrantedError extends DomainError {
+  public constructor(key: string) {
+    super(
+      'SETTING_NOT_GRANTED_BY_PLATFORM',
+      `"${key}" has not been enabled for this account by the platform`,
+      403,
+    );
+    this.name = 'SettingNotGrantedError';
+  }
+}
+
+/** An action is refused because the setting that governs it is off. */
+export class SettingDisabledError extends DomainError {
+  public constructor(key: string) {
+    super('SETTING_DISABLED', `This action requires "${key}" to be enabled`, 403);
+    this.name = 'SettingDisabledError';
+  }
+}
+
+/**
  * Maps an unknown error to a standard API error response.
  */
 export function handleApiError(error: unknown, request: NextRequest): NextResponse {

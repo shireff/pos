@@ -127,6 +127,17 @@ export interface ClientHealth {
   readOnly: true;
 }
 
+export interface ClientSetting {
+  key: string;
+  value: boolean | string | number;
+  source: 'platform' | 'company' | 'branch' | 'default';
+  blockedByPlatform: boolean;
+  label: string;
+  description: string;
+  type: 'boolean' | 'string' | 'number';
+  platformGate: boolean;
+}
+
 // ─── Calls ───────────────────────────────────────────────────────────────────
 
 export async function login(email: string, password: string) {
@@ -192,6 +203,19 @@ export async function resetPrintTemplate(
 export async function getHealth(companyId: string): Promise<ClientHealth> {
   const { data } = await http.get(`${PREFIX}/clients/${companyId}/health`);
   return data.data.health as ClientHealth;
+}
+
+export async function getClientSettings(companyId: string): Promise<ClientSetting[]> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}/settings`);
+  return data.data.settings as ClientSetting[];
+}
+
+export async function setClientSetting(
+  companyId: string,
+  body: { key: string; value: boolean | string | number; reason: string },
+) {
+  const { data } = await http.patch(`${PREFIX}/clients/${companyId}/settings`, body);
+  return data.data.setting as ClientSetting;
 }
 
 export async function listLicenses(status?: string): Promise<LicenseView[]> {

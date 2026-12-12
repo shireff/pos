@@ -12,6 +12,7 @@ export type PlatformAdminActionCode =
   | 'account_unlocked'
   | 'trial_extended'
   | 'pos_limits_changed'
+  | 'setting_changed'
   | 'admin_login'
   | 'admin_logout'
   | 'admin_login_failed'

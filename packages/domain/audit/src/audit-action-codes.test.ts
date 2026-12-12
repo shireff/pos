@@ -100,6 +100,12 @@ describe('audit action code table', () => {
     const call = /actionCode:\s*'([^']+)'/g;
 
     for (const file of sourceFiles(path.join(REPO_ROOT, 'apps/backend/src'))) {
+      // Platform Admin actions are a separate, equally immutable trail
+      // (`platform_admin_actions`, Security.md §11.4) with their own code set.
+      // A tenant `audit_entries` row must never carry one, so they are not
+      // required to appear in this table.
+      if (file.includes('/api/platform-admin/') || file.includes('/lib/platform-admin-')) continue;
+
       const text = fs.readFileSync(file, 'utf8');
       for (const match of text.matchAll(call)) {
         if (!AUDIT_ACTION_CODE_SET.has(match[1])) {

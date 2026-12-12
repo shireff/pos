@@ -38,7 +38,8 @@
     "040_product_image_url",
     "041_tax_exemption_schema",
     "042_sales_line_item_snapshot",
-    "043_print_template"
+    "043_print_template",
+    "044_settings_and_sale_overrides_schema"
   ],
   "collections": [
     {
@@ -1918,6 +1919,66 @@
       ]
     },
     {
+      "name": "sale_override_records",
+      "fields": [
+        "_id",
+        "branch_id",
+        "cashier_user_id",
+        "company_id",
+        "device_id",
+        "kind",
+        "line_id",
+        "new_value",
+        "occurred_at",
+        "order_id",
+        "original_value",
+        "reason"
+      ],
+      "indexes": [
+        {
+          "name": "cashier_user_id_1_occurred_at_-1",
+          "key": {
+            "cashier_user_id": 1,
+            "occurred_at": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_occurred_at_-1",
+          "key": {
+            "company_id": 1,
+            "occurred_at": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "setting_values",
+      "fields": [
+        "_id",
+        "branch_id",
+        "company_id",
+        "key",
+        "scope",
+        "updated_at",
+        "updated_by",
+        "value"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_key_1_scope_1_branch_id_1",
+          "key": {
+            "company_id": 1,
+            "key": 1,
+            "scope": 1,
+            "branch_id": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    {
       "name": "settings",
       "fields": [
         "_id",
@@ -2902,7 +2963,7 @@
     }
   ],
   "totals": {
-    "collections": 83,
-    "indexes": 151
+    "collections": 85,
+    "indexes": 154
   }
 }

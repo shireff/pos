@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   approveLicense,
   getClient,
+  getClientSettings,
   getHealth,
   getPrinting,
+  setClientSetting,
   listClients,
   listLicenses,
   login,
@@ -14,6 +16,7 @@ import {
   verifyMfa,
   type ApiError,
   type ClientHealth,
+  type ClientSetting,
   type ClientView,
   type LicenseView,
   type PrintSettingsSection,
@@ -299,6 +302,14 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
 
         <PosLimitsCard client={client} onSaved={(message) => { setNotice(message); void reload(); }} />
 
+        <SettingsCard
+          companyId={client.companyId}
+          onSaved={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
+
         <div className="card">
           <h3>Printing</h3>
           {printing ? (
@@ -432,6 +443,106 @@ function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (mess
         {busy ? 'Saving…' : 'Save limit'}
       </button>
     </form>
+  );
+}
+
+/**
+ * Features and settings for one client.
+ *
+ * A gated feature is a permission the platform grants per client. Granting it
+ * does not switch it on for them — the owner does that — so the switch here
+ * says "allowed", and the client's own value is shown separately. That
+ * separation is the whole point: the commercial decision stays with the
+ * vendor and the shop's decision stays with the shop.
+ */
+function SettingsCard({
+  companyId,
+  onSaved,
+}: {
+  companyId: string;
+  onSaved: (message: string) => void;
+}) {
+  const [settings, setSettings] = useState<ClientSetting[]>([]);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      setSettings(await getClientSettings(companyId));
+      setError(null);
+    } catch (caught) {
+      setError(toApiError(caught));
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const change = async (setting: ClientSetting, next: boolean) => {
+    const reason = window.prompt(
+      setting.platformGate
+        ? `Why is "${setting.label}" being ${next ? 'allowed' : 'withdrawn'} for this client?`
+        : `Why is "${setting.label}" being changed?`,
+    );
+    if (!reason) return;
+
+    setBusyKey(setting.key);
+    try {
+      await setClientSetting(companyId, { key: setting.key, value: next, reason });
+      await reload();
+      onSaved(
+        setting.platformGate
+          ? `${setting.label}: ${next ? 'allowed' : 'withdrawn'} for this client.`
+          : `${setting.label} set to ${next ? 'on' : 'off'}.`,
+      );
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return (
+    <div className="card settings">
+      <h3>Features and settings</h3>
+      {error && <p className="error">{error.message}</p>}
+      {settings.length === 0 && <p className="muted">Loading…</p>}
+      {settings.map((setting) => {
+        const granted = setting.platformGate ? !setting.blockedByPlatform : true;
+        const switchValue = setting.platformGate ? granted : setting.value === true;
+        return (
+          <div key={setting.key} className="setting-row">
+            <div>
+              <strong>{setting.label}</strong>
+              <p className="muted small">{setting.description}</p>
+              <p className="muted small">
+                {setting.platformGate ? (
+                  granted ? (
+                    <span className="ok">allowed for this client</span>
+                  ) : (
+                    <span className="warn">not allowed — the client cannot turn it on</span>
+                  )
+                ) : (
+                  <>
+                    value: {String(setting.value)} · from {setting.source}
+                  </>
+                )}
+              </p>
+            </div>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={switchValue}
+                disabled={busyKey === setting.key}
+                onChange={(event) => void change(setting, event.target.checked)}
+              />
+              <span>{setting.platformGate ? 'Allowed' : 'On'}</span>
+            </label>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

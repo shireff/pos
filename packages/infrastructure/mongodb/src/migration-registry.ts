@@ -171,6 +171,9 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
   {
     name: '043_print_template',
     note: 'The invoice layout an owner edits: companies.print_template, with a revision so two editors cannot overwrite each other. Renumbered from 041, which the tax exemption had taken.',
+  {
+    name: '044_settings_and_sale_overrides_schema',
+    note: 'One settings table with platform/company/branch layers, plus the append-only record of every price and quantity override. Renumbered from 031, which ZATCA storage had taken.',
   },
 ];
 
