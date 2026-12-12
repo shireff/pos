@@ -11,7 +11,11 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    await assertSalesPermission(request, 'payments.tender.record');
+    // A refund gives money back, so it is an approval, not a tender. This route
+    // used to accept payments.tender.record, which meant anyone who could take a
+    // payment could reverse one; the returns approval route already treats this
+    // as sales.refund.approve.
+    await assertSalesPermission(request, 'sales.refund.approve');
 
     const body: unknown = await request.json();
     const parsed = RefundPaymentSchema.safeParse(body);

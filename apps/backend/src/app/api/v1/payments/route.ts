@@ -3,7 +3,11 @@ import {
   ProcessPaymentCommand,
   GetPaymentMethodsQuery,
 } from '@packages/application-sales';
-import { assertSalesPermission, getCompanyId } from '../../../../lib/sales-permissions';
+import {
+  assertSalesPermission,
+  assertTenderPermissions,
+  getCompanyId,
+} from '../../../../lib/sales-permissions';
 import { handleApiError, ValidationError } from '../../../../lib/errors';
 import { getSalesRepos } from '../sales/sales.deps';
 import { ProcessPaymentSchema } from './payments.schemas';
@@ -20,6 +24,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
     const data = parsed.data;
+
+    // The same per-tender check the sale route makes: taking a payment is the
+    // act, and which tender it is decides whether this person may take it.
+    await assertTenderPermissions(
+      request,
+      data.tenders.map((tender) => tender.tenderType),
+    );
 
     const companyId = getCompanyId(request);
     const repos = getSalesRepos();
