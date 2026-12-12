@@ -33,16 +33,12 @@ const METRIC_SOURCE: Record<DataMetric, string> = {
   inventory_valuation: 'Reports.md §2.3 inventory valuation',
 };
 
-/** Metrics whose source report is a single day. */
-const SINGLE_DAY_ONLY = new Set<DataMetric>([
-  'sales_total',
-  'transaction_count',
-  'average_basket',
-  'tax_total',
-  'discount_total',
-  'top_products',
-  'inventory_valuation',
-]);
+/**
+ * Metrics whose source report is a snapshot of one day. Sales metrics accept a
+ * range because the daily sales report now aggregates one; inventory valuation
+ * is a snapshot and has no range meaning.
+ */
+const SINGLE_DAY_ONLY = new Set<DataMetric>(['inventory_valuation']);
 
 /**
  * DataQuestionService — answers "how much did I sell today" from the reports
@@ -191,49 +187,51 @@ export class DataQuestionService {
           companyId: context.companyId,
           branchId,
           date: period.from,
+          to: period.to,
         });
+        const when = period.singleDay ? sales.date : `${sales.from ?? period.from} to ${sales.to ?? period.to}`;
 
         switch (metric) {
           case 'transaction_count':
             return {
-              en: `${sales.totalOrders} orders were completed on ${sales.date}.`,
-              ar: `تم إتمام ${sales.totalOrders} عملية بيع في ${sales.date}.`,
+              en: `${sales.totalOrders} orders were completed in ${when}.`,
+              ar: `تم إتمام ${sales.totalOrders} عملية بيع في ${when}.`,
             };
           case 'average_basket': {
             const average = sales.totalOrders > 0 ? Math.round(sales.totalRevenuePiasters / sales.totalOrders) : 0;
             return {
-              en: `The average basket on ${sales.date} is ${formatMoney(average)} across ${sales.totalOrders} orders.`,
-              ar: `متوسط الفاتورة في ${sales.date} هو ${formatMoney(average)} على ${sales.totalOrders} عملية.`,
+              en: `The average basket for ${when} is ${formatMoney(average)} across ${sales.totalOrders} orders.`,
+              ar: `متوسط الفاتورة لـ ${when} هو ${formatMoney(average)} على ${sales.totalOrders} عملية.`,
             };
           }
           case 'tax_total':
             return {
-              en: `Tax recorded on ${sales.date} is ${formatMoney(sales.totalTaxPiasters)}.`,
-              ar: `الضريبة المسجلة في ${sales.date} هي ${formatMoney(sales.totalTaxPiasters)}.`,
+              en: `Tax recorded for ${when} is ${formatMoney(sales.totalTaxPiasters)}.`,
+              ar: `الضريبة المسجلة لـ ${when} هي ${formatMoney(sales.totalTaxPiasters)}.`,
             };
           case 'discount_total':
             return {
-              en: `Discounts given on ${sales.date} total ${formatMoney(sales.totalDiscountPiasters)}.`,
-              ar: `إجمالي الخصومات في ${sales.date} هو ${formatMoney(sales.totalDiscountPiasters)}.`,
+              en: `Discounts given for ${when} total ${formatMoney(sales.totalDiscountPiasters)}.`,
+              ar: `إجمالي الخصومات لـ ${when} هو ${formatMoney(sales.totalDiscountPiasters)}.`,
             };
           case 'top_products': {
             const top = sales.topProducts.slice(0, 5).map((product) => `${product.name} (${formatMoney(product.revenuePiasters)})`);
             return {
               en:
                 top.length > 0
-                  ? `Top products on ${sales.date}: ${top.join('; ')}.`
-                  : `The daily sales summary holds no product breakdown for ${sales.date}.`,
+                  ? `Top products for ${when}: ${top.join('; ')}.`
+                  : `The daily sales summary holds no product breakdown for ${when}.`,
               ar:
                 top.length > 0
-                  ? `أفضل الأصناف في ${sales.date}: ${top.join('؛ ')}.`
-                  : `ملخص المبيعات اليومي لا يحتوي تفصيل أصناف ليوم ${sales.date}.`,
+                  ? `أفضل الأصناف لـ ${when}: ${top.join('؛ ')}.`
+                  : `ملخص المبيعات اليومي لا يحتوي تفصيل أصناف لـ ${when}.`,
             };
           }
           case 'sales_total':
           default:
             return {
-              en: `Sales on ${sales.date} total ${formatMoney(sales.totalRevenuePiasters)} across ${sales.totalOrders} orders.`,
-              ar: `إجمالي المبيعات في ${sales.date} هو ${formatMoney(sales.totalRevenuePiasters)} على ${sales.totalOrders} عملية.`,
+              en: `Sales for ${when} total ${formatMoney(sales.totalRevenuePiasters)} across ${sales.totalOrders} orders.`,
+              ar: `إجمالي المبيعات لـ ${when} هو ${formatMoney(sales.totalRevenuePiasters)} على ${sales.totalOrders} عملية.`,
             };
         }
       }

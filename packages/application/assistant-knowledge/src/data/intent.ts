@@ -62,6 +62,8 @@ export interface DataScope {
 
 export interface DailySalesFigures {
   readonly date: string;
+  readonly from?: string;
+  readonly to?: string;
   readonly branchId: string;
   readonly totalOrders: number;
   readonly totalRevenuePiasters: number;
@@ -94,7 +96,14 @@ export interface InventoryValuationFigures {
  * differently.
  */
 export interface DataQuestionPorts {
-  dailySales(input: { companyId: string; branchId: string; date: string }): Promise<DailySalesFigures>;
+  dailySales(input: {
+    companyId: string;
+    branchId: string;
+    /** First day covered. */
+    date: string;
+    /** Inclusive last day; equal to `date` for a single day. */
+    to?: string;
+  }): Promise<DailySalesFigures>;
   employeePerformance(input: {
     companyId: string;
     branchId: string;
@@ -184,7 +193,7 @@ const METRIC_PATTERNS: ReadonlyArray<{ metric: DataMetric; patterns: readonly Re
       /(?:total )?sales/i,
       /revenue/i,
       /turnover/i,
-      /(?:مبيعات|بعنا|البيع|ايراد|إيراد)/,
+      /(?:مبيعات|مبيعت|مبيعاتي|بعنا|البيع|ايراد|إيراد)/,
     ],
   },
 ];

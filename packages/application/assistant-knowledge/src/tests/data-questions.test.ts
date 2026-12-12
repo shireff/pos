@@ -16,8 +16,10 @@ const FULL_PERMISSIONS = [
 ];
 
 function createPorts() {
-  const dailySales = vi.fn(async () => ({
-    date: '2026-12-12',
+  const dailySales = vi.fn(async (input: { date: string; to?: string }) => ({
+    date: input.to ?? input.date,
+    from: input.date,
+    to: input.to ?? input.date,
     branchId: 'branch-1',
     totalOrders: 37,
     totalRevenuePiasters: 420000,
@@ -62,7 +64,12 @@ describe('data questions: metrics and periods', () => {
     const answer = await service.answer('how much did I sell today', context());
 
     expect(answer?.answered).toBe(true);
-    expect(dailySales).toHaveBeenCalledWith({ companyId: 'company-1', branchId: 'branch-1', date: '2026-12-12' });
+    expect(dailySales).toHaveBeenCalledWith({
+      companyId: 'company-1',
+      branchId: 'branch-1',
+      date: '2026-12-12',
+      to: '2026-12-12',
+    });
     expect(answer?.text.en).toContain('4,200.00 EGP');
     expect(answer?.text.en).toContain('37 orders');
     expect(answer?.text.en).toContain('Period: today (2026-12-12)');
@@ -76,7 +83,12 @@ describe('data questions: metrics and periods', () => {
 
     const answer = await service.answer('what were my sales yesterday', context());
 
-    expect(dailySales).toHaveBeenCalledWith({ companyId: 'company-1', branchId: 'branch-1', date: '2026-12-11' });
+    expect(dailySales).toHaveBeenCalledWith({
+      companyId: 'company-1',
+      branchId: 'branch-1',
+      date: '2026-12-11',
+      to: '2026-12-11',
+    });
     expect(answer?.text.en).toContain('Period: yesterday');
   });
 
@@ -86,7 +98,12 @@ describe('data questions: metrics and periods', () => {
 
     await service.answer('sales on 2026-11-30', context());
 
-    expect(dailySales).toHaveBeenCalledWith({ companyId: 'company-1', branchId: 'branch-1', date: '2026-11-30' });
+    expect(dailySales).toHaveBeenCalledWith({
+      companyId: 'company-1',
+      branchId: 'branch-1',
+      date: '2026-11-30',
+      to: '2026-11-30',
+    });
   });
 
   it.each([
@@ -153,16 +170,49 @@ describe('data questions: honest limits', () => {
     expect(answer?.text.en).toContain('today is assumed');
   });
 
-  it('refuses a multi-day period rather than summing report figures itself', async () => {
+  it('answers a week of sales from the report range and states the range', async () => {
     const { ports, dailySales } = createPorts();
     const service = new DataQuestionService(ports);
 
     const answer = await service.answer('how much did I sell this week', context());
 
+    expect(answer?.answered).toBe(true);
+    expect(dailySales).toHaveBeenCalledWith({
+      companyId: 'company-1',
+      branchId: 'branch-1',
+      date: '2026-12-07',
+      to: '2026-12-12',
+    });
+    expect(answer?.text.en).toContain('Period: this week (2026-12-07 to 2026-12-12)');
+    expect(answer?.text.en).toContain('for 2026-12-07 to 2026-12-12');
+  });
+
+  it('answers the Arabic month-to-date question with the month bounds', async () => {
+    const { ports, dailySales } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('مبيعت من أول الشهر كام', context({ language: 'ar' }));
+
+    expect(answer?.answered).toBe(true);
+    expect(dailySales).toHaveBeenCalledWith({
+      companyId: 'company-1',
+      branchId: 'branch-1',
+      date: '2026-12-01',
+      to: '2026-12-12',
+    });
+    expect(answer?.text.ar).toContain('2026-12-01');
+  });
+
+  it('refuses a range for a snapshot metric, because a snapshot has no range', async () => {
+    const { ports, inventoryValuation } = createPorts();
+    const service = new DataQuestionService(ports);
+
+    const answer = await service.answer('what is the value of my inventory this week', context());
+
     expect(answer?.answered).toBe(false);
     expect(answer?.refusalCode).toBe('PERIOD_NOT_REPORTED');
     expect(answer?.text.en).toContain('will not add the figures up myself');
-    expect(dailySales).not.toHaveBeenCalled();
+    expect(inventoryValuation).not.toHaveBeenCalled();
   });
 
   it('refuses a shift-scoped question because no report is shift-scoped', async () => {
