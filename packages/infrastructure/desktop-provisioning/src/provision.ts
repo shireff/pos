@@ -8,8 +8,8 @@ import { resolveRuntimeEnvironment } from './cloud-config';
 import { ProvisioningError } from './errors';
 import { estimateFootprint, ONE_YEAR_SINGLE_BRANCH_PROFILE, type DataProfile } from './footprint';
 import { resolveMongodPath, startInstance, type InstanceMode } from './instance';
-import { assertDataRootPath, layoutFor, resolveDataRoot, type DataLayout } from './paths';
-import { requirePreflight, runPreflight, type PreflightResult } from './preflight';
+import { assertDataRootPath, layoutFor, resolveDataRoot } from './paths';
+import { runPreflight, type PreflightResult } from './preflight';
 import {
   buildExpectedSchema,
   compareSchema,
