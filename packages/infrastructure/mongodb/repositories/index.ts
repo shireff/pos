@@ -746,3 +746,10 @@ export {
   fromDocument as fromAIRecommendationDocument,
 } from './ai-recommendation.repository';
 export type { AIRecommendationDocument } from './ai-recommendation.repository';
+
+export {
+  MongoZatcaSettingsRepository,
+  MongoZatcaCertificateRepository,
+  MongoZatcaInvoiceRepository,
+  MongoBranchKeyStore,
+} from './e-invoicing.repository';

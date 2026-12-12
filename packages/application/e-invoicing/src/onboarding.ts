@@ -98,7 +98,7 @@ export class RequestComplianceCsid {
     const csr = await this.deps.keys.readCsr(input.branchId);
     if (!csr) throw new ZatcaError('EINVOICING_CSR_MISSING', 'Generate the CSR before asking for a certificate.', 409);
 
-    const issued = await this.deps.gateway.requestComplianceCsid(csr, input.otp);
+    const issued = await this.deps.gateway.requestComplianceCsid(csr, input.otp, settings.environment);
     const certificate = await this.storeCertificate(input.branchId, 'compliance', issued);
     await this.deps.settings.save({
       ...settings,
@@ -151,6 +151,7 @@ export class RunComplianceCheck {
     const response = await this.deps.gateway.checkCompliance(
       { invoiceHash: sample.invoiceHash, uuid: sample.uuid, invoice: sample.invoiceBase64 },
       { binarySecurityToken: certificate.binarySecurityToken, secret: certificate.secret },
+      settings.environment,
     );
     const errors = response.validationResults?.errorMessages ?? [];
     const warnings = response.validationResults?.warningMessages ?? [];
@@ -226,10 +227,11 @@ export class RequestProductionCsid {
     const compliance = await this.deps.certificates.findByKind(input.branchId, 'compliance');
     if (!compliance) throw new ZatcaError('EINVOICING_CERTIFICATE_MISSING', 'No compliance certificate for this branch.', 409);
 
-    const issued = await this.deps.gateway.requestProductionCsid(compliance.requestId, {
-      binarySecurityToken: compliance.binarySecurityToken,
-      secret: compliance.secret,
-    });
+    const issued = await this.deps.gateway.requestProductionCsid(
+      compliance.requestId,
+      { binarySecurityToken: compliance.binarySecurityToken, secret: compliance.secret },
+      settings.environment,
+    );
     const derBase64 = issued.binarySecurityToken.replace(/-----[^-]+-----|\s/g, '');
     const certificate: StoredCertificate = {
       branchId: input.branchId,

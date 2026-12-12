@@ -133,12 +133,18 @@ export class SubmitInvoice {
       return 'queued';
     }
 
+    const settings = await this.deps.settings.findByBranch(invoice.companyId, invoice.branchId);
+    if (!settings) {
+      await this.recordAttempt(invoice, { state: 'queued', attempts: invoice.attempts, lastError: 'No settings for this branch.' });
+      return 'queued';
+    }
     const now = this.deps.clock.now();
     try {
       const response = await this.deps.gateway.submit(
         invoice.kind,
         { invoiceHash: invoice.invoiceHash, uuid: invoice.uuid, invoice: Buffer.from(invoice.xml, 'utf8').toString('base64') },
         { binarySecurityToken: certificate.binarySecurityToken, secret: certificate.secret },
+        settings.environment,
       );
       const classified = classifyResponse(response);
       await this.recordAttempt(invoice, {

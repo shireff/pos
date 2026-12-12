@@ -152,6 +152,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '040_product_image_url',
     note: 'An item picture: declares products.image_url, which the products validator would otherwise refuse. Numbered from 040 by agreement, above the block of numbers already taken by lanes in flight.',
   },
+  {
+    name: '031_zatca_e_invoicing_schema',
+    note: 'ZATCA storage: per-branch settings, certificates, signing keys, the invoice queue and the per-branch counter.',
+  },
 ];
 
 /**

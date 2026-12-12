@@ -99,9 +99,19 @@ export interface ZatcaInvoiceRepository {
   lastAcceptedHash(branchId: string): Promise<string | null>;
 }
 
-/** The Fatoora operations the use cases drive. */
+/**
+ * The Fatoora operations the use cases drive.
+ *
+ * Every call names the environment: a branch onboards against the sandbox and
+ * later moves to production, and the two are different hosts with different
+ * certificates. Passing it per call keeps one client honest for both.
+ */
 export interface ZatcaGateway {
-  requestComplianceCsid(csrBase64: string, otp: string): Promise<{
+  requestComplianceCsid(
+    csrBase64: string,
+    otp: string,
+    environment: ZatcaEnvironment,
+  ): Promise<{
     readonly requestId: string;
     readonly binarySecurityToken: string;
     readonly secret: string;
@@ -109,10 +119,12 @@ export interface ZatcaGateway {
   requestProductionCsid(
     complianceRequestId: string,
     credentials: { readonly binarySecurityToken: string; readonly secret: string },
+    environment: ZatcaEnvironment,
   ): Promise<{ readonly requestId: string; readonly binarySecurityToken: string; readonly secret: string }>;
   checkCompliance(
     payload: { readonly invoiceHash: string; readonly uuid: string; readonly invoice: string },
     credentials: { readonly binarySecurityToken: string; readonly secret: string },
+    environment: ZatcaEnvironment,
   ): Promise<{
     readonly status: number;
     readonly validationResults?: {
@@ -126,6 +138,7 @@ export interface ZatcaGateway {
     kind: 'standard' | 'simplified',
     payload: { readonly invoiceHash: string; readonly uuid: string; readonly invoice: string },
     credentials: { readonly binarySecurityToken: string; readonly secret: string },
+    environment: ZatcaEnvironment,
   ): Promise<{
     readonly status: number;
     readonly validationResults?: {
