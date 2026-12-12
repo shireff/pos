@@ -8,8 +8,10 @@
  * meets first, the sign-in form and the client list.
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LocaleProvider } from '@packages/ui-components';
+import { LocaleProvider, translate } from '@packages/ui-components';
 import { ClientList, SignIn } from './App';
 
 const ARABIC = /[\u0600-\u06FF]/;
@@ -72,5 +74,61 @@ describe('the panel speaks the language it is set to', () => {
     const clients = render(locale, <ClientList onSelect={() => undefined} />);
     expect(signIn).not.toMatch(/admin\./);
     expect(clients).not.toMatch(/admin\./);
+  });
+});
+
+/**
+ * The screens that need a backend cannot be rendered here, so they get the
+ * cheaper check instead: every dictionary key their source asks for exists in
+ * both languages, and no JSX text node in the file is a sentence.
+ *
+ * This is honest about what it proves. It does not prove those screens look
+ * right; it proves that nothing in them can reach a screen as a raw key or as
+ * copy written straight into the markup, which are the two failures that do not
+ * announce themselves.
+ */
+describe('the panel source, without a backend', () => {
+  const files = ['App.tsx', 'print-layout.tsx'];
+  const sources = files.map((name) => ({
+    name,
+    text: readFileSync(join(__dirname, name), 'utf-8'),
+  }));
+
+  /** A JSX text node: what sits between a tag and the next one, on one line. */
+  function jsxTextNodes(source: string): string[] {
+    const found: string[] = [];
+    for (const line of source.split('\n')) {
+      if (line.trim().startsWith('//') || line.trim().startsWith('*')) continue;
+      for (const match of line.matchAll(/(?<=>)[ \t]*([^<>{}]{2,200}?)[ \t]*(?=<)/g)) {
+        const value = match[1].trim();
+        if (/[A-Za-z\u0600-\u06FF]/.test(value)) found.push(value);
+      }
+    }
+    return found;
+  }
+
+  it.each(files)('%s asks only for keys both dictionaries define', (name) => {
+    const source = sources.find((entry) => entry.name === name)?.text ?? '';
+    const keys = [...source.matchAll(/\bt\('([^']+)'\)/g)].map((match) => match[1]);
+    expect(keys.length).toBeGreaterThan(0);
+    for (const key of keys) {
+      expect(translate('ar', key), `${name} → ${key} (ar)`).not.toBe(key);
+      expect(translate('en', key), `${name} → ${key} (en)`).not.toBe(key);
+    }
+  });
+
+  it('would notice a sentence if one came back', () => {
+    // The guard below is only worth having if it fails on the thing it looks for,
+    // so the scanner is run against a planted literal.
+    expect(jsxTextNodes('<td>No clients yet.</td>')).toContain('No clients yet.');
+  });
+
+  it.each(files)('%s carries no sentence written into its markup', (name) => {
+    const source = sources.find((entry) => entry.name === name)?.text ?? '';
+    // `Promise` is a type parameter between two generic brackets, not copy: the
+    // only Latin word the scan may find in a JSX position.
+    const allowed = new Set(['Promise']);
+    const copy = jsxTextNodes(source).filter((value) => !allowed.has(value));
+    expect(copy).toEqual([]);
   });
 });
