@@ -16,6 +16,7 @@ import {
   RequestComplianceCsid,
   RequestProductionCsid,
   RunComplianceCheck,
+  RunComplianceInvoice,
   SendUnsent,
   SubmitInvoice,
   UpdateBranchSettings,
@@ -40,8 +41,10 @@ import {
   ZatcaClient,
   generateStampingKeyPair,
   signingMaterialFrom,
+  vatNumberFromCertificate,
 } from '@packages/infrastructure-e-invoicing';
 import { Identifier } from '@packages/shared-kernel';
+import { FileComplianceRecorder } from './e-invoicing-evidence';
 
 export interface EInvoicingDeps {
   settings: ZatcaSettingsRepository;
@@ -58,6 +61,8 @@ export interface EInvoicingDeps {
   runComplianceCheck: RunComplianceCheck;
   requestProductionCsid: RequestProductionCsid;
   recordInvoice: RecordInvoiceForSale;
+  /** The compliance invoice, built and checked locally, then sent if allowed. */
+  runComplianceInvoice: RunComplianceInvoice;
   submitInvoice: SubmitInvoice;
   sendUnsent: SendUnsent;
   listInvoices: ListInvoices;
@@ -95,6 +100,10 @@ function buildDeps(): EInvoicingDeps {
   const invoices = new MongoZatcaInvoiceRepository();
   const keys = new MongoBranchKeyStore(generateStampingKeyPair);
 
+  // Off unless the environment says otherwise, so a developer machine or a test
+  // run cannot post an invoice to ZATCA by opening the wrong screen.
+  const outboundEnabled = process.env.ZATCA_OUTBOUND_ENABLED === 'true';
+
   const core: ZatcaDeps = {
     settings,
     certificates,
@@ -109,6 +118,7 @@ function buildDeps(): EInvoicingDeps {
     materials: {
       describe: (certificate, privateKeyPem) =>
         signingMaterialFrom(privateKeyPem, certificate.certificateDerBase64, certificate.chainDerBase64),
+      vatNumberOf: (certificateDerBase64) => vatNumberFromCertificate(certificateDerBase64),
     },
     solution: { name: 'SmartRetail', modelVersion: '1.0' },
   };
@@ -128,6 +138,11 @@ function buildDeps(): EInvoicingDeps {
     runComplianceCheck: new RunComplianceCheck(core),
     requestProductionCsid: new RequestProductionCsid(core),
     recordInvoice: new RecordInvoiceForSale(core),
+    runComplianceInvoice: new RunComplianceInvoice(
+      core,
+      { outboundEnabled, baseUrl: process.env.ZATCA_BASE_URL ?? null },
+      new FileComplianceRecorder(),
+    ),
     submitInvoice: new SubmitInvoice(core),
     sendUnsent: new SendUnsent(core),
     listInvoices: new ListInvoices(core),

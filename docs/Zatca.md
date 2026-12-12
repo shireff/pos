@@ -442,3 +442,72 @@ Two places where the documents disagree, and the reading taken:
 A third, smaller one: the QR's tag 3 timestamp is the invoice's local (Riyadh)
 date and time with a trailing `Z`, which is what ZATCA's own samples carry, rather
 than a UTC instant converted from it.
+
+## 10. The compliance invoice, and the six checks
+
+ZATCA issues a production certificate only after a unit passes its compliance
+checks. Those checks run against a document, so the document has to be built by
+the same code a sale goes through: `complianceInvoiceInput` feeds
+`buildSignedInvoice`, exactly as `RecordInvoiceForSale` does.
+
+### 10.1 What ZATCA actually requires here
+
+The Detailed Technical Guidelines v2, §3.3.4: for an EGS unit whose CSR declares
+the simplified invoice type (`0100`), the unit must submit **three** documents —
+a simplified tax invoice, a simplified debit note and a simplified credit note.
+For `1000`, the three standard equivalents. This codebase declares `1100` (both),
+so the full pass is six documents. The builder today produces the tax invoice and
+the two note types are not implemented: they are the next piece of work, and
+until they exist a compliance run cannot be complete for any unit.
+
+### 10.2 The six checks, and what can be proved locally
+
+ZATCA does not publish one numbered list of six. The rules are spread across the
+XML Implementation Standard, the Security Features Implementation Standards and
+the Detailed Technical Guidelines. The decomposition below is ours; every line
+names the document its rule comes from, and says how much of it this machine can
+decide without ZATCA.
+
+| # | Check | Source | Locally provable |
+|---|-------|--------|------------------|
+| 1 | XML well-formedness and UBL 2.1 structure | XML Implementation Standard v1.2 §4, step 1 | Partial: parses, is a UBL Invoice, has every mandatory element. The XSDs are not vendored, so schema validity is not proved. |
+| 2 | Content rules: EN 16931 subset and KSA business rules | XML Implementation Standard v1.2 §4, step 2; rules BR-KSA-06/-27/-33/-40/-60 and BR-CO-15 | Partial: the rules this codebase implements. ZATCA's schematron is not run, so the remaining KSA rules are unchecked. |
+| 3 | Invoice hash | Detailed Technical Guidelines v2 §5.1–5.2 | Full: recomputed from the stored XML and compared with the digest the signature commits to. |
+| 4 | Cryptographic stamp (XAdES) | Security Features Implementation Standards v1.2 §2.3.3 and requirement 17 | Partial: the ECDSA signature verifies with the certificate's key and the certificate names the seller's VAT number. Issuer trust and revocation need ZATCA. |
+| 5 | QR code fields | Security Features Implementation Standards v1.2 chapter 3; Developer Portal Manual FAQ 5–6 | Full: all five mandatory tags decoded and compared field by field with the invoice. |
+| 6 | Previous invoice hash and invoice counter | Security Features Implementation Standards v1.2 chapter 3; Detailed Technical Guidelines v2 §3.3.4 | Partial: the document carries the hash and counter this branch expects. Whether ZATCA accepts the chain is their answer. |
+
+A check that cannot run is reported as not checked and makes the report fail. It
+is never reported as passed.
+
+### 10.3 Sending it
+
+`POST /api/v1/e-invoicing/compliance-invoice` builds the invoice, runs the six
+checks, and only then sends. Three things stop it before the network, each with
+its own error code and its own sentence:
+
+- `EINVOICING_COMPLIANCE_CSID_MISSING` — the branch has no compliance
+  certificate. The message says where it comes from: generate the request, take
+  the OTP from the Fatoora portal, submit it.
+- `EINVOICING_COMPLIANCE_PRECHECK_FAILED` — a local check failed; the message
+  names which and why.
+- `EINVOICING_OUTBOUND_DISABLED` — `ZATCA_OUTBOUND_ENABLED` is not `true`. Empty
+  by default, so no test run or developer machine can post to ZATCA by opening a
+  screen.
+
+When it does send, the request and the response are written verbatim to
+`ZATCA_EVIDENCE_DIR` (default `.zatca-evidence/`). The token and the secret are
+never written.
+
+One command, once the OTP has been used to get the certificate:
+
+```
+ZATCA_TOKEN=<tenant token> ZATCA_BRANCH_ID=<branch> node scripts/zatca-compliance-run.mjs
+```
+
+### 10.4 Where this stands
+
+Nothing has been sent to Fatoora's simulation environment. The compliance
+invoice builds and passes all six local checks; the call itself has never been
+made, because it needs a compliance certificate from the portal on the taxpayer's
+own tax account.

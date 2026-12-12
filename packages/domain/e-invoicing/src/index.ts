@@ -9,3 +9,4 @@ export * from './queue';
 export * from './signing';
 export * from './certificate';
 export * from './csr';
+export * from './compliance';

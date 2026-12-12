@@ -171,6 +171,14 @@ export interface SigningKeyStore {
  */
 export interface SigningMaterialFactory {
   describe(certificate: StoredCertificate, privateKeyPem: string): import('@packages/domain-e-invoicing').SigningMaterial;
+  /**
+   * The VAT number the certificate is bound to, from its subject alternative
+   * name, or null when it carries none.
+   *
+   * Optional so a test double need not implement it, but the compliance check
+   * needs it: the stamp is only tied to the seller when the two numbers match.
+   */
+  vatNumberOf?(certificateDerBase64: string): string | null;
 }
 
 export interface ZatcaClock {

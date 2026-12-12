@@ -95,6 +95,26 @@ export function describeCertificate(
   };
 }
 
+/**
+ * The VAT number the certificate is bound to.
+ *
+ * ZATCA binds a CSID to a taxpayer by putting the VAT registration number in the
+ * certificate's subject alternative name, in the `UID` field of a `dirName`. It
+ * is the same number the invoices must carry, which is why the compliance check
+ * can compare the two and ZATCA rejects a document where they differ.
+ *
+ * Returns null when the certificate carries no VAT number at all: that is a
+ * finding, not a pass, and the caller says so rather than guessing one.
+ */
+export function vatNumberFromCertificate(certificateDerBase64: string): string | null {
+  const der = Buffer.from(certificateDerBase64, 'base64');
+  const certificate = new crypto.X509Certificate(der);
+  const haystack = `${certificate.subjectAltName ?? ''}\n${certificate.subject ?? ''}`;
+  // A Saudi VAT number is 15 digits: it starts with 3, and ends with 3.
+  const match = haystack.match(/UID=?(3\d{13}3)/i) ?? haystack.match(/(?:^|\D)(3\d{13}3)(?:\D|$)/);
+  return match ? match[1] : null;
+}
+
 /** Builds the signing material an invoice is stamped with. */
 export function signingMaterialFrom(
   privateKeyPem: string,
