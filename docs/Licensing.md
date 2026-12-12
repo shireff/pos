@@ -148,3 +148,56 @@ own name. The API resolves it through `getTenantDisplayName`; the UI resolves it
 through `useTenantDisplayName()` from `TenantBrandProvider`. The header, the
 receipt and the report all read that one hook, so a screen added later inherits
 the rule instead of having to remember it.
+
+## How a shop actually gets licensed
+
+1. The shop opens **License** in its settings and sends a request. The license is
+   `pending`, it sells nothing, and the screen says so in words: waiting on
+   approval, nothing to do. That is a different thing from broken, and it must
+   look different.
+2. He approves it in the master panel. Approval is a single conditional write, so
+   a double click cannot approve twice, and it writes one audit entry.
+3. The till picks it up by itself. While the license is pending the app re-reads
+   `GET /api/license` every minute and whenever the network returns; on approval
+   the signed file arrives, is stored, and from then on the device verifies it
+   offline against its own clock until `validTo`. Nobody at the shop presses
+   anything, and the till is not left unusable waiting for someone to notice.
+4. A shop that has never had internet, or lost it at the wrong moment, is covered
+   by the installed signed file (`provision --license`, or `install-license`).
+   That is the fallback, not the default.
+
+## Did the shop pick it up?
+
+The master panel can tell the difference between "I approved it" and "the shop can
+sell". Platform license responses carry:
+
+```json
+"delivery": {
+  "lastFetchedAt": "2026-12-12T09:14:03.000Z",
+  "deliveredFingerprint": "9f2c…",
+  "matchesApproved": true,
+  "lastDeviceId": "device-1"
+}
+```
+
+`matchesApproved` compares the fingerprint of the license the client last fetched
+with the license as it stands now — the content, not the signed bytes, so
+re-signing the same license does not look like a new one. `false` with a
+`lastFetchedAt` means the shop holds an older copy and will pick the new one up on
+its next fetch. `null` `lastFetchedAt` means it has never fetched.
+
+## Renewal needs nobody at the shop
+
+When the license row moves on — a later `validTo`, a new name, new limits — the API
+re-signs the file and replaces the installed copy before serving it, so the device
+picks up the fresh one on its next read. If the data folder cannot be written the
+API still serves a verified file rather than failing. When the license stops being
+active (suspended, revoked, expired) the installed file is removed and no offline
+file is served, so a taken-away license stops working offline too; the device
+drops its stored copy the next time it can reach the API.
+
+## Development
+
+`npm run seed` seeds an active license for the demo company, so a fresh database
+sells from the first minute instead of every developer hand-issuing one. It is a
+seed, not a fallback: production code never invents a license.
