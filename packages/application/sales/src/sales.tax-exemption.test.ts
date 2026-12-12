@@ -54,6 +54,7 @@ function saleCommand(exemptionReader: TaxExemptionReaderPort | null) {
     null,
     null,
     undefined,
+    undefined,
     exemptionReader,
   );
   return { repos, command };

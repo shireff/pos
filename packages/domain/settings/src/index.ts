@@ -104,6 +104,8 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
       'يُسمح به من المنصة لكل عميل على حدة، ثم يفعّله مالك النشاط ويضبطه. المنصة تمنح الإذن ولا تشغّل الميزة عن العميل.',
     descriptionEn:
       'Allowed by the platform per client, then turned on and configured by the tenant owner. The platform grants it; it never switches it on for the client.',
+  },
+  {
     key: 'tenant.market',
     overridableTo: 'company',
     type: 'string',
