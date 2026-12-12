@@ -2,8 +2,8 @@
 
 The Saudi Zakat, Tax and Customs Authority's e-invoicing platform, integrated as a
 **per-tenant option the platform enables and a tenant configures**. A tenant with
-it enabled prints a QR on every invoice and submits invoices to Fatoora; a tenant
-without it is untouched.
+it enabled prints the QR of every signed invoice and submits invoices to Fatoora; a
+tenant without it is untouched.
 
 Everything in this document was decided against a published ZATCA document, not
 from memory. The versions are named in §9 because a future reader has to be able
@@ -37,11 +37,29 @@ the gaps and will break the next invoice.
 | Paper | `packages/infrastructure/printing` | The `qr` block in the document flow, drawn on thermal, PDF and HTML. |
 | Console + API | `apps/backend` | The platform toggle, the tenant's settings and onboarding, submission, the send-unsent action. |
 
-**The QR is not optional.** A tenant with the integration enabled prints a QR on
-every invoice whether or not it has a certificate and whether or not submission is
-configured. The five-tag Phase 1 code is what an inspector's app reads, and it is
-the part that has a person standing in front of it. Tags 6-9 are added as soon as
-the invoice is stamped.
+**The QR is required on the paper, and it is built only from a signed document.**
+Where an invoice exists and is signed, an enabled tenant prints its code on both
+the 80mm receipt and the A4/A5 sheet: the Security Features Implementation
+Standards (v1.2, chapter 4 §4.1) says it is "mandatory to generate and print QR
+code" for electronic tax invoices, with no qualification by document type, and
+Table 3 there makes tags 1-5 enforceable from 4 December 2021 and tags 6-8 from
+1 January 2023.
+
+What that means in practice, and this corrects an earlier version of this
+document:
+
+- The payload is built **after** the invoice is hashed and stamped, because tags
+  6 and 7 are the hash and its signature. There is no code to print before there
+  is something signed to encode.
+- A branch with the integration enabled but no certificate, or no submission
+  configured, therefore has **no QR to print**. It prints the invoice without a
+  code and the submission queue shows the invoice as unsent. An unsigned
+  five-tag code is not a Phase 2 code: it would read as a valid ZATCA code to a
+  scanning app while carrying no hash, no stamp and no proof the document exists
+  on Fatoora's side.
+- Standard invoices carry tags 1-8; simplified invoices and their associated
+  notes carry 1-9, because tag 9 is the CA's signature on the stamping key and
+  ZATCA defines it for simplified documents only.
 
 ## 2. The platform toggle (contract for the master panel lane)
 
@@ -304,8 +322,7 @@ the value. Then Base64. The whole payload must stay inside 700 characters.
 
 The Arabic name is the trap: `سوق ندى` is 7 characters and 13 bytes, so its length
 byte is 13. Using the character count shifts every later field and the code reads
-as different fields with no error anywhere. A test pins the five-tag payload byte
-for byte for exactly that reason.
+as different fields with no error anywhere. A test pins the payload byte for byte for exactly that reason.
 
 **Where the ZATCA documents disagree.** The Security Features standard says tag 6
 is 32 raw bytes and tag 7 is a raw signature; the Technical Guideline's published
@@ -474,7 +491,7 @@ decide without ZATCA.
 | 2 | Content rules: EN 16931 subset and KSA business rules | XML Implementation Standard v1.2 §4, step 2; rules BR-KSA-06/-27/-33/-40/-60 and BR-CO-15 | Partial: the rules this codebase implements. ZATCA's schematron is not run, so the remaining KSA rules are unchecked. |
 | 3 | Invoice hash | Detailed Technical Guidelines v2 §5.1–5.2 | Full: recomputed from the stored XML and compared with the digest the signature commits to. |
 | 4 | Cryptographic stamp (XAdES) | Security Features Implementation Standards v1.2 §2.3.3 and requirement 17 | Partial: the ECDSA signature verifies with the certificate's key and the certificate names the seller's VAT number. Issuer trust and revocation need ZATCA. |
-| 5 | QR code fields | Security Features Implementation Standards v1.2 chapter 3; Developer Portal Manual FAQ 5–6 | Full: all five mandatory tags decoded and compared field by field with the invoice. |
+| 5 | QR code fields | Security Features Implementation Standards v1.2 chapter 4 (§4.1, Table 3); Developer Portal Manual FAQ 5–6 | Full: every tag the document type requires - 1-8 on a standard invoice, 1-9 on a simplified one - decoded and compared field by field with the invoice. |
 | 6 | Previous invoice hash and invoice counter | Security Features Implementation Standards v1.2 chapter 3; Detailed Technical Guidelines v2 §3.3.4 | Partial: the document carries the hash and counter this branch expects. Whether ZATCA accepts the chain is their answer. |
 
 A check that cannot run is reported as not checked and makes the report fail. It

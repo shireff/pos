@@ -9,7 +9,7 @@ import customersReducer from './customersSlice';
 import { suppliersReducer } from '@packages/ui-components';
 import { reportsReducer } from '@packages/ui-components';
 import aiReducer from './aiSlice';
-import syncReducer from './syncSlice';
+import { syncReducer } from '@packages/ui-components';
 import promotionsReducer from './promotionsSlice';
 import taxRulesReducer from './taxRulesSlice';
 import priceChangesReducer from './priceChangesSlice';

@@ -12,6 +12,7 @@ import taxRulesReducer from './taxRulesSlice';
 import priceChangesReducer from './priceChangesSlice';
 import { reportsReducer } from '@packages/ui-components';
 import licenseReducer from './licenseSlice';
+import { syncReducer } from '@packages/ui-components';
 
 export const store = configureStore({
   reducer: {

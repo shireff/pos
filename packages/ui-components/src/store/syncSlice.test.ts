@@ -17,7 +17,7 @@ const setList = (rows: unknown[]) => {
   answered.data.data = rows;
 };
 
-vi.mock('../api/client', () => ({
+vi.mock('../platform/api-client', () => ({
   client: {
     get: async () => answered,
     post: async (url: string, body: unknown) => {

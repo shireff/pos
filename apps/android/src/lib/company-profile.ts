@@ -105,7 +105,9 @@ export async function rememberCompanyRow(profile: CompanyProfile): Promise<void>
     default_currency: profile.currencyCode,
     default_language: profile.locale,
     timezone: profile.timezone,
-    enabled_tender_types: [...profile.enabledTenderTypes],
+    // Absent means cash and card, the default every till had before a shop could
+    // choose; spreading undefined would throw instead of writing the default.
+    enabled_tender_types: [...(profile.enabledTenderTypes ?? [])],
   };
   await writeRaw(JSON.stringify(row));
 }

@@ -21,9 +21,12 @@ import {
   QuotesScreen,
   MenuImportScreen,
   ReportsScreen,
+  SyncScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 import { rollingBackup } from '../lib/backup/rolling-backup-controller';
+import { desktopSyncStatus } from '../lib/sync';
+import type { SyncLoopView } from '@packages/ui-components';
 // The POS register is the cashier's whole job: it stays in the initial bundle so a
 // sale never waits on a chunk fetch. Every other route is split and loaded on
 // first visit (plan/phase-19-performance-optimization, "Lazy Loading").
@@ -89,6 +92,9 @@ const BackupRestorePage = lazy(() =>
   })),
 );
 import { notificationsApi } from '../lib/api/notifications';
+import { client } from '../lib/api/client';
+import { canSubmitPin } from './pin';
+import { ApiEndpoints } from '../lib/api/endpoints';
 import { bootstrapDesktop } from '../bootstrap/desktop-bridge';
 import { checkSelfLock, logger, getApiErrorMessage } from '@packages/shared-kernel';
 import { useAppDispatch, useAppSelector } from '../lib/store/hooks';
@@ -103,6 +109,24 @@ import { fetchLicense, requestLicense } from '../lib/store/licenseSlice';
 
 const APP_VERSION = __APP_VERSION__;
 
+/**
+ * What the desktop's own sync loop is doing, for the status screen.
+ *
+ * The loop is a module singleton that runs over this machine's database, so its
+ * status is read at render rather than subscribed to. A loop nobody started is
+ * reported as not started, which is the truth and is different from "no local
+ * replica", the phone's answer.
+ */
+function desktopLoopView(): SyncLoopView {
+  const status = desktopSyncStatus();
+  if (!status) return { running: false, reasonKey: 'not-started' };
+  return {
+    running: status.running,
+    transport: status.transport,
+    reasonKey: status.reason,
+  };
+}
+
 export default function App() {
   // The token the API client sends comes from here: one shared holder, kept in
   // step with the signed-in person, so no shell wires it by hand.
@@ -116,9 +140,12 @@ export default function App() {
   const [companyCode, setCompanyCode] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [pin, setPin] = useState('');
+  // The PIN unlocks a signed-in till; it is not a second sign-in form.
+  const [showPinPad, setShowPinPad] = useState(false);
+  const [pinDigits, setPinDigits] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'quotes' | 'menu-import' | 'e-invoicing' | 'accounting'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'quotes' | 'menu-import' | 'sync' | 'e-invoicing' | 'accounting'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -262,17 +289,6 @@ export default function App() {
                 />
               </Field>
 
-              <Field label={t('auth.offlinePin')} htmlFor="pin" hint={t('auth.companyHint')}>
-                  <input
-                    id="pin"
-                    className="form-input num"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value)}
-                    placeholder="PIN"
-                    inputMode="numeric"
-                    maxLength={6}
-                  />
-                </Field>
 
               <button
                 type="button"
@@ -351,6 +367,15 @@ export default function App() {
               >
                 <Icon name="credit-card" size={16} /> POS
               </button>
+              {(permissions.can('sync.conflicts.view') || permissions.can('sync.conflicts.resolve')) && (
+                <button
+                  type="button"
+                  className={`top-nav__item${activeView === 'sync' ? ' active' : ''}`}
+                  onClick={() => setActiveView('sync')}
+                >
+                  <Icon name="refresh" size={16} /> Sync
+                </button>
+              )}
               {permissions.can('catalog.create') && (
                 <button
                   type="button"
@@ -480,6 +505,17 @@ export default function App() {
               >
                 <Icon name="shield" size={16} /> License
               </button>
+              <button
+                type="button"
+                className="top-nav__item"
+                onClick={() => {
+                  setPinDigits('');
+                  setPinError(null);
+                  setShowPinPad(true);
+                }}
+              >
+                <Icon name="lock" size={16} /> {t('auth.offlinePin')}
+              </button>
               <div className="top-nav__bell">
                 <NotificationBell
                   onSelect={(n) => {
@@ -491,7 +527,27 @@ export default function App() {
               </div>
           </nav>
           <Suspense fallback={<RouteSkeleton />}>
-          {activeView === 'menu-import' ? <MenuImportScreen /> : activeView === 'quotes' ? <QuotesScreen /> : activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? (
+          {activeView === 'sync' ? <SyncScreen loop={desktopLoopView()} /> : activeView === 'menu-import' ? <MenuImportScreen /> : activeView === 'quotes' ? <QuotesScreen /> : activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' || activeView === 'notification-preferences' ? (
+            <div className="page">
+              <div className="row" style={{ gap: 'var(--space-2)', padding: 'var(--space-3) var(--space-4) 0' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm${activeView === 'notifications' ? ' btn-primary' : ' btn-secondary'}`}
+                  onClick={() => setActiveView('notifications')}
+                >
+                  {t('notifications.title')}
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm${activeView === 'notification-preferences' ? ' btn-primary' : ' btn-secondary'}`}
+                  onClick={() => setActiveView('notification-preferences')}
+                >
+                  {t('notifications.preferences')}
+                </button>
+              </div>
+              {activeView === 'notifications' ? <NotificationsPage /> : <NotificationPreferencesPage />}
+            </div>
+          ) : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? (
             <div className="page">
               <div className="page-header">
                 <div>
@@ -510,6 +566,72 @@ export default function App() {
           ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'accounting' ? <AccountingPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? <ReportsScreen isOffline={isOffline} /> : <PosScreen />}
 
           </Suspense>
+
+          {showPinPad && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('auth.offlinePin')}
+              className="modal-backdrop"
+              onClick={() => setShowPinPad(false)}
+            >
+              <div className="card" style={{ maxWidth: 320, margin: 'auto', padding: 'var(--space-4)' }} onClick={(e) => e.stopPropagation()}>
+                <p className="section-label" style={{ textAlign: 'center' }}>{t('auth.offlinePin')}</p>
+                <div className="row" style={{ justifyContent: 'center', gap: 'var(--space-2)' }}>
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <span
+                      key={i}
+                      style={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: '50%',
+                        background: i < pinDigits.length ? 'var(--color-text-primary)' : 'var(--color-border)',
+                      }}
+                    />
+                  ))}
+                </div>
+                {pinError && <div className="error-banner">{pinError}</div>}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--space-2)', marginBlockStart: 'var(--space-3)' }}>
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'].map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        if (key === '⌫') return setPinDigits((value) => value.slice(0, -1));
+                        if (key === '✓') {
+                          void (async () => {
+                            if (!auth.user || !canSubmitPin(pinDigits)) return;
+                            setPinError(null);
+                            try {
+                              await client.post(ApiEndpoints.AuthPin, {
+                                userId: auth.user.id,
+                                companyId: auth.user.companyId,
+                                pin: pinDigits,
+                                deviceFingerprint: 'desktop-client',
+                                deviceType: 'desktop',
+                              });
+                              setPinDigits('');
+                              setShowPinPad(false);
+                            } catch {
+                              setPinError(t('auth.invalidPin'));
+                            }
+                          })();
+                          return;
+                        }
+                        setPinDigits((value) => (value.length < 6 ? value + key : value));
+                      }}
+                    >
+                      {key}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ marginBlockStart: 'var(--space-3)' }} onClick={() => setShowPinPad(false)}>
+                  {t('common.close')}
+                </button>
+              </div>
+            </div>
+          )}
 
           <HealthScreen {...status} />
         </TenantBrandProvider>

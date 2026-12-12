@@ -184,6 +184,8 @@ export { ReturnsScreen, returnableQuantity } from './screens/returns/ReturnsScre
 export { QuotesScreen, draftTotalPiasters } from './screens/quotes/QuotesScreen';
 export { MenuImportScreen, canCommit, menuImportSummary } from './screens/catalog/MenuImportScreen';
 export { ReportsScreen, REPORT_TABS } from './screens/reports/ReportsScreen';
+export { SyncScreen } from './screens/sync/SyncScreen';
+export type { SyncLoopView } from './screens/sync/SyncScreen';
 export { reportTable, reportCsv, reportFileName, labelFor, cellText } from './screens/reports/report-view';
 export type { ReportTable, ReportColumn } from './screens/reports/report-view';
 export { SupplierListPage } from './screens/suppliers/SupplierListPage';
@@ -191,6 +193,7 @@ export { SupplierProfilePage } from './screens/suppliers/SupplierProfilePage';
 export {
   reportsReducer,
   salesReducer,
+  syncReducer,
   settingsReducer,
   suppliersReducer,
   usersReducer,

@@ -1,7 +1,7 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/toolkit';
 import axios from 'axios';
-import { client } from '../api/client';
-import { ApiEndpoints, buildEndpoint } from '../api/endpoints';
+import { client } from '../platform/api-client';
+import { ApiEndpoints, buildEndpoint } from '../platform/endpoints';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

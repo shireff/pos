@@ -42,6 +42,7 @@ import { CouponsPage } from '../features/promotions/CouponsPage';
 import { TaxRulesPage } from '../features/pricing/TaxRulesPage';
 import { PriceChangesPage } from '../features/pricing/PriceChangesPage';
 import { ReportsScreen } from '@packages/ui-components';
+import { SyncScreen } from '@packages/ui-components';
 import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
 import { BackupRestoreScreen } from '../features/backup/BackupRestoreScreen';
 import { UsersScreen } from '@packages/ui-components/screens/users/UsersScreen';
@@ -54,7 +55,7 @@ import { client } from '../lib/api/client';
 
 const bridge = new CapacitorHealthBridge();
 
-type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'quotes' | 'menu-import' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license' | 'settings' | 'users' | 'e-invoicing' | 'accounting';
+type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'quotes' | 'menu-import' | 'sync' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license' | 'settings' | 'users' | 'e-invoicing' | 'accounting';
 
 
 export default function AndroidPage() {
@@ -238,6 +239,7 @@ export default function AndroidPage() {
     { id: 'returns', label: t('returns.title'), icon: 'refresh' },
     { id: 'quotes', label: t('quotes.title'), icon: 'receipt' },
     { id: 'menu-import', label: t('menuImport.title'), icon: 'layers' },
+    { id: 'sync', label: t('sync.title'), icon: 'refresh' },
     { id: 'customers', label: t('nav.customers'), icon: 'users' },
     { id: 'suppliers', label: t('suppliers.title'), icon: 'box' },
     { id: 'discounts', label: t('discounts.title'), icon: 'tag' },
@@ -273,7 +275,13 @@ export default function AndroidPage() {
       permissions.can('sales.refund.approve'),
   )
     .filter((tab) => tab.id !== 'quotes' || permissions.can('sales.view'))
-    .filter((tab) => tab.id !== 'menu-import' || permissions.can('catalog.create'));
+    .filter((tab) => tab.id !== 'menu-import' || permissions.can('catalog.create'))
+    .filter(
+      (tab) =>
+        tab.id !== 'sync' ||
+        permissions.can('sync.conflicts.view') ||
+        permissions.can('sync.conflicts.resolve'),
+    );
 
   return (
     <TenantBrandProvider brand={{ companyName: license.companyName, license: license.license }}>
@@ -313,6 +321,10 @@ export default function AndroidPage() {
           {activeTab === 'returns' && <ReturnsScreen />}
           {activeTab === 'quotes' && <QuotesScreen />}
           {activeTab === 'menu-import' && <MenuImportScreen />}
+          {/* No loop on this shell: the phone keeps no local replica, and the
+              screen says that instead of showing a status for something that
+              never runs. */}
+          {activeTab === 'sync' && <SyncScreen />}
           {activeTab === 'customers' && <CustomerListPage />}
           {activeTab === 'suppliers' && <SupplierListPage />}
          {activeTab === 'discounts' && <DiscountRulesPage />}
