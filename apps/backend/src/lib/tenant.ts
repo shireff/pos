@@ -129,7 +129,7 @@ export interface ResolvedTenant {
   slug: string;
   companyId: string;
   name: string;
-  link: string;
+  link: string | null;
 }
 
 /**
