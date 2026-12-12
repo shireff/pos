@@ -36,6 +36,12 @@ export interface SaleInvoiceInput {
   readonly totals: ZatcaInvoiceInput['totals'];
   readonly buyer?: ZatcaInvoiceInput['buyer'];
   readonly paymentMeansCode?: string;
+  /**
+   * How this sale is issued. Absent means the branch's default. A sale to a
+   * named business is a standard invoice even in a shop whose counter default
+   * is the simplified one, so the choice belongs to the sale.
+   */
+  readonly invoiceKind?: ZatcaInvoiceInput['kind'];
 }
 
 /** What recording an invoice produced. */
@@ -73,7 +79,7 @@ export class RecordInvoiceForSale {
     const previousInvoiceHash = (await this.deps.invoices.lastAcceptedHash(input.branchId)) ?? ZERO_PREVIOUS_INVOICE_HASH;
 
     const invoiceInput: ZatcaInvoiceInput = {
-      kind: settings.invoiceKind,
+      kind: input.invoiceKind ?? settings.invoiceKind,
       invoiceNumber: input.invoiceNumber,
       uuid: this.deps.ids.next(),
       issuedAt: input.issuedAt,
@@ -97,7 +103,7 @@ export class RecordInvoiceForSale {
       orderId: input.orderId,
       invoiceNumber: input.invoiceNumber,
       uuid: invoiceInput.uuid,
-      kind: settings.invoiceKind,
+      kind: input.invoiceKind ?? settings.invoiceKind,
       buyer: input.buyer,
       invoiceCounterValue: counter,
       previousInvoiceHash,
@@ -321,7 +327,10 @@ export class RecordCreditNoteForReturn {
     const taxHalalas = lines.reduce((sum, line) => sum + line.vatHalalas, 0);
 
     const invoiceInput: ZatcaInvoiceInput = {
-      kind: settings.invoiceKind,
+      // A note is the same kind as the document it corrects: a credit note
+      // against a standard invoice is cleared, not reported, and one against a
+      // simplified invoice is reported.
+      kind: original.kind,
       invoiceNumber: `${original.invoiceNumber}-CN-${input.returnId.slice(-6)}`,
       uuid: this.deps.ids.next(),
       issuedAt: input.issuedAt,

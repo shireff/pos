@@ -208,6 +208,14 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '052_order_invoice_number',
     note: 'Declares orders.invoice_number, the number from the shop series the customer reads; the printed document showed the order UUID where it goes.',
   },
+  {
+    name: '053_customer_tax_identity',
+    note: 'Declares customers.tax_identity, the registered buyer identity a standard tax invoice names the buyer by.',
+  },
+  {
+    name: '054_order_buyer_identity',
+    note: 'Declares orders.invoice_kind and orders.buyer, so a sale keeps the document type it was issued as and the buyer as they stood at issue.',
+  },
 ];
 
 /**

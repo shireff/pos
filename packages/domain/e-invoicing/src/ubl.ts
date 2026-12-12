@@ -13,7 +13,7 @@
  * only learn that after the customer had gone.
  */
 import { formatHalalas } from './money';
-import type { NationalAddress, ZatcaInvoiceInput, ZatcaParty } from './types';
+import type { NationalAddress, ZatcaBuyerParty, ZatcaInvoiceInput, ZatcaParty } from './types';
 import { DOCUMENT_TYPE_CODES, ZATCA_LIMITS } from './types';
 import { childText, textContent, type XmlElement, type XmlNode } from './xml';
 
@@ -104,19 +104,23 @@ function postalAddress(address: NationalAddress | undefined, city: string): XmlE
   return { name: 'cac:PostalAddress', children };
 }
 
-function party(name: string, party: ZatcaParty, branchName: string): XmlElement {
+function party(name: string, party: ZatcaParty | ZatcaBuyerParty, branchName: string): XmlElement {
   const children: XmlNode[] = [{ name: 'cac:Party', children: [
     ...(party.registrationNumber
       ? [{ name: 'cac:PartyIdentification', children: [element('cbc:ID', party.registrationNumber, { schemeID: 'CRN' })] }]
       : []),
     postalAddress(party.nationalAddress, branchName),
-    {
-      name: 'cac:PartyTaxScheme',
-      children: [
-        element('cbc:CompanyID', party.vatNumber),
-        { name: 'cac:TaxScheme', children: [element('cbc:ID', 'VAT')] },
-      ],
-    },
+    ...(party.vatNumber
+      ? [
+          {
+            name: 'cac:PartyTaxScheme',
+            children: [
+              element('cbc:CompanyID', party.vatNumber),
+              { name: 'cac:TaxScheme', children: [element('cbc:ID', 'VAT')] },
+            ],
+          },
+        ]
+      : []),
     { name: 'cac:PartyLegalEntity', children: [element('cbc:RegistrationName', party.name)] },
   ] }];
   return { name, children };

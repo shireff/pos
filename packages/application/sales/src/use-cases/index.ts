@@ -49,7 +49,17 @@ import {
   InvoiceNumberAllocator,
 } from '../ports';
 import { DiscountEngine, CartContext } from '@packages/domain-promotions';
-import { TaxRuleSet, TaxCalculationService } from '@packages/domain-tax';
+import {
+  TaxRuleSet,
+  TaxCalculationService,
+  buyerIdentityProblems,
+  normaliseBuyerIdentity,
+  requiresBuyerIdentity,
+  type BuyerIdentity,
+  type BuyerIdentityProblem,
+  type InvoiceKind,
+  type TaxMarket,
+} from '@packages/domain-tax';
 
 // ─── Shared helpers ──────────────────────────────────────────────────────────
 
@@ -188,6 +198,23 @@ export class SaleTotalsError extends Error {
   }
 }
 
+/**
+ * The sale was issued as a standard tax invoice but the buyer is not identified
+ * well enough to name on one.
+ *
+ * Coded rather than free text: the register shows the cashier which field is
+ * missing and lets them fill it in at the counter. The sale is refused before
+ * any money or stock moves, so a document with a placeholder buyer is never
+ * issued and never has to be corrected afterwards.
+ */
+export class BuyerIdentityIncompleteError extends Error {
+  public readonly code = 'BUYER_IDENTITY_INCOMPLETE';
+  public constructor(public readonly problems: readonly BuyerIdentityProblem[]) {
+    super(problems.map((problem) => problem.message).join(' '));
+    this.name = 'BuyerIdentityIncompleteError';
+  }
+}
+
 // ─── CreateSaleCommand ───────────────────────────────────────────────────────
 
 export interface CreateSaleLineInput {
@@ -228,6 +255,22 @@ export interface CreateSaleInput {
   couponCode?: string | null;
   /** Manager who approved a sale beyond the customer's credit limit, when the shop allows that. */
   creditApprovedByUserId?: string | null;
+  /**
+   * How the document is issued. Absent means a simplified (B2C) invoice, which
+   * is what a till sells all day; a standard one names the buyer and is what a
+   * business customer needs to deduct the tax.
+   */
+  invoiceKind?: InvoiceKind;
+  /**
+   * The buyer's registered identity, resolved from the customer record. The
+   * command copies it onto the order rather than storing a reference, so a later
+   * edit to the customer cannot change an invoice already issued.
+   */
+  buyer?: BuyerIdentity | null;
+  /** The market whose rule decides what a standard invoice must carry. */
+  market?: TaxMarket;
+  /** The shop's own tax number, so a document cannot name the shop as its buyer. */
+  sellerTaxNumber?: string | null;
 }
 
 export interface CreateSaleResult {
@@ -280,6 +323,23 @@ export class CreateSaleCommand {
     // 1. Idempotency check (BR-SAL-001)
     const existing = await this.orderRepo.findByClientTxnId(input.clientTxnId, input.companyId);
     IdempotencyService.assertUnique(existing, input.clientTxnId);
+
+    // 1b. The document's own rule, before anything moves. A standard tax invoice
+    // names the buyer, and the market decides what that takes: a business in
+    // Egypt is identified by its registration number, a Saudi buyer by a VAT
+    // number or another registered ID. A sale that cannot satisfy the rule is
+    // refused here, while the customer is still at the counter, rather than
+    // printed with a blank the shop would have to explain to an inspector.
+    const invoiceKind: InvoiceKind = input.invoiceKind ?? 'simplified';
+    const buyer = normaliseBuyerIdentity(input.buyer);
+    if (requiresBuyerIdentity(invoiceKind)) {
+      const problems = buyerIdentityProblems(buyer, {
+        market: input.market ?? 'EG',
+        kind: invoiceKind,
+        sellerTaxNumber: input.sellerTaxNumber ?? null,
+      });
+      if (problems.length > 0) throw new BuyerIdentityIncompleteError(problems);
+    }
 
     // 2. Totals
     const subtotal = input.lines.reduce((s, l) => s + l.unitPricePiasters * l.quantity, 0);
@@ -535,6 +595,8 @@ export class CreateSaleCommand {
       customerId: input.customerId ?? null,
       clientTxnId: input.clientTxnId,
       shiftSessionId: input.shiftSessionId ?? null,
+      invoiceKind,
+      buyer,
       subtotalPiasters: subtotal,
       discountTotalPiasters: discountTotal,
       taxTotalPiasters: taxTotal,

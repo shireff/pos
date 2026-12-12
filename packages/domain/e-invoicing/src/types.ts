@@ -74,6 +74,22 @@ export interface ZatcaParty {
 }
 
 /**
+ * A buyer as the invoice names them.
+ *
+ * A standard invoice may be issued to a buyer who is not VAT registered, and
+ * ZATCA then identifies them by another registered ID (a commercial register
+ * number, a national ID). So the buyer's VAT number is optional while the
+ * seller's is not: the shop always has one, a business customer may not.
+ */
+export interface ZatcaBuyerParty {
+  readonly name: string;
+  readonly vatNumber?: string;
+  readonly nationalAddress?: NationalAddress;
+  /** Commercial registration number or another ID ZATCA accepts in its place. */
+  readonly registrationNumber?: string;
+}
+
+/**
  * How far a branch has got through onboarding.
  *
  * Onboarding is resumable: a branch that generated a CSR and stopped can come
@@ -195,7 +211,7 @@ export interface ZatcaInvoiceInput {
   readonly previousInvoiceHash: string;
   readonly currencyCode: string;
   readonly seller: ZatcaParty;
-  readonly buyer?: ZatcaParty;
+  readonly buyer?: ZatcaBuyerParty;
   readonly lines: readonly ZatcaInvoiceLine[];
   readonly totals: ZatcaTotals;
   /** UN/ECE 4461 payment means code; cash is `10`. */

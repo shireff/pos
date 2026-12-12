@@ -112,6 +112,8 @@ export class MongoOrderRepository implements OrderRepository {
         createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
         updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),
         invoiceNumber: doc.invoice_number ?? null,
+        invoiceKind: doc.invoice_kind ?? 'simplified',
+        buyer: doc.buyer ?? null,
       },
       lines.map((l) => ({
         id: l.id,
@@ -197,6 +199,10 @@ export class MongoOrderRepository implements OrderRepository {
     };
     // The number the customer reads, from the shop's series.
     if (snap.invoiceNumber) orderSet.invoice_number = snap.invoiceNumber;
+    // What the sale was issued as, and the buyer as they stood at issue. Written
+    // with the order so a reprint or a credit note reads the same facts.
+    orderSet.invoice_kind = snap.invoiceKind;
+    if (snap.buyer) orderSet.buyer = snap.buyer;
     if (snap.customerId) orderSet.customer_id = snap.customerId;
     if (snap.shiftSessionId) orderSet.shift_session_id = snap.shiftSessionId;
     await db.collection<any>('orders').updateOne(

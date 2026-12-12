@@ -1,4 +1,5 @@
 import { Customer } from '@packages/domain-crm';
+import { normaliseBuyerIdentity, type BuyerIdentity, type BuyerIdentityInput } from '@packages/domain-tax';
 import { CustomerRepository } from '../ports';
 
 export interface CreateCustomerInput {
@@ -8,7 +9,22 @@ export interface CreateCustomerInput {
   email?: string | null;
   creditLimitPiasters?: number;
   notes?: string | null;
+  /** The customer's registered tax identity, when the shop has it. */
+  taxIdentity?: BuyerIdentityInput | null;
   createdByUserId?: string;
+}
+
+/**
+ * The buyer's registered name defaults to the customer's own name.
+ *
+ * A shop that types the customer's name once and then their tax number should
+ * not have to type the name again; filling it from the record is not a
+ * placeholder, it is the name the shop itself recorded. A registered name that
+ * differs (a trading name against a legal one) is typed over it.
+ */
+function withCustomerName(identity: BuyerIdentity | null, customerName: string): BuyerIdentity | null {
+  if (!identity || identity.name !== '') return identity;
+  return { ...identity, name: customerName.trim() };
 }
 
 export class CreateCustomerCommand {
@@ -27,6 +43,7 @@ export class CreateCustomerCommand {
       email: input.email,
       creditLimitPiasters: input.creditLimitPiasters,
       notes: input.notes,
+      taxIdentity: withCustomerName(normaliseBuyerIdentity(input.taxIdentity), input.name),
     });
 
     await this.customerRepo.save(customer);

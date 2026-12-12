@@ -44,10 +44,12 @@
     "046_quotes_schema",
     "047_refresh_token_tenant_slug",
     "048_audit_snapshot_nullable",
-    "050_barcode_partial_unique",
     "049_product_localized_name",
+    "050_barcode_partial_unique",
     "051_line_item_snapshot_fields",
-    "052_order_invoice_number"
+    "052_order_invoice_number",
+    "053_customer_tax_identity",
+    "054_order_buyer_identity"
   ],
   "collections": [
     {
@@ -641,6 +643,7 @@
         "notes",
         "phone",
         "sync_version",
+        "tax_identity",
         "updated_at"
       ],
       "indexes": [
@@ -1229,6 +1232,7 @@
       "fields": [
         "_id",
         "branch_id",
+        "buyer",
         "cashier_id",
         "change_piasters",
         "client_txn_id",
@@ -1238,6 +1242,7 @@
         "discount_total",
         "grand_total",
         "hlc_timestamp",
+        "invoice_kind",
         "invoice_number",
         "shift_session_id",
         "status",

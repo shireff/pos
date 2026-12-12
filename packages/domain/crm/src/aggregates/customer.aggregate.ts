@@ -1,4 +1,5 @@
 import { Identifier } from '@packages/shared-kernel';
+import type { BuyerIdentity } from '@packages/domain-tax';
 import { CustomerStatus, LoyaltyTier } from '../value-objects';
 
 export interface CustomerProps {
@@ -12,6 +13,15 @@ export interface CustomerProps {
   creditLimitPiasters: number;
   status: CustomerStatus;
   notes: string | null;
+  /**
+   * The customer's registered tax identity, when the shop recorded one.
+   *
+   * Kept on the customer because that is where the shop maintains it, and copied
+   * onto a sale when a standard tax invoice is issued: an invoice issued in
+   * March still names the buyer as they were in March, whatever the record says
+   * today.
+   */
+  taxIdentity?: BuyerIdentity | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -27,6 +37,7 @@ export class Customer {
   public creditLimitPiasters: number;
   public status: CustomerStatus;
   public notes: string | null;
+  public taxIdentity: BuyerIdentity | null;
   public readonly createdAt: string;
   private _updatedAt: string;
 
@@ -41,6 +52,7 @@ export class Customer {
     this.creditLimitPiasters = props.creditLimitPiasters;
     this.status = props.status;
     this.notes = props.notes;
+    this.taxIdentity = props.taxIdentity ?? null;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
   }
@@ -52,6 +64,7 @@ export class Customer {
     email?: string | null;
     creditLimitPiasters?: number;
     notes?: string | null;
+    taxIdentity?: BuyerIdentity | null;
   }): Customer {
     const now = new Date().toISOString();
     const loyaltyCode = this.generateLoyaltyCode();
@@ -66,6 +79,7 @@ export class Customer {
       creditLimitPiasters: props.creditLimitPiasters ?? 0,
       status: CustomerStatus.Active,
       notes: props.notes ?? null,
+      taxIdentity: props.taxIdentity ?? null,
       createdAt: now,
       updatedAt: now,
     });
@@ -92,11 +106,13 @@ export class Customer {
     email?: string | null;
     creditLimitPiasters?: number;
     notes?: string | null;
+    taxIdentity?: BuyerIdentity | null;
   }): void {
     if (updates.name !== undefined) this.name = updates.name;
     if (updates.email !== undefined) this.email = updates.email;
     if (updates.creditLimitPiasters !== undefined) this.creditLimitPiasters = updates.creditLimitPiasters;
     if (updates.notes !== undefined) this.notes = updates.notes;
+    if (updates.taxIdentity !== undefined) this.taxIdentity = updates.taxIdentity;
     this._updatedAt = new Date().toISOString();
   }
 

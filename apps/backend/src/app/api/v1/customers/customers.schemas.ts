@@ -1,12 +1,42 @@
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n';
 
+/**
+ * The buyer's registered tax identity, as a standard tax invoice names them.
+ *
+ * Stored on the customer and copied onto a sale at issue time. The fields are
+ * optional here because most customers have none; what a particular document
+ * requires is decided by the market rule when the document is issued
+ * (`@packages/domain-tax` buyer-identity), not at the counter where the record
+ * is typed.
+ */
+export const BuyerAddressSchema = z.object({
+  countryCode: z.string().min(2).max(2),
+  governorate: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  district: z.string().optional().nullable(),
+  street: z.string().optional().nullable(),
+  buildingNumber: z.string().optional().nullable(),
+  postalCode: z.string().optional().nullable(),
+  additionalNumber: z.string().optional().nullable(),
+});
+
+export const BuyerIdentitySchema = z.object({
+  name: z.string().optional(),
+  type: z.enum(['business', 'individual', 'foreign']).optional(),
+  taxRegistrationNumber: z.string().optional().nullable(),
+  commercialRegisterNumber: z.string().optional().nullable(),
+  nationalId: z.string().optional().nullable(),
+  address: BuyerAddressSchema.optional().nullable(),
+});
+
 export const CreateCustomerSchema = z.object({
   name: z.string().min(1, t('validation.nameRequired')),
   phone: z.string().min(1, t('validation.phoneRequired')),
   email: z.string().email(t('validation.email')).optional().nullable(),
   creditLimitPiasters: z.number().int().nonnegative(t('validation.creditLimitNonNegative')).optional(),
   notes: z.string().optional().nullable(),
+  taxIdentity: BuyerIdentitySchema.optional().nullable(),
 });
 
 export const UpdateCustomerSchema = z.object({
@@ -15,6 +45,7 @@ export const UpdateCustomerSchema = z.object({
   email: z.string().email(t('validation.email')).optional().nullable(),
   creditLimitPiasters: z.number().int().nonnegative(t('validation.creditLimitNonNegative')).optional(),
   notes: z.string().optional().nullable(),
+  taxIdentity: BuyerIdentitySchema.optional().nullable(),
 }).refine((data) => Object.keys(data).length > 0, {
   message: t('validation.atLeastOneField'),
 });

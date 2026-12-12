@@ -13,7 +13,8 @@
  *      every invoice.
  */
 import type { Order } from '@packages/domain-sales';
-import type { ZatcaInvoiceLine } from '@packages/domain-e-invoicing';
+import type { BuyerIdentity } from '@packages/domain-tax';
+import type { ZatcaBuyerParty, ZatcaInvoiceLine } from '@packages/domain-e-invoicing';
 import { getEInvoicingDeps } from './e-invoicing-deps';
 
 /**
@@ -43,6 +44,37 @@ export function invoiceLinesFromOrder(order: Order): ZatcaInvoiceLine[] {
   });
 }
 
+/**
+ * The buyer as ZATCA's UBL profile names them.
+ *
+ * The buyer comes from the sale's own snapshot, never from the customer record
+ * as it stands now: a credit note issued next month has to name the buyer the
+ * original invoice named. A buyer without a VAT number is still a lawful buyer
+ * of a standard invoice — ZATCA accepts another registered ID in its place — so
+ * the number is left out rather than filled with an empty string, and the
+ * commercial register number travels as the party's identification.
+ */
+export function zatcaBuyerFrom(identity: BuyerIdentity | null | undefined): ZatcaBuyerParty | undefined {
+  if (!identity) return undefined;
+  const address = identity.address;
+  return {
+    name: identity.name,
+    ...(identity.taxRegistrationNumber ? { vatNumber: identity.taxRegistrationNumber } : {}),
+    registrationNumber: identity.commercialRegisterNumber ?? undefined,
+    nationalAddress: address
+      ? {
+          buildingNumber: address.buildingNumber ?? '',
+          streetName: address.street ?? '',
+          district: address.district ?? '',
+          city: address.city ?? '',
+          postalCode: address.postalCode ?? '',
+          additionalNumber: address.additionalNumber ?? undefined,
+          countryCode: address.countryCode,
+        }
+      : undefined,
+  };
+}
+
 /** The invoice facts a sale produces. */
 export interface SaleForInvoice {
   readonly companyId: string;
@@ -62,7 +94,9 @@ export async function recordInvoiceForOrder(input: SaleForInvoice): Promise<{ re
       companyId: input.companyId,
       branchId: order.branchId,
       orderId: order.id,
-      invoiceNumber: order.id,
+      // The number the customer reads is the invoice number from the shop's own
+      // series, not the order's internal id.
+      invoiceNumber: order.invoiceNumber ?? order.id,
       issuedAt: order.createdAt,
       lines: invoiceLinesFromOrder(order),
       totals: {
@@ -73,6 +107,10 @@ export async function recordInvoiceForOrder(input: SaleForInvoice): Promise<{ re
         allowanceHalalas: order.discountTotalPiasters > 0 ? order.discountTotalPiasters : undefined,
       },
       paymentMeansCode: '10',
+      // What the sale was issued as, and the buyer it named. A simplified sale
+      // carries neither, which is what ZATCA expects of a B2C document.
+      invoiceKind: order.invoiceKind,
+      buyer: zatcaBuyerFrom(order.buyer),
     });
     return outcome.recorded ? { recorded: true } : { recorded: false, reason: outcome.reason };
   } catch (error) {

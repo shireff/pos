@@ -58,6 +58,8 @@ export class MongoCustomerRepository implements CustomerRepository {
           credit_limit_piasters: snap.creditLimitPiasters,
           is_active: snap.status === CustomerStatus.Active,
           notes: snap.notes,
+          // The registered identity a standard tax invoice names the buyer by.
+          tax_identity: snap.taxIdentity ?? null,
           updated_at: now,
         },
         $setOnInsert: { created_at: now },
@@ -78,6 +80,7 @@ export class MongoCustomerRepository implements CustomerRepository {
       creditLimitPiasters: doc.credit_limit_piasters ?? 0,
       status: doc.is_active ? CustomerStatus.Active : CustomerStatus.Inactive,
       notes: doc.notes ?? null,
+      taxIdentity: doc.tax_identity ?? null,
       createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
       updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),
     });

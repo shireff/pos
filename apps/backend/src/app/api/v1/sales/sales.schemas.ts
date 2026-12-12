@@ -43,6 +43,12 @@ export const CreateSaleSchema = z.object({
   warehouseId: z.string().min(1).optional(),
   clientTxnId: z.string().min(1),
   customerId: z.string().min(1).optional().nullable(),
+  /**
+   * How the document is issued. Absent means a simplified (B2C) invoice; a
+   * standard one names the buyer and is refused when the customer record does
+   * not identify them well enough for the market's rule.
+   */
+  invoiceKind: z.enum(['standard', 'simplified']).optional(),
   shiftSessionId: z.string().min(1).optional().nullable(),
   discountRuleIds: z.array(z.string().min(1)).optional(),
   couponCode: z.string().min(1).optional().nullable(),

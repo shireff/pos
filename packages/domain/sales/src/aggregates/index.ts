@@ -1,4 +1,5 @@
 import { Identifier } from '@packages/shared-kernel';
+import type { BuyerIdentity, InvoiceKind } from '@packages/domain-tax';
 import { OrderStatus, TenderType, ShiftStatus, SplitTender } from '../value-objects';
 import { OrderLine, OrderLineProps, Payment, PaymentProps, Return, ReturnProps } from '../entities';
 
@@ -29,6 +30,20 @@ export interface OrderProps {
    * written before the series existed.
    */
   invoiceNumber?: string | null;
+  /**
+   * How this sale was issued to the tax authority.
+   *
+   * A standard invoice names the buyer and is the document a business needs to
+   * deduct the tax; a simplified one is the B2C receipt. Orders written before
+   * the field existed were simplified, which is what a POS sells all day.
+   */
+  invoiceKind?: InvoiceKind;
+  /**
+   * The buyer's registered identity, copied from the customer when the sale
+   * completed. A copy rather than a reference: the invoice has to keep naming
+   * the buyer as they were when it was issued.
+   */
+  buyer?: BuyerIdentity | null;
 }
 
 export class Order {
@@ -49,6 +64,8 @@ export class Order {
   public readonly createdAt: string;
   private _updatedAt: string;
   private _invoiceNumber: string | null;
+  private readonly _invoiceKind: InvoiceKind;
+  private readonly _buyer: BuyerIdentity | null;
 
   private _lines: OrderLine[] = [];
   private _payments: Payment[] = [];
@@ -75,10 +92,22 @@ export class Order {
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
     this._invoiceNumber = props.invoiceNumber ?? null;
+    this._invoiceKind = props.invoiceKind ?? 'simplified';
+    this._buyer = props.buyer ?? null;
   }
 
   public get invoiceNumber(): string | null {
     return this._invoiceNumber;
+  }
+
+  /** How this sale was issued: a standard tax invoice, or a simplified one. */
+  public get invoiceKind(): InvoiceKind {
+    return this._invoiceKind;
+  }
+
+  /** The buyer as recorded when the sale completed, or null on an anonymous sale. */
+  public get buyer(): BuyerIdentity | null {
+    return this._buyer;
   }
 
   /** Stamps the number from the shop's series, once. */
@@ -132,6 +161,8 @@ export class Order {
       grandTotalPiasters: props.grandTotalPiasters,
       tenderedPiasters: split?.tenderedPiasters ?? 0,
       changePiasters: split?.changePiasters ?? 0,
+      invoiceKind: props.invoiceKind ?? 'simplified',
+      buyer: props.buyer ?? null,
     });
 
     order._lines = props.lines.map((l) => OrderLine.create({ ...l, orderId }));

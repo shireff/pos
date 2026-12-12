@@ -14,7 +14,8 @@
     "@packages/application-sync": "*",
     "@packages/domain-inventory": "*",
     "@packages/domain-sales": "*",
-    "@packages/shared-kernel": "*"
+    "@packages/shared-kernel": "*",
+    "@packages/domain-tax": "*"
   },
   "devDependencies": {
     "typescript": "^5.4.5"

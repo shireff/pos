@@ -13,6 +13,11 @@ export function serializeOrder(order: Order): Record<string, unknown> {
     // The number the customer reads. The till prints from the response it just
     // got, so the number has to be in it rather than fetched back from the order.
     invoiceNumber: order.invoiceNumber ?? null,
+    // What the till prints from: a standard invoice names the buyer, and the
+    // buyer block comes from the sale's own snapshot, not from the customer
+    // record as it stands today.
+    invoiceKind: order.invoiceKind,
+    buyer: order.buyer,
     subtotalPiasters: order.subtotalPiasters,
     discountTotalPiasters: order.discountTotalPiasters,
     taxTotalPiasters: order.taxTotalPiasters,

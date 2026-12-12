@@ -3,12 +3,14 @@ import {
   CreateSaleCommand,
   SaleTotalsError,
   CreditSaleRefusedError,
+  BuyerIdentityIncompleteError,
 } from '@packages/application-sales';
 import {
   MongoSaleReconciliationLog,
   MongoSaleLineOverrideRepository,
   MongoCustomerCreditPort,
   MongoInvoiceNumberAllocator,
+  MongoCustomerRepository,
 } from '@packages/infrastructure-mongodb';
 import {
   assertSalesPermission,
@@ -16,7 +18,7 @@ import {
   getActorId,
   getCompanyId,
 } from '../../../../lib/sales-permissions';
-import { handleApiError, ValidationError, DomainError } from '../../../../lib/errors';
+import { handleApiError, ValidationError, DomainError, NotFoundError } from '../../../../lib/errors';
 import { getSalesRepos, resolveWarehouseId } from '../sales/sales.deps';
 import { CreateSaleSchema } from '../sales/sales.schemas';
 import {
@@ -27,6 +29,8 @@ import {
 import { serializeOrder } from '../sales/serialize';
 import { getLicenseDeps } from '../../../../lib/license-deps';
 import { recordInvoiceForOrder } from '../../../../lib/e-invoicing-sale';
+import { getEInvoicingDeps } from '../../../../lib/e-invoicing-deps';
+import type { BuyerIdentity, TaxMarket } from '@packages/domain-tax';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -87,6 +91,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const repos = getSalesRepos();
     const warehouseId = data.warehouseId ?? (await resolveWarehouseId(repos, companyId, branchId));
 
+    // The buyer a standard tax invoice names, resolved from the customer record
+    // once, here, so the command can copy it onto the sale. A customer id that
+    // does not exist is refused rather than quietly turned into an anonymous
+    // sale: the invoice would name nobody and the shop would not notice.
+    let buyer: BuyerIdentity | null = null;
+    if (data.customerId) {
+      const customer = await new MongoCustomerRepository().findById(data.customerId, companyId);
+      if (!customer) throw new NotFoundError('customer', data.customerId);
+      buyer = customer.taxIdentity;
+    }
+
+    // Which market's rule applies. A branch with ZATCA configured is Saudi;
+    // everything else follows the product's default regime, Egypt (BR-TAX-002).
+    // The market decides what a standard invoice must carry, so it is read from
+    // configuration here and never from the request body.
+    const zatcaSettings = await getEInvoicingDeps().settings.findByBranch(companyId, branchId);
+    const market: TaxMarket = zatcaSettings ? 'SA' : 'EG';
+
     const command = new CreateSaleCommand(
       repos.orderRepo,
       repos.stockMovementRepo,
@@ -139,6 +161,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       discountRuleIds: data.discountRuleIds,
       couponCode: data.couponCode ?? null,
       creditApprovedByUserId: data.creditApprovedByUserId ?? null,
+      invoiceKind: data.invoiceKind,
+      buyer,
+      market,
     });
 
     // The ZATCA invoice is recorded before the response, because everything it
@@ -160,6 +185,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     if (error instanceof CreditSaleRefusedError) {
       return handleApiError(new DomainError(error.code, error.message, 422), request);
+    }
+    // A standard tax invoice whose buyer is not identified: a coded refusal that
+    // names the field the cashier has to fill in.
+    if (error instanceof BuyerIdentityIncompleteError) {
+      const refusal = new DomainError(error.code, error.message, 422);
+      return handleApiError(refusal, request);
     }
     return handleApiError(error as unknown, request);
   }

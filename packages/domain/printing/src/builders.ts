@@ -35,6 +35,7 @@ import {
   type PrintTotalRow,
   type NumeralSystem,
 } from './document';
+import type { BuyerIdentity, InvoiceKind, PostalAddress } from '@packages/domain-tax';
 import type { TenantPrintTemplate } from './template';
 
 /** Field labels a printed document needs, per language. */
@@ -58,6 +59,12 @@ export interface PrintLabels {
   readonly tendered: string;
   readonly change: string;
   readonly taxRegistration: string;
+  /** The buyer's registered identity, printed on a standard tax invoice. */
+  readonly buyerName: string;
+  readonly buyerTaxNumber: string;
+  readonly buyerRegister: string;
+  readonly buyerNationalId: string;
+  readonly buyerAddress: string;
   readonly thankYou: string;
   readonly receiptTitle: string;
   /** The neutral invoice title: what the page says when the shop is not linked. */
@@ -100,6 +107,11 @@ export const AR_PRINT_LABELS: PrintLabels = {
   tendered: 'المدفوع',
   change: 'الباقي',
   taxRegistration: 'الرقم الضريبي',
+  buyerName: 'اسم المشتري',
+  buyerTaxNumber: 'الرقم الضريبي للمشتري',
+  buyerRegister: 'السجل التجاري',
+  buyerNationalId: 'الرقم القومي للمشتري',
+  buyerAddress: 'عنوان المشتري',
   thankYou: 'شكراً لتعاملكم معنا',
   receiptTitle: 'فاتورة',
   invoiceTitle: 'فاتورة',
@@ -137,6 +149,11 @@ export const EN_PRINT_LABELS: PrintLabels = {
   tendered: 'Paid',
   change: 'Change',
   taxRegistration: 'Tax Reg. No.',
+  buyerName: 'Buyer name',
+  buyerTaxNumber: 'Buyer tax no.',
+  buyerRegister: 'Commercial register',
+  buyerNationalId: 'Buyer national ID',
+  buyerAddress: 'Buyer address',
   thankYou: 'Thank you for your business',
   receiptTitle: 'Receipt',
   invoiceTitle: 'Invoice',
@@ -218,6 +235,19 @@ export interface ReceiptSource {
   readonly tenderedPiasters?: number;
   /** Change handed back; omitted or zero prints no change line. */
   readonly changePiasters?: number;
+  /**
+   * How the sale was issued. A standard tax invoice names the buyer; a
+   * simplified one prints exactly as it did before the buyer block existed.
+   */
+  readonly invoiceKind?: InvoiceKind;
+  /**
+   * The buyer's registered identity, as the sale recorded it at issue time.
+   *
+   * Carried on the source rather than looked up: the document printed today must
+   * name the buyer as they were today, not as the customer record reads after an
+   * edit. Absent on an anonymous sale, and never filled with a placeholder.
+   */
+  readonly buyer?: BuyerIdentity | null;
   /** ISO-8601 instant the sale completed. */
   readonly createdAt: string;
 }
@@ -296,6 +326,58 @@ function footerNotes(context: DocumentContext): string[] {
     notes.push(`${labels.taxRegistration}: ${context.company.taxRegistrationNumber}`);
   }
   return notes;
+}
+
+/**
+ * The buyer's address as one printable line, in the document's language order.
+ *
+ * Empty parts are dropped rather than printed as gaps: an invoice with a
+ * dangling comma where a building number should be is worse than one that omits
+ * a part the shop did not record.
+ */
+function formatBuyerAddress(address: PostalAddress | null | undefined, locale: PrintLocale): string {
+  if (!address) return '';
+  const parts = [
+    address.buildingNumber,
+    address.street,
+    address.district,
+    address.governorate,
+    address.city,
+    address.postalCode,
+    address.countryCode,
+  ]
+    .map((part) => (part ?? '').trim())
+    .filter((part) => part !== '');
+  return parts.join(locale === 'ar' ? '، ' : ', ');
+}
+
+/**
+ * The buyer's registered identity, as rows under the document's own details.
+ *
+ * Only a standard tax invoice names the buyer, and only what the sale recorded
+ * is printed: a missing tax number is a row that does not exist, never a blank
+ * or a dash, because a placeholder on a fiscal document reads as a number the
+ * shop failed to fill in.
+ */
+function buyerMetaFields(
+  source: ReceiptSource,
+  context: DocumentContext,
+  labels: PrintLabels,
+): PrintMetaField[] {
+  if (source.invoiceKind !== 'standard') return [];
+  const buyer = source.buyer;
+  if (!buyer) return [];
+  const rows: PrintMetaField[] = [];
+  const push = (key: string, label: string, value: string | null | undefined): void => {
+    const trimmed = (value ?? '').trim();
+    if (trimmed !== '') rows.push({ key, label, value: trimmed });
+  };
+  push('buyer-name', labels.buyerName, buyer.name);
+  push('buyer-tax-number', labels.buyerTaxNumber, buyer.taxRegistrationNumber);
+  push('buyer-register', labels.buyerRegister, buyer.commercialRegisterNumber);
+  push('buyer-national-id', labels.buyerNationalId, buyer.nationalId);
+  push('buyer-address', labels.buyerAddress, formatBuyerAddress(buyer.address, context.locale));
+  return rows;
 }
 
 /**
@@ -405,7 +487,14 @@ function invoiceDocumentUnchecked(
     { key: 'date', label: labels.date, value: '' },
   ];
   if (source.cashierId) meta.push({ key: 'cashier', label: labels.cashier, value: source.cashierId });
-  if (source.customerName) meta.push({ key: 'customer', label: labels.customer, value: source.customerName });
+  // A standard invoice prints the buyer's registered identity, and its name is
+  // the same person: printing the customer pair as well would say the name
+  // twice under two labels. The buyer block replaces it there, and only there.
+  const buyerRows = buyerMetaFields(source, context, labels);
+  if (source.customerName && buyerRows.length === 0) {
+    meta.push({ key: 'customer', label: labels.customer, value: source.customerName });
+  }
+  meta.push(...buyerRows);
 
   return {
     id: documentId(kind, source.orderId, source.createdAt),
