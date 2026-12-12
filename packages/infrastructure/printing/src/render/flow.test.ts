@@ -105,6 +105,30 @@ describe('the flow follows the tenant layout', () => {
     expect(subtotal?.scale).toBeUndefined();
   });
 
+  it('clamps a scale that a hand-edited template file put out of range', () => {
+    // The editor clamps when it saves, but a template ships as a file that can be
+    // edited in an external designer. The value that reaches a renderer is data,
+    // so the render path applies the same bounds (Printing.md §8.3).
+    const template = defaultTenantPrintTemplate();
+    const handEdited = {
+      ...template,
+      blocks: template.blocks.map((block) =>
+        block.id === 'totals'
+          ? {
+              ...block,
+              fields: block.fields.map((field) =>
+                field.id === 'total-grand-total' ? { ...field, scale: 9 } : field,
+              ),
+            }
+          : block,
+      ),
+    } as typeof template;
+    const blocks = buildFlow(invoice(handEdited), options);
+    const totals = blocks.find((block) => block.kind === 'totals');
+    const grand = totals && 'rows' in totals ? totals.rows.find((row) => row.kind === 'grand-total') : undefined;
+    expect(grand?.scale).toBe(2);
+  });
+
   it('renames a column and drops one, which is the item table the shop edits', () => {
     let template = edit(defaultTenantPrintTemplate(), {
       type: 'set-field-text',

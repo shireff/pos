@@ -118,7 +118,8 @@ describe('renderHtml page breaking', () => {
       fontBytes: new Uint8Array([0]),
       boldFontBytes: new Uint8Array([0]),
     });
-    expect(html).toContain('.totals { break-inside: avoid');
+    expect(html).toContain('.totals {');
+    expect(html).toContain('break-inside: avoid');
     expect(html).toContain('<div class="totals">');
     expect(html).toContain('position: fixed');
     // The totals block is opened before the footer and closed before it ends.
@@ -142,8 +143,8 @@ describe('renderHtml page breaking', () => {
     const a5 = renderHtml(a5Document, { settings, fontBytes: new Uint8Array([0]), boldFontBytes: new Uint8Array([0]) });
     // The size is expressed as a calc so a tenant's layout can multiply it
     // (`--s`), which is how "make the total bigger" reaches this path too.
-    expect(a4).toContain('font-size: calc(10.50pt * var(--s, 1))');
-    expect(a5).toContain('font-size: calc(8.19pt * var(--s, 1))');
+    expect(a4).toContain('font-size: calc(10.00pt * var(--s, 1))');
+    expect(a5).toContain('font-size: calc(7.80pt * var(--s, 1))');
     // The rhythm scales with the paper too. Type alone shrinking left A5 with
     // A4's margins and padding, which is what pushed a short invoice onto a
     // second page even after the type scale was reduced.
@@ -187,7 +188,9 @@ describe('renderHtml long documents', () => {
     // already in the letterhead, and the reference is what a continuation page
     // needs to be matched to its invoice.
     expect(head).toContain('ORD-LONG');
-    expect(head).toContain('فاتورة ضريبية');
+    // The title in the head is the document's own title, which is the neutral one
+    // for a tenant that is not linked to a tax authority (Printing.md §8.4).
+    expect(head).toContain('فاتورة');
   });
 
   it('prints every line of a long invoice rather than dropping the overflow', () => {

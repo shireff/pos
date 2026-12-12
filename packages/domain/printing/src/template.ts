@@ -327,6 +327,16 @@ function clampScale(scale: number): number {
   return Math.min(MAX_FIELD_SCALE, Math.max(MIN_FIELD_SCALE, scale));
 }
 
+/**
+ * The clamp itself, exported so the render path applies the same bounds as the
+ * editor. A template ships as a file that can be edited in an external designer,
+ * so the value that reaches a renderer is data, not a value this code produced.
+ */
+export function clampFieldScale(scale: number | undefined): number | undefined {
+  if (scale === undefined || !Number.isFinite(scale)) return undefined;
+  return clampScale(scale);
+}
+
 function readBoolean(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined;
 }

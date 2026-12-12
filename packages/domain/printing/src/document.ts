@@ -262,6 +262,31 @@ export function formatAmount(piasters: number, numerals: NumeralSystem = 'latin'
   return applyNumerals(text, numerals);
 }
 
+/**
+ * Formats a quantity — a count or a weight — not money.
+ *
+ * A quantity is not in piasters, so it must not go through `formatAmount`: doing
+ * that divided it by a hundred and printed two items as "0.02" on every invoice
+ * and receipt. A whole count prints as digits; a weighed amount keeps up to three
+ * decimals with trailing zeros trimmed, because 0.5 kg should not print as
+ * "0.500".
+ */
+export function formatQuantity(qty: number, numerals: NumeralSystem = 'latin'): string {
+  if (!Number.isFinite(qty)) throw new Error('formatQuantity: value must be finite');
+  const arabic = numerals === 'arabic-indic';
+  const decimal = arabic ? '\u066b' : '.';
+  const negative = qty < 0;
+  const abs = Math.abs(qty);
+  const text = Number.isInteger(abs)
+    ? String(abs)
+    : abs
+        .toFixed(3)
+        .replace(/0+$/, '')
+        .replace(/\.$/, '')
+        .replace('.', decimal);
+  return applyNumerals(`${negative ? '-' : ''}${text}`, numerals);
+}
+
 /** Formats a money value with its currency code, e.g. "12,345.67 EGP". */
 export function formatMoney(
   piasters: number,

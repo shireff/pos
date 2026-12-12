@@ -48,7 +48,10 @@ export interface PrintLabels {
   readonly taxRegistration: string;
   readonly thankYou: string;
   readonly receiptTitle: string;
+  /** The neutral invoice title: what the page says when the shop is not linked. */
   readonly invoiceTitle: string;
+  /** The title a linked tenant earns: it may only appear when it is true. */
+  readonly taxInvoiceTitle: string;
   readonly reportTitle: string;
   readonly qty: string;
   readonly unitPrice: string;
@@ -74,7 +77,8 @@ export const AR_PRINT_LABELS: PrintLabels = {
   taxRegistration: 'الرقم الضريبي',
   thankYou: 'شكراً لتعاملكم معنا',
   receiptTitle: 'فاتورة',
-  invoiceTitle: 'فاتورة ضريبية',
+  invoiceTitle: 'فاتورة',
+  taxInvoiceTitle: 'فاتورة ضريبية',
   reportTitle: 'تقرير',
   qty: 'الكمية',
   unitPrice: 'السعر',
@@ -98,7 +102,8 @@ export const EN_PRINT_LABELS: PrintLabels = {
   taxRegistration: 'Tax Reg. No.',
   thankYou: 'Thank you for your business',
   receiptTitle: 'Receipt',
-  invoiceTitle: 'Tax Invoice',
+  invoiceTitle: 'Invoice',
+  taxInvoiceTitle: 'Tax Invoice',
   reportTitle: 'Report',
   qty: 'Qty',
   unitPrice: 'Price',
@@ -166,6 +171,14 @@ export interface DocumentContext {
   readonly timeZone: string;
   /** Overrides the default labels (used by tests and by custom footers). */
   readonly labels?: PrintLabels;
+  /**
+   * True when this branch is genuinely linked to a tax authority and e-invoicing
+   * is on, resolved from `zatca.e_invoicing.enabled` through the settings system.
+   * The document title follows it: an unlinked shop must not tell a customer it
+   * issued a tax invoice, and the rule is on the linkage rather than on the name
+   * of one authority, so the same condition holds when ETA wiring lands.
+   */
+  readonly eInvoicingEnabled?: boolean;
   /**
    * The tenant's configured VAT rate. When present the totals check can name a
    * wrong tax figure instead of reporting that the total does not add up. It is
@@ -302,7 +315,7 @@ function invoiceDocumentUnchecked(
     numerals: context.numerals,
     currencyCode: context.currencyCode,
     company: context.company,
-    title: labels.invoiceTitle,
+    title: context.eInvoicingEnabled === true ? labels.taxInvoiceTitle : labels.invoiceTitle,
     reference: source.orderId,
     issuedAt: source.createdAt,
     timeZone: context.timeZone,

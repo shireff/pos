@@ -27,8 +27,10 @@ import type {
   TenantPrintTemplate,
 } from '@packages/domain-printing';
 import {
+  clampFieldScale,
   formatAmount,
   formatDocumentDateTime,
+  formatQuantity,
   labelsFor,
   resolveTenantPrintTemplate,
   type PrintLabels,
@@ -111,7 +113,10 @@ function textOf(block: TemplateBlock, id: TemplateFieldId): string | undefined {
 }
 
 function scaleOf(block: TemplateBlock, id: TemplateFieldId): number | undefined {
-  const scale = fieldOf(block, id)?.scale;
+  // Clamped here, at the one point where a stored scale becomes a block: every
+  // renderer reads blocks, so a file edited in an external designer cannot push a
+  // field past the bounds the editor enforces (Printing.md §8.3).
+  const scale = clampFieldScale(fieldOf(block, id)?.scale);
   return scale && scale !== 1 ? scale : undefined;
 }
 
@@ -238,7 +243,7 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
                 emphasis: 'body',
                 ...(templateField?.bold ? { strong: true } : {}),
               },
-              templateField?.scale && templateField.scale !== 1 ? templateField.scale : undefined,
+              clampFieldScale(templateField?.scale) !== 1 ? clampFieldScale(templateField?.scale) : undefined,
             ),
           );
         }
@@ -269,7 +274,7 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
               blocks.push({ kind: 'text', text: item.taxStatement, align: readingEdge, emphasis: 'small' });
             }
             const parts: string[] = [];
-            if (shown(block, 'item-qty')) parts.push(formatAmount(item.qty, document.numerals));
+            if (shown(block, 'item-qty')) parts.push(formatQuantity(item.qty, document.numerals));
             if (shown(block, 'item-unit-price')) parts.push(formatAmount(item.unitPricePiasters, document.numerals));
             const value = shown(block, 'item-line-total')
               ? formatAmount(item.lineTotalPiasters, document.numerals)
@@ -311,7 +316,7 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
           if (columns.length > 0) {
             const rows: PrintTableRow[] = document.body.items.map((item) => ({
               name: item.name,
-              qty: formatAmount(item.qty, document.numerals),
+              qty: formatQuantity(item.qty, document.numerals),
               unitPrice: formatAmount(item.unitPricePiasters, document.numerals),
               lineTotal: formatAmount(item.lineTotalPiasters, document.numerals),
             }));
@@ -426,7 +431,9 @@ function applyTotalsLayout(rows: readonly PrintTotalRow[], block: TemplateBlock)
     out.push({
       ...row,
       ...(label ? { label } : {}),
-      ...(field?.scale && field.scale !== 1 ? { scale: field.scale } : {}),
+      ...(clampFieldScale(field?.scale) && clampFieldScale(field?.scale) !== 1
+        ? { scale: clampFieldScale(field?.scale) }
+        : {}),
       ...(field?.bold ? { bold: true } : {}),
     });
   }

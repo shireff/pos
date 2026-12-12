@@ -75,7 +75,9 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   numerals: 'arabic-indic',
   locale: 'ar',
   copies: 1,
-  marginMm: 12,
+  // Generous by default: crowding is what reads as cheap on paper, and 12mm was
+  // visibly tight on A4. A branch can still set its own.
+  marginMm: 16,
   headerLines: [],
   footerLines: [],
   showTaxRegistration: true,
