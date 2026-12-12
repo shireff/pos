@@ -67,6 +67,18 @@ const ar: Dict = {
   'auth.tokenPayloadInvalid': 'حمولة الرمز غير صالحة.',
   'auth.authorizationBearerRequired': 'ترويسة التخويل (Authorization) مع رمز Bearer مطلوبة.',
 
+  // Licensing
+  'license.error.notFound': 'لا توجد ترخيص بالمعرّف "{id}".',
+  'license.error.alreadyActive': 'الشركة لديها ترخيص ساري بالفعل.',
+  'license.error.alreadyRevoked': 'الترخيص ملغى نهائياً ولا يمكن تغييره.',
+  'license.error.invalidTransition': 'لا يمكن تنفيذ "{action}" على ترخيص بحالة {from}.',
+  'license.error.invalidTerms': 'شروط الترخيص غير صالحة: {reason}',
+  'license.error.notActive': 'الترخيص بحالة {status}؛ البيع يتطلب ترخيصاً سارياً.',
+  'license.error.posLimitExceeded': 'هذا الترخيص يسمح بـ {limit} نقطة بيع فقط.',
+  'license.error.multiplePosNotAllowed': 'هذا الترخيص لا يسمح بأكثر من نقطة بيع واحدة.',
+  'license.error.numberTaken': 'رقم الترخيص {licenseNumber} مستخدم بالفعل.',
+  'license.error.companyMissing': 'لا توجد بيانات شركة للمعرّف "{companyId}".',
+
   // Validation
   'validation.required': 'هذا الحقل مطلوب.',
   'validation.email': 'بريد إلكتروني غير صالح.',
@@ -195,6 +207,18 @@ const en: Dict = {
   'auth.authorizationBearerRequired': 'Authorization header with Bearer token is required',
 
   // Validation
+  // Licensing
+  'license.error.notFound': 'No license found with id "{id}".',
+  'license.error.alreadyActive': 'This company already has an active license.',
+  'license.error.alreadyRevoked': 'This license is revoked and cannot be changed.',
+  'license.error.invalidTransition': 'Cannot {action} a license in status {from}.',
+  'license.error.invalidTerms': 'Invalid license terms: {reason}',
+  'license.error.notActive': 'The license is {status}; selling requires an active license.',
+  'license.error.posLimitExceeded': 'This license allows {limit} point(s) of sale.',
+  'license.error.multiplePosNotAllowed': 'This license does not allow more than one point of sale.',
+  'license.error.numberTaken': 'License number {licenseNumber} is already in use.',
+  'license.error.companyMissing': 'No company settings found for id "{companyId}".',
+
   'validation.required': 'This field is required.',
   'validation.email': 'Invalid email address.',
   'validation.minLength': 'Must be at least {count} characters.',

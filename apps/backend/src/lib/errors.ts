@@ -172,12 +172,20 @@ export function handleApiError(error: unknown, request: NextRequest): NextRespon
   ) {
     const code = (error as { code: string }).code;
     const statusCode = (error as { statusCode: number }).statusCode;
+    // Structured errors from a package (backup, licensing) carry their own code
+    // and status. When they also name an i18n key, that key is the message; the
+    // backup catalogue is the fallback for the codes that have one.
+    const messageKey = (error as { messageKey?: unknown }).messageKey;
+    const messageVars = (error as { messageVars?: Vars }).messageVars;
+    const message =
+      typeof messageKey === 'string' ? t(messageKey, messageVars, request) : translateBackupErrorCode(code, request);
+
     return NextResponse.json(
       {
         success: false,
         error: {
           code,
-          message: translateBackupErrorCode(code, request),
+          message,
           requestId,
           ...(isDev ? { stack: error instanceof Error ? error.stack : undefined } : {}),
         },

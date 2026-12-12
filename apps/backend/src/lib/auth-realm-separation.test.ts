@@ -119,6 +119,8 @@ describe('platform-admin token gate (lib/rbac.ts requirePlatformAdmin)', () => {
   it('accepts a platform-admin token issued for this realm', async () => {
     const adminToken = new PlatformAdminTokenIssuer().issueAdminAccessToken({ adminId: 'admin-1' });
 
-    await expect(requirePlatformAdmin(requestWith(adminToken))).resolves.toBeUndefined();
+    // The gate also hands back the verified admin id, so an approval records who
+    // actually approved it instead of trusting a name in the request body.
+    await expect(requirePlatformAdmin(requestWith(adminToken))).resolves.toEqual({ adminId: 'admin-1' });
   });
 });

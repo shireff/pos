@@ -118,7 +118,9 @@ export async function requirePermission(
   };
 }
 
-export async function requirePlatformAdmin(request: AuthenticatedRequest): Promise<void> {
+export async function requirePlatformAdmin(
+  request: AuthenticatedRequest,
+): Promise<{ adminId: string }> {
   const authHeader = request.headers.get('Authorization');
   if (!authHeader?.startsWith('Bearer ')) {
     throw new UnauthorizedError(t('auth.missingToken', undefined, request));
@@ -130,6 +132,10 @@ export async function requirePlatformAdmin(request: AuthenticatedRequest): Promi
   if (!payload) {
     throw new UnauthorizedError(t('auth.platformTokenRejected', undefined, request));
   }
+
+  // The verified admin id, so an approval records who actually approved it
+  // rather than a name the caller supplied.
+  return { adminId: payload.adminId };
 }
 
 export function parseAccessToken(request: NextRequest): {
