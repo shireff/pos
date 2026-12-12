@@ -1,5 +1,4 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "bsonType": "object",
   "required": ["_id", "company_id", "supplier_id", "product_id", "unit_price_piasters", "effective_date", "recorded_at", "created_at"],
   "properties": {

@@ -1,5 +1,4 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ai_anomalies",
   "bsonType": "object",
   "required": ["_id", "companyId", "anomalyType", "metricName", "value", "zScore", "generatedAt"],
