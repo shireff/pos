@@ -284,7 +284,7 @@ export function PosScreen() {
                               treatment: recorded.taxTreatment as 'exempt' | 'zero_rated',
                               provision:
                                   entry?.reference.provision ??
-                                  (recorded.taxExemptionCode ? `البند ${recorded.taxExemptionCode}` : ''),
+                                  (recorded.taxExemptionCode ? t('pos.taxItem', { code: recorded.taxExemptionCode }) : ''),
                           },
                       }
                     : {}),

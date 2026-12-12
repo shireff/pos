@@ -459,7 +459,7 @@ export default function App() {
               className={`top-nav__item${activeView === 'accounting' ? ' active' : ''}`}
               onClick={() => setActiveView('accounting')}
             >
-              <Icon name="receipt" size={16} /> الحسابات
+              <Icon name="receipt" size={16} /> {t('nav.accounting')}
             </button>
             <button
               type="button"

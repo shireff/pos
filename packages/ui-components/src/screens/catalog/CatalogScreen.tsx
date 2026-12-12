@@ -12,6 +12,7 @@ import {
 } from '@packages/ui-components';
 import { useSharedDispatch, useSharedSelector } from '../../store/hooks';
 import { usePlatform } from '../../platform';
+import { currencyLabel } from '../../money';
 import {
   selectProduct, fetchProducts, fetchProductById, updateProduct,
   createProduct, archiveProduct, generateBarcode, addVariant,
@@ -30,15 +31,17 @@ type SubTab = 'dashboard' | 'products' | 'categories' | 'units' | 'system';
 interface PlanOption {
   id: string;
   label: string;
-  price: string;
-  features: string[];
+  price?: string;
+  priceKey?: string;
+  /** Dictionary keys, resolved at render so the plans follow the shop's language. */
+  featureKeys: string[];
   highlight?: boolean;
 }
 
 const PLANS: PlanOption[] = [
-  { id: 'basic', label: 'Basic', price: '600 EGP/m', features: ['1 نقطة بيع', 'نسخ احتياطي'] },
-  { id: 'pro', label: 'Pro', price: '1,200 EGP/m', features: ['نقاط غير محدودة', 'مزامنة سحابية'], highlight: true },
-  { id: 'enterprise', label: 'Enterprise', price: 'اتصل بنا', features: ['متعدد الفروع', 'ذكاء اصطناعي'] },
+  { id: 'basic', label: 'Basic', price: '600', featureKeys: ['catalog.plan.basic.oneRegister', 'catalog.plan.basic.backup'] },
+  { id: 'pro', label: 'Pro', price: '1,200', featureKeys: ['catalog.plan.pro.unlimitedRegisters', 'catalog.plan.pro.cloudSync'], highlight: true },
+  { id: 'enterprise', label: 'Enterprise', priceKey: 'catalog.plan.contactUs', featureKeys: ['catalog.plan.enterprise.branches', 'catalog.plan.enterprise.ai'] },
 ];
 
 export function CatalogScreen() {
@@ -560,7 +563,7 @@ export function CatalogScreen() {
           <div className="section">
             <h2 className="panel-header">{t('system.plans')}</h2>
             <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBlockEnd: 'var(--space-4)' }}>
-              {t('system.currentPlan')}: <strong>{system.subscription?.planId ?? 'تجريبية'}</strong>
+              {t('system.currentPlan')}: <strong>{system.subscription?.planId ?? t('catalog.plan.trial')}</strong>
             </p>
             <div className="plans-grid">
               {PLANS.map((plan) => (
@@ -569,9 +572,13 @@ export function CatalogScreen() {
                     <span className="badge badge-active plan-card__badge">{t('system.mostPopular')}</span>
                   )}
                   <h4 className="plan-card__name">{plan.label}</h4>
-                  <p className="plan-card__price num">{plan.price}</p>
+                  <p className="plan-card__price num">
+                    {plan.priceKey
+                      ? t(plan.priceKey)
+                      : `${plan.price} ${currencyLabel(platform.company?.currencyCode ?? '')}`}
+                  </p>
                   <ul className="plan-card__features">
-                    {plan.features.map((f) => <li key={f}>{f}</li>)}
+                    {plan.featureKeys.map((key) => <li key={key}>{t(key)}</li>)}
                   </ul>
                   <button
                     type="button"

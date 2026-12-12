@@ -942,3 +942,18 @@
   padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider);
 }
 .pos-result:last-child { border-bottom: 0; }
+
+/* At receipt size ٥ and ٠ are nearly the same mark: the figures in the money
+   block are set larger and heavier than the body so fifty cannot read as zero. */
+.pos-till__total .num {
+  font-size: var(--font-size-3xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.pos-till__cart .row .num {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

@@ -250,7 +250,7 @@ export default function AndroidPage() {
     { id: 'users', label: t('nav.users'), icon: 'users' },
     { id: 'settings', label: t('nav.settings'), icon: 'settings' },
     { id: 'e-invoicing', label: 'E-invoicing', icon: 'receipt' },
-    { id: 'accounting', label: 'الحسابات', icon: 'receipt' },
+    { id: 'accounting', label: t('nav.accounting'), icon: 'receipt' },
   ] as { id: ActiveTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[]).filter(
     // Reports are not everybody's, and "may see reports" is several codes, not
     // one. The desktop asks the same question, so the two shells offer the same
