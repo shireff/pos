@@ -764,3 +764,65 @@ export class MongoShiftSummaryRollupRepository {
 }
 
 export { EmployeePerformanceSnapshotRepository as MongoEmployeePerformanceSnapshotRepository };
+
+// ─── Tax report lines (Phase 11 extension) ───────────────────────────────────
+
+/**
+ * One sold line, as the tax report needs it.
+ *
+ * The report is built from lines rather than from tenders: tax is a property of
+ * what was sold, not of how it was paid, and the treatment was recorded on the
+ * line when the sale happened.
+ */
+export interface TaxReportLine {
+  orderId: string;
+  lineId: string;
+  treatment: 'standard' | 'exempt' | 'zero_rated';
+  exemptionCode: string | null;
+  /** Line value before tax, after the line's own discount. */
+  netPiasters: number;
+  taxPiasters: number;
+  soldAt: string;
+}
+
+export class MongoReportTaxLineRepository {
+  async findLines(companyId: string, from: string, to: string): Promise<TaxReportLine[]> {
+    const db = await getMongoDb();
+    const orders = await db
+      .collection<any>('orders')
+      .find({
+        company_id: companyId,
+        status: { $in: ['completed', 'partially_returned', 'fully_returned'] },
+        created_at: { $gte: new Date(from), $lte: new Date(to) },
+      })
+      .project({ _id: 1, created_at: 1 })
+      .toArray();
+    if (orders.length === 0) return [];
+
+    const soldAtByOrder = new Map<string, string>();
+    for (const order of orders) {
+      soldAtByOrder.set(order._id.toString(), order.created_at?.toISOString() ?? '');
+    }
+
+    const lines = await db
+      .collection<any>('order_lines')
+      .find({ order_id: { $in: [...soldAtByOrder.keys()] } })
+      .toArray();
+
+    return lines.map((line) => {
+      const net =
+        (line.unit_price_piasters ?? 0) * (line.quantity ?? 0) - (line.discount_amount_piasters ?? 0);
+      return {
+        orderId: line.order_id.toString(),
+        lineId: line._id.toString(),
+        // Orders written before exemptions existed carry no treatment and were
+        // taxed at the standard rate.
+        treatment: (line.tax_treatment ?? 'standard') as TaxReportLine['treatment'],
+        exemptionCode: line.tax_exemption_code ?? null,
+        netPiasters: net,
+        taxPiasters: line.tax_amount_piasters ?? 0,
+        soldAt: soldAtByOrder.get(line.order_id.toString()) ?? '',
+      };
+    });
+  }
+}
