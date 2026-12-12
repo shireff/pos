@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
+import * as path from 'path';
 import { MongoClient } from 'mongodb';
 import { ProvisioningError } from './errors';
 import { MONGOD_BIN_ENV, type DataLayout } from './paths';
@@ -42,8 +43,8 @@ export function writeMongodConfig(layout: DataLayout, config: DesktopConfig, cac
   const lines = [
     'storage:',
     `  dbPath: ${layout.dataDir}`,
-    '  journal:',
-    '    enabled: true',
+    '  # Journaling is always on in MongoDB 7; storage.journal.enabled was removed',
+    '  # and a config that still sets it makes mongod refuse to start.',
     '  wiredTiger:',
     '    engineConfig:',
     `      cacheSizeGB: ${cacheSizeGB}`,
@@ -147,13 +148,29 @@ export async function startInstance(options: StartOptions): Promise<{ mode: Inst
     return { mode: 'service' };
   }
 
+  // Startup errors go to stderr, which the config's systemLog does not capture.
+  // Keep them in a file so a failed start can be explained instead of timing out.
+  const startupLog = fs.openSync(path.join(layout.logDir, 'mongod-start.log'), 'a');
   const child = spawn(mongodPath, ['--config', layout.mongodConfigFile], {
     detached: true,
-    stdio: 'ignore',
+    stdio: ['ignore', startupLog, startupLog],
   });
+  fs.closeSync(startupLog);
   child.unref();
   if (child.pid) fs.writeFileSync(layout.mongodPidFile, String(child.pid), 'utf-8');
-  await waitForServer(uri, options.readyTimeoutMs);
+  try {
+    await waitForServer(uri, options.readyTimeoutMs);
+  } catch (error) {
+    const startupLogPath = path.join(layout.logDir, 'mongod-start.log');
+    const detail = fs.existsSync(startupLogPath)
+      ? fs.readFileSync(startupLogPath, 'utf-8').split('\n').slice(-8).join('\n')
+      : 'no startup log was written';
+    throw new ProvisioningError(
+      'INSTANCE_UNREACHABLE',
+      'The local database did not start.',
+      `${error instanceof Error ? error.message : String(error)}\n${detail}`,
+    );
+  }
   return { mode: 'process', pid: child.pid };
 }
 

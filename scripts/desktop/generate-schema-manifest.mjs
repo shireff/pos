@@ -52,63 +52,25 @@ writeFileSync(
     ...names.map(
       (name, index) => `import * as m${index} from ${JSON.stringify(join(migrationsDir, `${name}.ts`))};`,
     ),
+    `import * as recording from ${JSON.stringify(join(repoRoot, 'packages/infrastructure/desktop-provisioning/src/recording-db.ts'))};`,
     `export const migrations = [${names.map((name, index) => `{ name: ${JSON.stringify(name)}, mod: m${index} }`).join(', ')}];`,
+    'export { recording };',
   ].join('\n'),
   'utf-8',
 );
 
 await build({ entryPoints: [entry], outfile, bundle: true, format: 'esm', platform: 'node', logLevel: 'silent' });
-const { migrations } = await import(pathToFileURL(outfile).href);
+const { migrations, recording } = await import(pathToFileURL(outfile).href);
 
-const collections = new Map();
-const state = (name) => {
-  if (!collections.has(name)) collections.set(name, { name, fields: [], indexes: [] });
-  return collections.get(name);
-};
-const fieldsOf = (validator) => Object.keys(validator?.$jsonSchema?.properties ?? {});
-const db = {
-  listCollections: (filter) => ({
-    toArray: async () => (filter?.name ? (collections.has(filter.name) ? [{ name: filter.name, options: {} }] : []) : []),
-  }),
-  createCollection: async (name, options) => {
-    const entryState = state(name);
-    entryState.fields = fieldsOf(options?.validator);
-    return { collectionName: name };
-  },
-  collection: (name) => ({
-    createIndex: async (key, options) => {
-      state(name).indexes.push({ key, options: options ?? {} });
-      return 'recorded';
-    },
-    createIndexes: async (specs) => {
-      for (const spec of specs) state(name).indexes.push({ key: spec.key, options: spec.name ? { name: spec.name } : {} });
-      return [];
-    },
-    dropIndex: async () => undefined,
-    find: () => ({
-      toArray: async () => [],
-      hasNext: async () => false,
-      next: async () => null,
-      forEach: async () => undefined,
-      [Symbol.asyncIterator]: async function* empty() {
-        // Recorded run: no documents exist, so the cursor is empty.
-      },
-    }),
-    findOne: async () => null,
-    drop: async () => collections.delete(name),
-    updateMany: async () => ({ acknowledged: true, modifiedCount: 0 }),
-    insertOne: async () => ({ acknowledged: true, insertedId: 'recorded' }),
-    initializeUnorderedBulkOp: () => ({ find: () => ({ update: () => undefined }), execute: async () => ({}) }),
-  }),
-  dropCollection: async (name) => collections.delete(name),
-  command: async () => ({ ok: 1 }),
-};
+const { db, recorded } = recording.createRecordingDb();
 
 for (const { name, mod } of migrations) {
   const up = mod.up ?? mod.default?.up;
   if (typeof up !== 'function') throw new Error(`Migration ${name} does not export up(db).`);
   await up(db);
 }
+
+const recordedSchema = recorded();
 
 const defaultIndexName = (key) =>
   Object.entries(key)
@@ -117,7 +79,7 @@ const defaultIndexName = (key) =>
 
 const manifest = {
   generatedFrom: names,
-  collections: [...collections.values()]
+  collections: recordedSchema.collections
     .map((entryState) => ({
       name: entryState.name,
       fields: [...entryState.fields].sort(),

@@ -8,8 +8,9 @@
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "provision": "ts-node --esm src/cli/provision.ts",
-    "verify:offline": "ts-node --esm src/cli/verify-offline.ts"
+    "provision": "node ../../../scripts/desktop/ts-run.mjs packages/infrastructure/desktop-provisioning/src/cli/provision.ts",
+    "verify:offline": "node ../../../scripts/desktop/ts-run.mjs packages/infrastructure/desktop-provisioning/src/cli/verify-offline.ts",
+    "schema:manifest": "node ../../../scripts/desktop/generate-schema-manifest.mjs"
   },
   "dependencies": {
     "@packages/application-sales": "*",

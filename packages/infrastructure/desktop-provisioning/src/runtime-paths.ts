@@ -48,6 +48,8 @@ export function resolveMigrationsDir(explicit?: string): string {
     process.env[MIGRATIONS_DIR_ENV],
     ...packagedMigrationsDirs(),
     repositoryMigrationsDir(),
+    // A bundled build moves import.meta.url, so also try the working directory.
+    path.resolve(process.cwd(), 'packages/infrastructure/mongodb/migrations'),
   ].filter((candidate): candidate is string => Boolean(candidate));
 
   for (const candidate of candidates) {

@@ -1,8 +1,10 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import * as path from 'path';
 import type { Db } from 'mongodb';
 import { fileURLToPath } from 'url';
 import type { RecordedSchema } from './recording-db';
+import { ProvisioningError } from './errors';
 
 export interface SchemaIndexSpec {
   readonly name: string;
@@ -57,8 +59,31 @@ export function buildExpectedSchema(recorded: RecordedSchema, migrationNames: st
   };
 }
 
+/**
+ * Where the generated manifest lives.
+ *
+ * Resolved like the migrations: the file next to this module when running from
+ * source, the packaged copy in an installed app, and the repository path as the
+ * development fallback. A bundler moves import.meta.url, so the module-relative
+ * path alone is not enough.
+ */
 export function expectedSchemaPath(): string {
-  return fileURLToPath(new URL('../schema/expected-schema.json', import.meta.url));
+  const candidates = [
+    process.env.SMART_RETAIL_SCHEMA_MANIFEST,
+    fileURLToPath(new URL('../schema/expected-schema.json', import.meta.url)),
+    process.execPath
+      ? `${path.dirname(process.execPath)}${path.sep}resources${path.sep}schema${path.sep}expected-schema.json`
+      : undefined,
+    path.resolve(process.cwd(), 'packages/infrastructure/desktop-provisioning/schema/expected-schema.json'),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  throw new ProvisioningError(
+    'SCHEMA_MISMATCH',
+    `The expected schema manifest was not found. Looked in: ${candidates.join(', ')}. The installation package is incomplete; reinstall it.`,
+  );
 }
 
 export function loadExpectedSchema(): ExpectedSchema {

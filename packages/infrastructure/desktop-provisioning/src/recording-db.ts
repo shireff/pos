@@ -8,6 +8,10 @@ export interface RecordedIndex {
 export interface RecordedCollection {
   readonly name: string;
   readonly fields: string[];
+  /** Fields the validator requires. */
+  readonly required: string[];
+  /** Whether the validator forbids undeclared fields. */
+  readonly additionalPropertiesForbidden: boolean;
   readonly indexes: RecordedIndex[];
 }
 
@@ -17,14 +21,21 @@ export interface RecordedSchema {
 
 interface CollectionState {
   name: string;
+  validator?: unknown;
   fields: string[];
+  required: string[];
+  additionalPropertiesForbidden: boolean;
   indexes: RecordedIndex[];
 }
 
-function fieldsOf(validator: unknown): string[] {
-  const schema = (validator as { $jsonSchema?: { properties?: Record<string, unknown> } })
-    ?.$jsonSchema;
-  return schema?.properties ? Object.keys(schema.properties) : [];
+interface JsonSchemaShape {
+  properties?: Record<string, unknown>;
+  required?: string[];
+  additionalProperties?: boolean;
+}
+
+function schemaOf(validator: unknown): JsonSchemaShape {
+  return (validator as { $jsonSchema?: JsonSchemaShape })?.$jsonSchema ?? {};
 }
 
 /**
@@ -42,7 +53,13 @@ export function createRecordingDb(): { db: Db; recorded: () => RecordedSchema } 
   const state = (name: string): CollectionState => {
     const existing = collections.get(name);
     if (existing) return existing;
-    const created: CollectionState = { name, fields: [], indexes: [] };
+    const created: CollectionState = {
+      name,
+      fields: [],
+      required: [],
+      additionalPropertiesForbidden: false,
+      indexes: [],
+    };
     collections.set(name, created);
     return created;
   };
@@ -84,16 +101,22 @@ export function createRecordingDb(): { db: Db; recorded: () => RecordedSchema } 
     listCollections: (filter?: { name?: string }) => ({
       toArray: async () => {
         if (filter?.name) {
-          return collections.has(filter.name)
-            ? [{ name: filter.name, options: {} }]
-            : [];
+          const entry = collections.get(filter.name);
+          return entry ? [{ name: entry.name, options: { validator: entry.validator } }] : [];
         }
-        return [...collections.values()].map((entry) => ({ name: entry.name, options: {} }));
+        return [...collections.values()].map((entry) => ({
+          name: entry.name,
+          options: { validator: entry.validator },
+        }));
       },
     }),
     createCollection: async (name: string, options?: { validator?: unknown }) => {
       const entry = state(name);
-      entry.fields = fieldsOf(options?.validator);
+      entry.validator = options?.validator;
+      const schema = schemaOf(options?.validator);
+      entry.fields = Object.keys(schema.properties ?? {});
+      entry.required = schema.required ?? [];
+      entry.additionalPropertiesForbidden = schema.additionalProperties === false;
       return { collectionName: name };
     },
     collection: (name: string) => collectionHandle(name),
@@ -101,7 +124,19 @@ export function createRecordingDb(): { db: Db; recorded: () => RecordedSchema } 
       collections.delete(name);
       return true;
     },
-    command: async () => ({ ok: 1 }),
+    // collMod is how a later migration repairs a validator; merge it the way the
+    // server would so the recorded schema reflects the end state.
+    command: async (command?: { collMod?: string; validator?: unknown }) => {
+      if (command?.collMod) {
+        const entry = state(command.collMod);
+        entry.validator = command.validator;
+        const schema = schemaOf(command.validator);
+        entry.fields = Object.keys(schema.properties ?? {});
+        entry.required = schema.required ?? [];
+        entry.additionalPropertiesForbidden = schema.additionalProperties === false;
+      }
+      return { ok: 1 };
+    },
   } as unknown as Db;
 
   return {

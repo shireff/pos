@@ -1,5 +1,4 @@
 import * as fs from 'fs';
-import * as path from 'path';
 import { MongoClient } from 'mongodb';
 import { MigrationRunner } from '@packages/infrastructure-mongodb/src/migration-runner';
 import { MIGRATION_ORDER } from '@packages/infrastructure-mongodb/src/migration-registry';
@@ -8,6 +7,7 @@ import { resolveRuntimeEnvironment } from './cloud-config';
 import { ProvisioningError } from './errors';
 import { estimateFootprint, ONE_YEAR_SINGLE_BRANCH_PROFILE, type DataProfile } from './footprint';
 import { resolveMongodPath, startInstance, type InstanceMode } from './instance';
+import { resolveMigrationsDir } from './runtime-paths';
 import { assertDataRootPath, layoutFor, resolveDataRoot } from './paths';
 import { runPreflight, type PreflightResult } from './preflight';
 import {
@@ -49,11 +49,6 @@ export interface ProvisionResult {
   readonly config: DesktopConfig;
   readonly runtime: ReturnType<typeof resolveRuntimeEnvironment>;
 }
-
-const defaultMigrationsDir = path.resolve(
-  path.dirname(new URL(import.meta.url).pathname),
-  '../../../mongodb/migrations',
-);
 
 /**
  * Provisions one machine: instance, database, every collection and index the
@@ -147,10 +142,19 @@ export async function provisionLocalInstance(options: ProvisionOptions = {}): Pr
   await client.connect();
   try {
     const db = client.db(written.database.name);
-    const runner = new MigrationRunner(db, options.migrationsDir ?? defaultMigrationsDir);
+    const migrationsDir = options.migrationsDir ?? resolveMigrationsDir();
+    const runner = new MigrationRunner(db, migrationsDir);
     await runner.up();
     const applied = await db.collection<{ name: string }>('_migrations').find({}).toArray();
-    step('migrations', `Applied ${applied.length} migrations in registry order.`);
+    if (applied.length === 0) {
+      // The runner returns quietly when the directory is missing; an install
+      // that applied nothing would leave an empty database behind a success.
+      throw new ProvisioningError(
+        'MIGRATIONS_FAILED',
+        `No migrations were applied from ${migrationsDir}; the database would be empty.`,
+      );
+    }
+    step('migrations', `Applied ${applied.length} migrations in registry order from ${migrationsDir}.`);
 
     const actual = await readActualSchema(db);
     const comparison = compareSchema(expected, actual);
