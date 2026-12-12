@@ -22,7 +22,6 @@ interface LoginPayload {
   email: string;
   password: string;
   companyId?: string;
-  isPlatformAdmin?: boolean;
 }
 
 interface RestoreSessionResult {
@@ -46,12 +45,6 @@ export interface AuthState {
   errorCode: string | null;
   challengeToken: string | null;
   mfaRequired: boolean;
-  mfaSetup: {
-    secret: string;
-    otpauthUri: string;
-    qrCode: string;
-    setupToken: string;
-  } | null;
   branchRoles: string[];
 }
 
@@ -65,7 +58,6 @@ const initialState: AuthState = {
   errorCode: null,
   challengeToken: null,
   mfaRequired: false,
-  mfaSetup: null,
   branchRoles: [],
 };
 
@@ -94,19 +86,13 @@ export const login = createAsyncThunk<
   { rejectValue: AuthRejectValue }
 >('auth/login', async (payload, thunkAPI) => {
   try {
-    const endpoint = payload.isPlatformAdmin
-      ? ApiEndpoints.PlatformAdminLogin
-      : ApiEndpoints.AuthLogin;
-
-    const body = payload.isPlatformAdmin
-      ? { email: payload.email, password: payload.password }
-      : {
-        email: payload.email,
-        password: payload.password,
-        companyId: payload.companyId,
-        deviceFingerprint: 'desktop-client',
-        deviceType: 'desktop',
-      };
+    const body = {
+      email: payload.email,
+      password: payload.password,
+      companyId: payload.companyId,
+      deviceFingerprint: 'desktop-client',
+      deviceType: 'desktop',
+    };
 
     type LoginResponseData = {
       accessToken?: string;
@@ -116,7 +102,10 @@ export const login = createAsyncThunk<
       admin?: { id: string; email: string; name: string; role: string };
     };
 
-    const response = await client.post<{ data?: LoginResponseData } & LoginResponseData>(endpoint, body);
+    const response = await client.post<{ data?: LoginResponseData } & LoginResponseData>(
+      ApiEndpoints.AuthLogin,
+      body,
+    );
     const raw = response.data;
     const resData: LoginResponseData = raw.data ?? raw;
 
@@ -132,73 +121,6 @@ export const login = createAsyncThunk<
       : null;
 
     if (token && !resData.challengeToken) {
-      await setAuthSessionInStorage({ token, user });
-    }
-
-    return { token, user };
-  } catch (error) {
-    return thunkAPI.rejectWithValue(extractAxiosError(error));
-  }
-});
-
-interface MfaSetupResult {
-  secret: string;
-  otpauthUri: string;
-  qrCode: string;
-  setupToken: string;
-}
-
-export const setupMfa = createAsyncThunk<
-  MfaSetupResult,
-  { email: string; password: string },
-  { rejectValue: AuthRejectValue }
->('auth/setupMfa', async (payload, thunkAPI) => {
-  try {
-    const response = await client.post(ApiEndpoints.PlatformAdminMfaSetup, {
-      email: payload.email,
-      password: payload.password,
-    });
-    const data = (response.data as { data: MfaSetupResult }).data;
-    return { secret: data.secret, otpauthUri: data.otpauthUri, qrCode: data.qrCode, setupToken: data.setupToken };
-  } catch (error) {
-    return thunkAPI.rejectWithValue(extractAxiosError(error));
-  }
-});
-
-export const confirmMfaSetup = createAsyncThunk<
-  { adminId: string; enrolled: boolean },
-  { setupToken: string; code: string },
-  { rejectValue: AuthRejectValue }
->('auth/confirmMfaSetup', async (payload, thunkAPI) => {
-  try {
-    const response = await client.post(ApiEndpoints.PlatformAdminMfaSetupVerify, {
-      setupToken: payload.setupToken,
-      code: payload.code,
-    });
-    return (response.data as { data: { adminId: string; enrolled: boolean } }).data;
-  } catch (error) {
-    return thunkAPI.rejectWithValue(extractAxiosError(error));
-  }
-});
-
-export const verifyMfa = createAsyncThunk<
-  RestoreSessionResult,
-  { challengeToken: string; code: string },
-  { rejectValue: AuthRejectValue }
->('auth/verifyMfa', async (payload, thunkAPI) => {
-  try {
-    const response = await client.post(ApiEndpoints.PlatformAdminMfaVerify, {
-      mfaChallengeToken: payload.challengeToken,
-      code: payload.code,
-    });
-    const resData = (response.data as { data?: { accessToken?: string; admin?: AuthUser } }).data;
-    const token = resData?.accessToken ?? null;
-    const admin = resData?.admin;
-    const user: AuthUser | null = admin
-      ? { id: admin.id, email: admin.email, name: admin.name }
-      : null;
-
-    if (token) {
       await setAuthSessionInStorage({ token, user });
     }
 
@@ -279,7 +201,6 @@ const authSlice = createSlice({
     clearMfaState(state) {
       state.challengeToken = null;
       state.mfaRequired = false;
-      state.mfaSetup = null;
       state.error = null;
       state.errorCode = null;
     },
@@ -319,63 +240,6 @@ const authSlice = createSlice({
         state.status = 'failed';
         state.error = action.payload?.message ?? action.error.message ?? 'Login failed';
         state.errorCode = action.payload?.code ?? 'INTERNAL_SERVER_ERROR';
-      })
-
-      // verifyMfa
-      .addCase(verifyMfa.pending, (state) => {
-        state.status = 'loading';
-        state.error = null;
-        state.errorCode = null;
-      })
-      .addCase(verifyMfa.fulfilled, (state, action) => {
-        state.status = 'succeeded';
-        state.token = action.payload.token;
-        state.user = action.payload.user;
-        state.challengeToken = null;
-        state.mfaRequired = false;
-        state.error = null;
-        state.errorCode = null;
-      })
-      .addCase(verifyMfa.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload?.message ?? action.error.message ?? 'MFA verification failed';
-        state.errorCode = action.payload?.code ?? 'MFA_INVALID';
-      })
-
-      // setupMfa
-      .addCase(setupMfa.pending, (state) => {
-        state.status = 'loading';
-        state.error = null;
-        state.errorCode = null;
-      })
-      .addCase(setupMfa.fulfilled, (state, action) => {
-        state.status = 'succeeded';
-        state.mfaSetup = action.payload;
-        state.error = null;
-        state.errorCode = null;
-      })
-      .addCase(setupMfa.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload?.message ?? action.error.message ?? 'MFA setup failed';
-        state.errorCode = action.payload?.code ?? 'MFA_SETUP_FAILED';
-      })
-
-      // confirmMfaSetup
-      .addCase(confirmMfaSetup.pending, (state) => {
-        state.status = 'loading';
-        state.error = null;
-        state.errorCode = null;
-      })
-      .addCase(confirmMfaSetup.fulfilled, (state) => {
-        state.status = 'succeeded';
-        state.mfaSetup = null;
-        state.error = null;
-        state.errorCode = null;
-      })
-      .addCase(confirmMfaSetup.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload?.message ?? action.error.message ?? 'MFA enrollment failed';
-        state.errorCode = action.payload?.code ?? 'MFA_INVALID';
       })
 
       // fetchMe

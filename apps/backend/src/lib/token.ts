@@ -60,6 +60,18 @@ export function verifyTenantAccessToken(token: string): TenantTokenPayload | nul
 }
 
 /**
+ * True when the token is a well-formed, unexpired **tenant** token.
+ *
+ * Only used by the platform-admin gate to tell a cross-realm attempt apart from
+ * a corrupt credential. It deliberately answers one narrow question and returns
+ * nothing else: no tenant identity leaves this function, so a tenant token
+ * presented to an admin route can never be promoted into an admin identity.
+ */
+export function isTenantRealmToken(token: string): boolean {
+  return verifyTenantAccessToken(token) !== null;
+}
+
+/**
  * JwtTokenIssuer — production-ready TokenIssuer using jsonwebtoken + Node crypto.
  * ACCESS tokens: HS256 JWT signed with JWT_SECRET env var, 15-min TTL.
  * REFRESH tokens: 32-byte cryptographically random hex strings.

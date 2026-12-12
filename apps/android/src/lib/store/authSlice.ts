@@ -26,7 +26,6 @@ interface LoginPayload {
     email: string;
     password: string;
     companyId?: string;
-    isPlatformAdmin?: boolean;
 }
 
 interface RestoreSessionResult {
@@ -69,19 +68,13 @@ export const login = createAsyncThunk<
     { rejectValue: string }
 >('auth/login', async (payload, thunkAPI) => {
     try {
-        const endpoint = payload.isPlatformAdmin
-            ? ApiEndpoints.PlatformAdminLogin
-            : ApiEndpoints.AuthLogin;
-
-        const body = payload.isPlatformAdmin
-            ? { email: payload.email, password: payload.password }
-            : {
-                email: payload.email,
-                password: payload.password,
-                companyId: payload.companyId,
-                deviceFingerprint: `android-${Date.now()}`,
-                deviceType: 'android',
-            };
+        const body = {
+            email: payload.email,
+            password: payload.password,
+            companyId: payload.companyId,
+            deviceFingerprint: `android-${Date.now()}`,
+            deviceType: 'android',
+        };
 
         const response = await client.post<{
             data: {
@@ -90,7 +83,7 @@ export const login = createAsyncThunk<
                 user?: AuthUser;
                 admin?: AuthUser;
             };
-        }>(endpoint, body);
+        }>(ApiEndpoints.AuthLogin, body);
 
         const resData = response.data.data;
         const token = resData.accessToken ?? resData.challengeToken ?? null;
@@ -122,43 +115,6 @@ export const login = createAsyncThunk<
             );
         }
         return thunkAPI.rejectWithValue('Unable to connect to authentication server.');
-    }
-});
-
-export const verifyMfa = createAsyncThunk<
-    RestoreSessionResult,
-    { challengeToken: string; code: string },
-    { rejectValue: string }
->('auth/verifyMfa', async (payload, thunkAPI) => {
-    try {
-        const response = await client.post<{
-            data: { accessToken: string; admin: AuthUser };
-        }>(ApiEndpoints.PlatformAdminMfaVerify, {
-            mfaChallengeToken: payload.challengeToken,
-            code: payload.code,
-        });
-        const { accessToken, admin } = response.data.data;
-        const user: AuthUser = { id: admin.id, email: admin.email, name: admin.name };
-        await setAuthSessionInStorage({
-            currentUser: {
-                ...user,
-                companyId: user.companyId ?? '',
-                defaultBranchId: null,
-                isActive: true,
-            },
-            accessToken,
-            branchRoles: [],
-            isAuthenticated: true,
-        });
-        return { token: accessToken, user };
-    } catch (error) {
-        if (axios.isAxiosError(error)) {
-            return thunkAPI.rejectWithValue(
-                (error.response as { data?: { error?: { message?: string } } })?.data?.error?.message ||
-                error.message,
-            );
-        }
-        return thunkAPI.rejectWithValue('MFA verification failed');
     }
 });
 
@@ -262,19 +218,6 @@ const authSlice = createSlice({
             .addCase(login.rejected, (state, action) => {
                 state.status = 'failed';
                 state.error = action.payload ?? 'Login failed';
-            })
-            .addCase(verifyMfa.pending, (state) => { state.status = 'loading'; state.error = null; })
-            .addCase(verifyMfa.fulfilled, (state, action) => {
-                state.status = 'succeeded';
-                state.token = action.payload.token;
-                state.user = action.payload.user;
-                state.challengeToken = null;
-                state.mfaRequired = false;
-                state.error = null;
-            })
-            .addCase(verifyMfa.rejected, (state, action) => {
-                state.status = 'failed';
-                state.error = action.payload ?? 'MFA failed';
             })
             .addCase(fetchMe.fulfilled, (state, action) => {
                 state.branchRoles = action.payload.branchRoles;

@@ -18,8 +18,6 @@ import {
   login,
   logout,
   restoreSession,
-  verifyMfa,
-  clearMfaState,
 } from '../lib/store/authSlice';
 import {
   fetchSubscription,
@@ -59,11 +57,9 @@ export default function AndroidPage() {
 
   const [health, setHealth] = useState<AppHealth | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [companyCode, setCompanyCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mfaCode, setMfaCode] = useState('');
   const [pinDigits, setPinDigits] = useState('');
   const [showPinPad, setShowPinPad] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -71,7 +67,6 @@ export default function AndroidPage() {
 
   const isAuthenticated = Boolean(auth.token && auth.user);
   const isLoading = auth.status === 'loading';
-  const isPlatformAdminView = isAuthenticated && !auth.user?.companyId;
 
   useEffect(() => {
     void dispatch(restoreSession());
@@ -81,13 +76,13 @@ export default function AndroidPage() {
   }, [dispatch]);
 
   useEffect(() => {
-    if (isAuthenticated && !isPlatformAdminView) {
+    if (isAuthenticated) {
       void dispatch(fetchSubscription());
       void dispatch(fetchHealth());
       // The license carries the tenant's display name for the header.
       void dispatch(fetchLicense());
     }
-  }, [dispatch, isAuthenticated, isPlatformAdminView]);
+  }, [dispatch, isAuthenticated]);
 
   const activeTrialEndsAt = useMemo(() => {
     if (system.subscription?.trialEndsAt) return new Date(system.subscription.trialEndsAt);
@@ -108,12 +103,7 @@ export default function AndroidPage() {
     : null;
 
   const handleLogin = async () => {
-    await dispatch(login({ email, password, companyId: isPlatformAdmin ? undefined : companyCode, isPlatformAdmin })).unwrap();
-  };
-
-  const handleVerifyMfa = async () => {
-    if (!auth.challengeToken) return;
-    await dispatch(verifyMfa({ challengeToken: auth.challengeToken, code: mfaCode })).unwrap();
+    await dispatch(login({ email, password, companyId: companyCode })).unwrap();
   };
 
   const handlePinKey = (key: string) => {
@@ -150,40 +140,13 @@ export default function AndroidPage() {
         <AuthShell
           title={t('auth.signIn')}
           subtitle={t('app.name')}
-          isPlatformAdmin={isPlatformAdmin}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div className="auth-toggles">
-              <button className={`btn btn-secondary btn-sm${isPlatformAdmin ? ' btn-primary' : ''}`} onClick={() => setIsPlatformAdmin((v) => !v)}>
-                <Icon name={isPlatformAdmin ? 'store' : 'shield'} size={16} />
-                {isPlatformAdmin ? t('auth.tenantLogin') : t('auth.platformAdmin')}
-              </button>
-            </div>
-
-            {auth.mfaRequired ? (
-              <>
-                <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                  {t('auth.mfaPrompt')}
-                </p>
+            <>
                 <div className="form-field">
-                  <label className="form-label" htmlFor="mfa">{t('auth.mfaCode')}</label>
-                  <input id="mfa" className="form-input num" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} inputMode="numeric" maxLength={6} placeholder="123456" />
+                  <label className="form-label" htmlFor="company-code">{t('auth.companyCode')}</label>
+                  <input id="company-code" className="form-input" value={companyCode} onChange={(e) => setCompanyCode(e.target.value)} placeholder="ACME" />
                 </div>
-                <button className="btn btn-primary btn-block" disabled={isLoading || mfaCode.length < 6} onClick={handleVerifyMfa}>
-                  {isLoading ? t('common.loading') : t('auth.verify')}
-                </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => { dispatch(clearMfaState()); setMfaCode(''); }}>
-                  {t('common.cancel')}
-                </button>
-              </>
-            ) : (
-              <>
-                {!isPlatformAdmin && (
-                  <div className="form-field">
-                    <label className="form-label" htmlFor="company-code">{t('auth.companyCode')}</label>
-                    <input id="company-code" className="form-input" value={companyCode} onChange={(e) => setCompanyCode(e.target.value)} placeholder="ACME" />
-                  </div>
-                )}
                 <div className="form-field">
                   <label className="form-label" htmlFor="email">{t('auth.email')}</label>
                   <input id="email" className="form-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="user@example.com" />
@@ -192,11 +155,10 @@ export default function AndroidPage() {
                   <label className="form-label" htmlFor="password">{t('auth.password')}</label>
                   <input id="password" className="form-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
                 </div>
-                <button className="btn btn-primary btn-block" disabled={isLoading || !email.trim() || !password.trim() || (!isPlatformAdmin && !companyCode.trim())} onClick={handleLogin}>
+                <button className="btn btn-primary btn-block" disabled={isLoading || !email.trim() || !password.trim() || !companyCode.trim()} onClick={handleLogin}>
                   {isLoading ? t('common.loading') : t('auth.continue')}
                 </button>
-              </>
-            )}
+            </>
 
             {auth.error && <div className="error-banner">{auth.error}</div>}
 

@@ -133,6 +133,44 @@ export class ForbiddenError extends DomainError {
 }
 
 /**
+ * Realm-specific authentication failures for the Platform Admin surface
+ * (Security.md §11.1, API.md §8).
+ *
+ * A tenant token presented on an admin route is not a generic 401. It is a
+ * realm violation, and the console has to tell it apart from "no credential at
+ * all" and "credential that is not a valid admin token" so it can send the
+ * operator to the right sign-in instead of silently looping on a tenant
+ * session. The status stays 401 (the caller is unauthenticated for this realm)
+ * but the code is distinct, so nothing downstream has to guess from the
+ * message text.
+ */
+export class PlatformAdminTokenMissingError extends DomainError {
+  public constructor() {
+    super('PLATFORM_ADMIN_TOKEN_MISSING', t('auth.missingToken'), 401);
+    this.name = 'PlatformAdminTokenMissingError';
+    this.messageKey = 'auth.missingToken';
+  }
+}
+
+/** A token issued by the tenant realm was presented to a platform-admin route. */
+export class TenantTokenOnPlatformRouteError extends DomainError {
+  public constructor() {
+    super('TENANT_TOKEN_ON_PLATFORM_ROUTE', t('auth.tenantTokenOnPlatformRoute'), 401);
+    this.name = 'TenantTokenOnPlatformRouteError';
+    this.messageKey = 'auth.tenantTokenOnPlatformRoute';
+  }
+}
+
+/** A token that is not a valid, unexpired platform-admin token. */
+export class PlatformAdminTokenInvalidError extends DomainError {
+  public constructor() {
+    super('PLATFORM_ADMIN_TOKEN_INVALID', t('auth.platformTokenRejected'), 401);
+    this.name = 'PlatformAdminTokenInvalidError';
+    this.messageKey = 'auth.platformTokenRejected';
+  }
+}
+
+/**
  * Maps an unknown error to a standard API error response.
  */
 export function handleApiError(error: unknown, request: NextRequest): NextResponse {

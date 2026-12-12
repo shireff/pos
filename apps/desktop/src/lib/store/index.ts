@@ -1,7 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import authReducer from './authSlice';
 import catalogReducer from './catalogSlice';
-import platformAdminReducer from './platformAdminSlice';
 import systemReducer from './systemSlice';
 import salesReducer from './salesSlice';
 import inventoryReducer from './inventorySlice';
@@ -20,7 +19,6 @@ export const store = configureStore({
   reducer: {
     auth: authReducer,
     catalog: catalogReducer,
-    platformAdmin: platformAdminReducer,
     system: systemReducer,
     sales: salesReducer,
     inventory: inventoryReducer,

@@ -31,11 +31,6 @@ const CustomerListPage = lazy(() =>
 const SupplierListPage = lazy(() =>
   import('../features/suppliers/SupplierListPage').then((m) => ({ default: m.SupplierListPage })),
 );
-const PlatformAdminPanel = lazy(() =>
-  import('../features/admin/PlatformAdminPanel').then((m) => ({
-    default: m.PlatformAdminPanel,
-  })),
-);
 const DiscountsPage = lazy(() =>
   import('../features/discounts').then((m) => ({ default: m.DiscountsPage })),
 );
@@ -86,10 +81,6 @@ import type { RootState } from '../lib/store';
 import {
   login,
   restoreSession,
-  verifyMfa,
-  setupMfa,
-  confirmMfaSetup,
-  clearMfaState,
   logout,
 } from '../lib/store/authSlice';
 import { fetchSubscription } from '../lib/store/systemSlice';
@@ -104,16 +95,12 @@ export default function App() {
     encryptionActive: false,
     appVersion: APP_VERSION,
   });
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [companyCode, setCompanyCode] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [isOffline, setIsOffline] = useState(false);
-  const [mfaCode, setMfaCode] = useState('');
   const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup'>('catalog');
-  const [showMfaSetup, setShowMfaSetup] = useState(false);
-  const [setupCode, setSetupCode] = useState('');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -147,19 +134,14 @@ export default function App() {
     void dispatch(restoreSession());
   }, [dispatch]);
 
-  const isPlatformAdminView = useMemo(
-    () => isAuthenticated && !auth.user?.companyId,
-    [isAuthenticated, auth.user],
-  );
-
   useEffect(() => {
-    if (isAuthenticated && !isPlatformAdminView) {
+    if (isAuthenticated) {
       void dispatch(fetchSubscription());
       // The license carries the tenant's display name, so it is loaded with the
       // session rather than per screen.
       void dispatch(fetchLicense());
     }
-  }, [dispatch, isAuthenticated, isPlatformAdminView]);
+  }, [dispatch, isAuthenticated]);
 
   const activeTrialEndsAt = useMemo(() => {
     if (subscription?.trialEndsAt) return new Date(subscription.trialEndsAt);
@@ -189,94 +171,30 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (isPlatformAdminView) { setLockMode(null); return; }
     if (subscription?.status === 'suspended') setLockMode('suspended');
     else if (selfLockState.isLocked) setLockMode('trial_expired');
     else setLockMode(null);
-  }, [subscription, selfLockState.isLocked, isPlatformAdminView]);
+  }, [subscription, selfLockState.isLocked]);
 
   const handleLogin = async () => {
     await dispatch(
       login({
         email: username,
         password,
-        companyId: isPlatformAdmin ? undefined : companyCode,
-        isPlatformAdmin,
+        companyId: companyCode,
       }),
     ).unwrap();
   };
 
-  const handleVerifyMfa = async () => {
-    if (auth.challengeToken) {
-      await dispatch(
-        verifyMfa({ challengeToken: auth.challengeToken, code: mfaCode }),
-      ).unwrap();
-    }
-  };
-
-  const handleSetupMfa = async () => {
-    await dispatch(setupMfa({ email: username || auth.user?.email || '', password })).unwrap();
-    setShowMfaSetup(true);
-  };
-
-  const handleConfirmMfaSetup = async () => {
-    if (!auth.mfaSetup?.setupToken) return;
-    await dispatch(confirmMfaSetup({ setupToken: auth.mfaSetup.setupToken, code: setupCode })).unwrap();
-    setShowMfaSetup(false);
-    setSetupCode('');
-  };
-
-  const title = isPlatformAdmin ? t('auth.platformAdmin') : t('auth.signInTitle');
-  const subtitle = isPlatformAdmin
-    ? t('auth.internalTool')
-    : t('auth.companyHint');
+  const title = t('auth.signInTitle');
+  const subtitle = t('auth.companyHint');
 
   return (
     <div dir="rtl">
       {!isAuthenticated ? (
-        <AuthShell title={title} subtitle={subtitle} isPlatformAdmin={isPlatformAdmin}>
-          {auth.mfaRequired ? (
-            <div className="auth-form">
-              <p className="auth-subtitle">{t('auth.mfaPrompt')}</p>
-              <Field label={t('auth.mfaCode')} htmlFor="mfa-code">
-                <input
-                  id="mfa-code"
-                  className="form-input num"
-                  value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value)}
-                  placeholder="123456"
-                  maxLength={6}
-                  inputMode="numeric"
-                />
-              </Field>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={isLoading || mfaCode.length < 6}
-                onClick={handleVerifyMfa}
-              >
-                {isLoading ? t('common.loading') : t('auth.verify')}
-              </button>
-              {errorMessage && <div className="error-banner">{errorMessage}</div>}
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => { dispatch(clearMfaState()); setMfaCode(''); }}
-              >
-                {t('common.cancel')}
-              </button>
-            </div>
-          ) : (
+        <AuthShell title={title} subtitle={subtitle}>
             <div className="auth-form">
               <div className="auth-toggles">
-                <button
-                  type="button"
-                  className={`btn btn-secondary btn-sm${isPlatformAdmin ? ' btn-primary' : ''}`}
-                  onClick={() => setIsPlatformAdmin((v) => !v)}
-                >
-                  <Icon name={isPlatformAdmin ? 'store' : 'shield'} size={16} />
-                  {isPlatformAdmin ? t('auth.tenantLogin') : t('auth.platformAdmin')}
-                </button>
                 <button
                   type="button"
                   className={`btn btn-sm${isOffline ? ' btn-secondary' : ' btn-ghost'}`}
@@ -288,8 +206,7 @@ export default function App() {
                 </button>
               </div>
 
-              {!isPlatformAdmin && (
-                <Field label={t('auth.companyCode')} htmlFor="company-code">
+              <Field label={t('auth.companyCode')} htmlFor="company-code">
                   <input
                     id="company-code"
                     className="form-input"
@@ -298,7 +215,6 @@ export default function App() {
                     placeholder="company-demo"
                   />
                 </Field>
-              )}
 
               <Field label={t('auth.email')} htmlFor="email">
                 <input
@@ -307,7 +223,7 @@ export default function App() {
                   type="email"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder={isPlatformAdmin ? 'admin@smartretail.local' : 'user@example.com'}
+                  placeholder="user@example.com"
                 />
               </Field>
 
@@ -322,8 +238,7 @@ export default function App() {
                 />
               </Field>
 
-              {!isPlatformAdmin && (
-                <Field label={t('auth.offlinePin')} htmlFor="pin" hint={t('auth.companyHint')}>
+              <Field label={t('auth.offlinePin')} htmlFor="pin" hint={t('auth.companyHint')}>
                   <input
                     id="pin"
                     className="form-input num"
@@ -334,7 +249,6 @@ export default function App() {
                     maxLength={6}
                   />
                 </Field>
-              )}
 
               <button
                 type="button"
@@ -343,19 +257,12 @@ export default function App() {
                   isLoading ||
                   !username.trim() ||
                   !password.trim() ||
-                  (!isPlatformAdmin && !companyCode.trim())
+                  !companyCode.trim()
                 }
                 onClick={handleLogin}
               >
                 {isLoading ? t('common.loading') : t('auth.continue')}
               </button>
-
-              {isPlatformAdmin && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={handleSetupMfa}>
-                  <Icon name="shield" size={16} />
-                  {t('auth.mfaSetupTitle')}
-                </button>
-              )}
 
               {errorMessage && <div className="error-banner">{errorMessage}</div>}
 
@@ -365,10 +272,7 @@ export default function App() {
                 </div>
               )}
             </div>
-          )}
         </AuthShell>
-      ) : isPlatformAdminView ? (
-        <PlatformAdminPanel />
       ) : lockMode ? (
         <AuthShell
           title={lockMode === 'suspended' ? t('lock.accountSuspended') : t('lock.trialExpired')}
@@ -509,65 +413,6 @@ export default function App() {
         </TenantBrandProvider>
       )}
 
-      {/* MFA enrollment (QR) — exposes the server-generated enrollment QR */}
-      <Modal
-        open={showMfaSetup}
-        onClose={() => setShowMfaSetup(false)}
-        title={t('auth.mfaSetupTitle')}
-        footer={
-          <>
-            <button type="button" className="btn btn-ghost" onClick={() => setShowMfaSetup(false)}>
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!auth.mfaSetup?.setupToken || setupCode.length < 6}
-              onClick={handleConfirmMfaSetup}
-            >
-              {t('auth.mfaActivate')}
-            </button>
-          </>
-        }
-      >
-        <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBlockEnd: 'var(--space-4)' }}>
-          {t('auth.mfaSetupDesc')}
-        </p>
-        <div className="row" style={{ justifyContent: 'center', gap: 'var(--space-4)' }}>
-          {auth.mfaSetup?.qrCode ? (
-            <img
-              src={auth.mfaSetup.qrCode}
-              alt={t('qr.title')}
-              width={172}
-              height={172}
-              style={{ background: '#fff', borderRadius: 'var(--radius-md)', padding: 'var(--space-2)' }}
-            />
-          ) : (
-            <div className="spinner-wrap"><span className="spinner" /></div>
-          )}
-        </div>
-        {auth.mfaSetup?.secret && (
-          <div className="field" style={{ marginTop: 'var(--space-4)' }}>
-            <span className="section-label">{t('auth.mfaSecret')}</span>
-            <code className="num" style={{ display: 'block', padding: 'var(--space-2)', background: 'var(--color-bg-inset)', borderRadius: 'var(--radius-sm)', letterSpacing: '0.1em' }}>
-              {auth.mfaSetup.secret}
-            </code>
-          </div>
-        )}
-        <div style={{ marginTop: 'var(--space-4)' }}>
-          <Field label={t('auth.mfaEnterCode')} htmlFor="mfa-setup-code">
-            <input
-              id="mfa-setup-code"
-              className="form-input num"
-              value={setupCode}
-              onChange={(e) => setSetupCode(e.target.value)}
-              placeholder="123456"
-              maxLength={6}
-              inputMode="numeric"
-            />
-          </Field>
-        </div>
-      </Modal>
     </div>
   );
 }

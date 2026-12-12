@@ -132,6 +132,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '026_licensing_schema',
     note: 'Licensing: the licenses collection, a unique license number and one active license per company.',
   },
+  {
+    name: '027_platform_admin_clients_schema',
+    note: 'Master panel client controls: declares pos_limits on companies, and widens platform_admin_actions to the target/snapshot columns the append-only repository writes.',
+  },
 ];
 
 /**

@@ -1,4 +1,6 @@
 export { Money } from './money';
+export { PosLimits } from './pos-limits';
+export type { PosLimitsProps } from './pos-limits';
 export { DateTime } from './date-time';
 export { Identifier } from './identifier';
 export { Result } from './result';

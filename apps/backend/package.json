@@ -16,6 +16,7 @@
     "@packages/application-crm": "*",
     "@packages/application-inventory": "*",
     "@packages/application-notifications": "*",
+    "@packages/application-platform-admin": "*",
     "@packages/application-promotions": "*",
     "@packages/application-purchasing": "*",
     "@packages/application-sales": "*",
@@ -40,7 +41,8 @@
     "next": "15.5.29",
     "qrcode": "^1.5.4",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/jsonwebtoken": "^9.0.6",
