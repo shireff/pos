@@ -29,6 +29,8 @@ export interface NativeDesktopContainer {
   supabaseBackupConfigured: boolean;
   dbConnected: boolean;
   encryptionActive: boolean;
+  /** The sync loop, and why it is not running when it is not. */
+  sync: DesktopSyncStatus | null;
 }
 
 export async function bootstrapNativeDesktop(): Promise<NativeDesktopContainer> {
