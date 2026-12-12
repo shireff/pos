@@ -80,7 +80,7 @@ export const MENU_COLUMNS: readonly MenuColumnSpec[] = [
     kind: 'text',
     required: false,
     width: 18,
-    example: { ar: '6221031001234', en: '6221031001234' },
+    example: { ar: '6221031001239', en: '6221031001239' },
   },
   {
     key: 'unit',
