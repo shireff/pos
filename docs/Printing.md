@@ -596,3 +596,21 @@ prints draws it as a fixed element behind the content, and the code-generated PD
 writes it as one light-grey rotated text run before the first item of each page.
 Grey rather than transparency, so both paths show it at the same strength without
 extra graphics state.
+
+### 9.7 One sheet, two renderers
+
+The A4 and A5 sheet is drawn twice: by the browser path (HTML plus the print
+dialog) and by the code-generated PDF. Both draw the same `SheetModel`, built
+once in the flow by `buildSheet`: the two-column header band with its chip and
+pairs, the title, the pairs grid, the items table, the money, the sections, the
+closing box, the code and the footer line. The colours come from `theme.ts` and
+nothing else.
+
+That structure lives in the flow rather than in the HTML stylesheet because the
+two paths had drifted: the PDF path printed the grand total as one more plain
+row, had no closing box and no section headings, so a shop on the PDF path
+handed its customer a different invoice from the one the owner approved. A rule
+that only one renderer knows is a rule the other one breaks.
+
+Thermal paper keeps the plain flow: 48 columns have no bands, no chip and no
+box, and a receipt is read from the top down.

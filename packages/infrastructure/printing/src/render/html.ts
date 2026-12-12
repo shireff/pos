@@ -18,7 +18,8 @@
  */
 import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
 import type { PrintDesign } from './flow';
-import { buildFlow, documentWatermark, totalCellText, type FlowBlock } from './flow';
+import { buildFlow, buildSheet, documentWatermark, totalCellText, type FlowBlock } from './flow';
+import { PRINT_THEME } from './theme';
 import { encodeQrMatrix } from '../qr/encode';
 import { labelsFor } from '@packages/domain-printing';
 
@@ -108,70 +109,35 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
    * Sampled from the owner's reference sheets (Printing.md §9.2): one strong blue,
    * a navy for text, a light fill, a hairline and a fainter row rule, on white.
    */
-  const STRONG = '#0B6A9C';
-  const NAVY = '#123A55';
-  const TINT = '#E8F1F7';
-  const GREY = '#6B7A85';
+  const STRONG = PRINT_THEME.strong;
+  const NAVY = PRINT_THEME.navy;
+  const TINT = PRINT_THEME.tint;
+  const GREY = PRINT_THEME.grey;
   const INK = NAVY;
   const MUTED = GREY;
-  const HAIRLINE = '#D7E0E4';
-  const FAINT = '#EDF1F3';
+  const HAIRLINE = PRINT_THEME.hairline;
+  const FAINT = PRINT_THEME.faint;
 
   /**
    * The sheet is three bands (Printing.md §9.4): a fixed top, a middle that takes
-   * whatever height is left, and end matter anchored to the foot. A three-line
-   * invoice has its empty space under the items rather than after the money, and a
-   * long one consumes that space instead of pushing the totals off the page.
+   * whatever height is left, and end matter anchored to the foot. The grouping
+   * itself lives in the flow, so the PDF path draws the same document.
    */
-  const firstRule = blocks.findIndex((block) => block.kind === 'rule');
-  const tableFrom = blocks.findIndex((block) => block.kind === 'table');
-  const totalsFrom = blocks.findIndex((block) => block.kind === 'totals');
-  const qrFrom = blocks.findIndex((block) => block.kind === 'qr');
-
-  const headerTexts = blocks.slice(0, firstRule >= 0 ? firstRule : 0).filter((block) => block.kind === 'text');
-  const metaRows = blocks.slice(0, tableFrom >= 0 ? tableFrom : blocks.length).filter((block) => block.kind === 'row');
-
-  const endBlocks = blocks.slice(totalsFrom >= 0 ? totalsFrom : blocks.length);
-  const footerBlocks = blocks.slice(
-    blocks.findIndex((block, index) => index > (qrFrom >= 0 ? qrFrom : totalsFrom) && block.kind === 'text'),
-  ).filter((block) => block.kind === 'text');
-
-  const textOf = (block: (typeof blocks)[number]): string => (block.kind === 'text' ? block.text : '');
-  const titleBlock = blocks.find((block) => block.kind === 'text' && block.emphasis === 'bold');
-  const shopName = headerTexts.length > 0 ? textOf(headerTexts[0]) : document.company.companyName;
-  // One line of metadata, separated by space rather than punctuation, as the
-  // reference sheets have it.
-  const shopLine = headerTexts.slice(1).map(textOf).filter(Boolean).join('   ');
-  const headerPairs = metaRows.slice(0, 2);
-  const bodyPairs = metaRows.slice(2);
-  const labels = labelsFor(document.locale);
-  const kindLabel =
-    document.kind === 'invoice-a4' || document.kind === 'invoice-a5'
-      ? labels.invoiceTitle
-      : document.kind === 'report'
-        ? labels.reportTitle
-        : labels.receiptTitle;
+  const sheetModel = buildSheet(document, blocks);
+  const shopName = sheetModel.shopName;
+  const shopLine = sheetModel.shopLine;
+  const headerPairs = sheetModel.headerPairs;
+  const bodyPairs = sheetModel.bodyPairs;
+  const kindLabel = sheetModel.chip;
+  const totalsBlock = sheetModel.totals;
+  const qrBlock = sheetModel.qr;
+  const sectionBlocks = sheetModel.sections;
+  const thanksBlock = sheetModel.thanks;
+  const middleBlocks = sheetModel.middle;
 
   const pair = (label: string, value: string): string =>
     `<div class="pair"><span class="cap">${escapeHtml(label)}</span><span class="val">${escapeHtml(value)}</span></div>`;
-  const rowPair = (block: (typeof blocks)[number]): string =>
-    block.kind === 'row' ? pair(block.label, block.value) : '';
-
-  const totalsBlock = endBlocks.find((block) => block.kind === 'totals');
-  const qrBlock = endBlocks.find((block) => block.kind === 'qr');
-  // Everything the header, the title, the end matter and the footer do not
-  // consume is the body: the items table and any block a template adds (a note, a
-  // section heading). Dropping them would silently lose a field the shop added.
-  const consumed = new Set<unknown>([...headerTexts, ...metaRows, titleBlock, totalsBlock, qrBlock, ...footerBlocks]);
-  // A section belongs under the totals, not in the items region: the reference
-  // sheet reads total, then notes, then payment, then the closing box (§9.1).
-  const sectionBlocks = blocks.filter((block) => block.kind === 'section');
-  const thanksBlock = blocks.find((block) => block.kind === 'thanks');
-  const middleBlocks = blocks.filter(
-    // A rule with nothing between it and the next band is a stray line: the bands
-    // carry their own hairlines (Printing.md §9.1).
-    (block) => !consumed.has(block) && block.kind !== 'rule' && block.kind !== 'section' && block.kind !== 'thanks',
-  );
+  const rowPair = (entry: { readonly label: string; readonly value: string }): string => pair(entry.label, entry.value);
 
   const sheet = [
     '<header class="band">',
@@ -184,7 +150,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     '</div>',
     '</header>',
     '<div class="title-block">',
-    `<h1 class="doc-title">${escapeHtml(document.title)}</h1>`,
+    `<h1 class="doc-title">${escapeHtml(sheetModel.title)}</h1>`,
     bodyPairs.length > 0
       ? `<div class="pairs${bodyPairs.length === 1 ? ' single' : ''}">${bodyPairs.map(rowPair).join('')}</div>`
       : '',
@@ -198,7 +164,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     thanksBlock ? renderBlock(thanksBlock, document, align, family) : '',
     qrBlock ? `<div class="code-box">${renderBlock(qrBlock, document, align, family)}</div>` : '',
     '<footer class="footer">',
-    footerBlocks.map((block) => renderBlock(block, document, align, family)).join('\n'),
+    sheetModel.footer.map((block) => renderBlock(block, document, align, family)).join('\n'),
     '</footer>',
     '</div>',
   ]

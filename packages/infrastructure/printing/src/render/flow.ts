@@ -85,6 +85,95 @@ export function documentWatermark(document: PrintDocument, options: FlowOptions)
   return text.trim() === '' ? undefined : text;
 }
 
+/** A caption-above-value pair on a sheet: the label small and grey, the value bold. */
+export interface SheetPair {
+  readonly label: string;
+  readonly value: string;
+}
+
+/**
+ * The sheet, grouped into the parts both renderers draw: the header band, the
+ * title, the pairs under it, the items, the money, the sections, the closing box,
+ * the code and the footer line.
+ *
+ * Grouping lives here rather than in either renderer because a document printed
+ * from the browser and one printed from the code-generated PDF are the same
+ * document: when the grouping lived only in the HTML renderer, the PDF path lost
+ * the navy bar, the closing box and the section headings, and a shop handed its
+ * customer a different invoice depending on which path its machine took.
+ */
+export interface SheetModel {
+  readonly shopName: string;
+  readonly shopLine: string;
+  /** The document kind, in the document's language: the small chip in the band. */
+  readonly chip: string;
+  readonly headerPairs: readonly SheetPair[];
+  readonly title: string;
+  readonly bodyPairs: readonly SheetPair[];
+  readonly middle: readonly FlowBlock[];
+  readonly totals?: FlowBlock;
+  readonly sections: readonly FlowBlock[];
+  readonly thanks?: FlowBlock;
+  readonly qr?: FlowBlock;
+  /** The footer line's cells, in order, from the reading edge. */
+  readonly footer: readonly FlowBlock[];
+}
+
+/** Groups the flow into the sheet's parts (Printing.md §9.4). */
+export function buildSheet(document: PrintDocument, blocks: readonly FlowBlock[]): SheetModel {
+  const firstRule = blocks.findIndex((block) => block.kind === 'rule');
+  const tableFrom = blocks.findIndex((block) => block.kind === 'table');
+  const totalsFrom = blocks.findIndex((block) => block.kind === 'totals');
+  const qrFrom = blocks.findIndex((block) => block.kind === 'qr');
+
+  const headerTexts = blocks.slice(0, firstRule >= 0 ? firstRule : 0).filter((block) => block.kind === 'text');
+  const metaRows = blocks.slice(0, tableFrom >= 0 ? tableFrom : blocks.length).filter((block) => block.kind === 'row');
+  const endBlocks = blocks.slice(totalsFrom >= 0 ? totalsFrom : blocks.length);
+  const footerBlocks = blocks
+    .slice(blocks.findIndex((block, index) => index > (qrFrom >= 0 ? qrFrom : totalsFrom) && block.kind === 'text'))
+    .filter((block) => block.kind === 'text');
+
+  const textOf = (block: FlowBlock): string => (block.kind === 'text' ? block.text : '');
+  const titleBlock = blocks.find((block) => block.kind === 'text' && block.emphasis === 'bold');
+  const totalsBlock = endBlocks.find((block) => block.kind === 'totals');
+  const qrBlock = endBlocks.find((block) => block.kind === 'qr');
+  const sectionBlocks = blocks.filter((block) => block.kind === 'section');
+  const thanksBlock = blocks.find((block) => block.kind === 'thanks');
+  const consumed = new Set<unknown>([...headerTexts, ...metaRows, titleBlock, totalsBlock, qrBlock, ...footerBlocks]);
+
+  const labels = labelsFor(document.locale);
+  const chip =
+    document.kind === 'invoice-a4' || document.kind === 'invoice-a5'
+      ? labels.invoiceTitle
+      : document.kind === 'report'
+        ? labels.reportTitle
+        : labels.receiptTitle;
+
+  const asPair = (block: FlowBlock): SheetPair =>
+    block.kind === 'row' ? { label: block.label, value: block.value } : { label: '', value: '' };
+
+  return {
+    shopName: headerTexts.length > 0 ? textOf(headerTexts[0] as FlowBlock) : document.company.companyName,
+    // One line of metadata, separated by space rather than punctuation, as the
+    // reference sheets have it.
+    shopLine: headerTexts.slice(1).map(textOf).filter(Boolean).join('   '),
+    chip,
+    headerPairs: metaRows.slice(0, 2).map(asPair),
+    title: titleBlock ? textOf(titleBlock) : document.title,
+    bodyPairs: metaRows.slice(2).map(asPair),
+    middle: blocks.filter(
+      // A rule with nothing between it and the next band is a stray line: the bands
+      // carry their own hairlines (Printing.md §9.1).
+      (block) => !consumed.has(block) && block.kind !== 'rule' && block.kind !== 'section' && block.kind !== 'thanks',
+    ),
+    ...(totalsBlock ? { totals: totalsBlock } : {}),
+    sections: sectionBlocks,
+    ...(thanksBlock ? { thanks: thanksBlock } : {}),
+    ...(qrBlock ? { qr: qrBlock } : {}),
+    footer: footerBlocks,
+  };
+}
+
 /** One block of the document flow. */
 export type FlowBlock =
   | {

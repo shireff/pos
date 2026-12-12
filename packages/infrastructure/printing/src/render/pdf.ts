@@ -19,8 +19,10 @@ import { layoutText, type LayoutResult } from '../text/layout';
 import { PdfWriter, pdfNumber, pdfUtf16HexString } from '../pdf/writer';
 import { embedTrueTypeFont, type EmbeddedFont, type UsedGlyphs } from '../pdf/font-embed';
 import type { PrintDesign } from './flow';
-import { buildFlow, documentWatermark, totalCellText, type FlowEmphasis } from './flow';
+import { buildFlow, buildSheet, documentWatermark, totalCellText, type FlowEmphasis } from './flow';
+import { footerBand, headerBand, pairsBand, tableHeaderBand, titleBand, type SheetBandItem } from './sheet-pdf';
 import { encodeQrMatrix } from '../qr/encode';
+import { PRINT_THEME, pdfRgb } from './theme';
 
 /** Page dimensions in PostScript points. */
 export const PAGE_SIZES = {
@@ -110,7 +112,61 @@ interface QrItem {
   readonly side: number;
 }
 
-type Item = TextItem | RuleItem | RowItem | TableRowItem | QrItem;
+/**
+ * A filled bar with a label at the reading edge and the amount at the other: the
+ * grand total, drawn the same way the sheet draws it.
+ *
+ * It is an item rather than two text runs because the fill, the padding and the
+ * two baselines have to move together: a bar split across a page break is exactly
+ * the failure the sheet's `break-inside: avoid` prevents.
+ */
+interface BarItem {
+  readonly kind: 'bar';
+  readonly label: LayoutResult;
+  readonly value: LayoutResult;
+  readonly size: number;
+  readonly height: number;
+  readonly labelOffsetX: number;
+  readonly valueOffsetX: number;
+}
+
+/** A light-filled box with an accent rule on its reading edge: the closing line. */
+interface BoxItem {
+  readonly kind: 'box';
+  readonly text: LayoutResult;
+  readonly size: number;
+  readonly height: number;
+  readonly offsetX: number;
+}
+
+/** A section heading with the accent rule under the words. */
+interface HeadingItem {
+  readonly kind: 'heading';
+  readonly layout: LayoutResult;
+  readonly size: number;
+  /** Where the accent starts, from the reading edge of the text. */
+  readonly offsetX: number;
+  /** How wide the accent is: the word's own width, never the column's. */
+  readonly accentWidth: number;
+}
+
+/** Blank height: the sheet's growing middle, so the money sits at the foot. */
+interface SpaceItem {
+  readonly kind: 'space';
+  readonly height: number;
+}
+
+type Item =
+  | SpaceItem
+  | TextItem
+  | RuleItem
+  | RowItem
+  | TableRowItem
+  | QrItem
+  | BarItem
+  | BoxItem
+  | HeadingItem
+  | SheetBandItem;
 
 /** Renders a document to PDF bytes. */
 export function renderPdf(document: PrintDocument, options: PdfRenderOptions): RenderedPdf {
@@ -225,6 +281,48 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
     });
   };
 
+  /**
+   * The grand total as a bar: a filled rectangle with white bold text on it, the
+   * label on the reading edge and the amount on the far one.
+   */
+  const pushBar = (label: string, value: string, scale = 1): void => {
+    const { size } = typeFor('bold', scale);
+    const padding = size * 0.85;
+    const half = contentWidth / 2 - padding * 2;
+    const labelLayout = layoutIn(label, size, true, half, readingAlign);
+    const valueLayout = layoutIn(value, size, true, half, readingAlign === 'end' ? 'start' : 'end');
+    const lineHeight = size * LEADING;
+    const height = labelLayout.lines.length * lineHeight + padding * 2;
+    items.push({
+      kind: 'bar',
+      label: labelLayout,
+      value: valueLayout,
+      size,
+      height,
+      labelOffsetX: document.direction === 'rtl' ? contentWidth - padding : padding,
+      valueOffsetX: document.direction === 'rtl' ? padding : contentWidth - padding,
+    });
+  };
+
+  /** The closing line in its box: tint fill, accent rule on the reading edge. */
+  const pushBox = (text: string, align: 'start' | 'end' | 'center'): void => {
+    const { size } = typeFor('bold');
+    const padding = size * 0.9;
+    const layout = layoutIn(text, size, true, contentWidth - padding * 2 - 6, align);
+    const height = layout.lines.length * size * LEADING + padding * 2;
+    items.push({ kind: 'box', text: layout, size, height, offsetX: padding + 6 });
+  };
+
+  /** A section heading, with the accent rule under the word rather than the column. */
+  const pushHeading = (text: string, align: 'start' | 'end' | 'center'): void => {
+    const { size } = typeFor('bold');
+    const layout = layoutIn(text, size, true, contentWidth, align);
+    const width = layout.lines[0]?.width ?? size;
+    const offsetX =
+      align === 'end' ? contentWidth - width : align === 'center' ? (contentWidth - width) / 2 : 0;
+    items.push({ kind: 'heading', layout, size, offsetX: Math.max(0, offsetX), accentWidth: width });
+  };
+
   /** Column geometry for a table, ordered right to left for Arabic documents. */
   const columnGeometry = (
     columns: readonly PrintTableColumn[],
@@ -241,7 +339,47 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
     });
   };
 
-  for (const block of blocks) {
+  /**
+   * On a sheet the bands are drawn from the same model the HTML path draws, so a
+   * shop that prints the PDF gets the document the owner approved rather than a
+   * plainer one. Thermal paper keeps the plain flow, where 48 columns have no
+   * band to speak of.
+   */
+  const sheet = document.paper === '80mm' ? undefined : buildSheet(document, blocks);
+  const sheetCtx = {
+    document,
+    contentWidth,
+    rtl: document.direction === 'rtl',
+    typeFor,
+    layoutIn,
+    push: (item: SheetBandItem): void => {
+      items.push(item);
+    },
+  };
+  if (sheet) {
+    items.push(headerBand(sheetCtx, sheet));
+    items.push(titleBand(sheetCtx, sheet));
+    const pairs = pairsBand(sheetCtx, sheet.bodyPairs);
+    if (pairs) items.push(pairs);
+  }
+
+  const flowBlocks = sheet
+    ? [
+        ...sheet.middle,
+        ...(sheet.totals ? [sheet.totals] : []),
+        ...sheet.sections,
+        ...(sheet.thanks ? [sheet.thanks] : []),
+        ...(sheet.qr ? [sheet.qr] : []),
+      ]
+    : blocks;
+
+  // Where the end matter starts, so the sheet can push it to the foot of the page
+  // exactly as the HTML sheet's growing middle does. Filled in when the totals
+  // block is reached, because the items sit between the header and the money.
+  let bottomFrom = 0;
+
+  for (const block of flowBlocks) {
+    if (sheet && block === sheet.totals) bottomFrom = items.length;
     switch (block.kind) {
       case 'text':
         pushText(block.text, block.emphasis, block.align, block.scale ?? 1);
@@ -250,11 +388,11 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
         pushRow(block.label, block.value, block.emphasis, block.strong, block.scale ?? 1);
         break;
       case 'thanks':
-        pushText(block.text, 'bold', block.align);
+        pushBox(block.text, block.align);
         break;
       case 'section':
         // The same order the sheet uses: heading, then its lines, then its rows.
-        pushText(block.title, 'bold', block.align);
+        pushHeading(block.title, block.align);
         for (const line of block.lines ?? []) pushText(line, 'small', block.align);
         for (const row of block.rows ?? []) pushRow(row.label, row.value, 'body');
         break;
@@ -265,25 +403,44 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
         items.push({ kind: 'rule', size: TYPE.body * settings.fontScale * block.lines });
         break;
       case 'qr':
-        // 90 points is about 32mm: large enough to scan from a phone at reading
-        // distance, small enough to leave the totals room on an A5 page.
-        items.push({ kind: 'qr', payload: block.payload, side: 90 * settings.fontScale });
+        // On a sheet the code is the size the sheet draws it (60px at 96dpi is
+        // about 45 points); on thermal paper it stays larger, where the paper has
+        // no margins to spare and the code is read at arm's length.
+        items.push({
+          kind: 'qr',
+          payload: block.payload,
+          side: (sheet ? 52 : 90) * settings.fontScale,
+        });
         if (block.caption) pushText(block.caption, 'small', 'center');
         break;
       case 'totals':
         for (const total of block.rows) {
-          pushRow(
-            total.label,
-            totalCellText(total, document),
-            'body',
-            total.kind === 'grand-total' || total.bold === true,
-            total.scale ?? 1,
-          );
+          // The same rule the sheet's stylesheet applies: the grand total is the
+          // navy bar, everything above it is a plain label and value.
+          if (sheet && (total.kind === 'grand-total' || total.bold === true)) {
+            pushBar(total.label, totalCellText(total, document), total.scale ?? 1);
+          } else {
+            pushRow(total.label, totalCellText(total, document), 'body', false, total.scale ?? 1);
+          }
         }
         break;
       case 'table': {
         const geometry = columnGeometry(block.columns);
-        if (block.showHeader) {
+        if (block.showHeader && sheet) {
+          // The reference's light-filled head with centred labels, not a plain row.
+          items.push(
+            tableHeaderBand(
+              sheetCtx,
+              geometry.map((entry) => ({
+                key: entry.column.key,
+                label: entry.column.label,
+                weight: entry.column.weight,
+                offsetX: entry.offsetX,
+                width: entry.width,
+              })),
+            ),
+          );
+        } else if (block.showHeader) {
           const header = typeFor('bold');
           items.push({
             kind: 'tableRow',
@@ -332,6 +489,17 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
     }
   }
 
+  // The footer line, under its hairline, on a sheet only: thermal paper has its
+  // own footer in the flow.
+  if (sheet) {
+    items.push(footerBand(sheetCtx, sheet.footer.map((block) => (block.kind === 'text' ? block.text : ''))));
+    const used = items.reduce((total, item) => total + itemHeight(item), 0);
+    const spare = contentHeight - used - 4;
+    // Short sheet: the money and the code go to the foot, as they do on paper. A
+    // sheet that fills the page keeps its flow and paginates.
+    if (spare > 0) items.splice(bottomFrom, 0, { kind: 'space', height: spare });
+  }
+
   // Paginate: a text item's height is its wrapped line count, a rule's is a
   // small fixed gap. A rule that would land at the top of a fresh page is
   // dropped so a page does not open with a stray line.
@@ -371,7 +539,16 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
   const pagesId = writer.reserveId();
   const pageIds: number[] = [];
   for (const pageItems of pages) {
-    const content = encodePageContent(pageItems, page.height, margin, contentWidth, regular, bold, watermarkLine);
+    const content = encodePageContent(
+      pageItems,
+      page.height,
+      margin,
+      contentWidth,
+      regular,
+      bold,
+      document.direction === 'rtl',
+      watermarkLine,
+    );
     const contentId = writer.addStream('', content);
     const pageId = writer.addObject(
       `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pdfNumber(page.width)} ${pdfNumber(page.height)}] ` +
@@ -394,6 +571,10 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
 /** Height an item occupies on the page. */
 function itemHeight(item: Item): number {
   if (item.kind === 'rule') return item.size * 0.9;
+  if (item.kind === 'bar' || item.kind === 'box' || item.kind === 'band' || item.kind === 'space') {
+    return item.height;
+  }
+  if (item.kind === 'heading') return item.layout.lines.length * item.size * LEADING + item.size * 0.9;
   if (item.kind === 'qr') return item.side + 6;
   if (item.kind === 'tableRow') {
     const lines = item.cells.reduce((most, cell) => Math.max(most, cell.layout.lines.length), 1);
@@ -414,6 +595,7 @@ function encodePageContent(
   contentWidth: number,
   regular: EmbeddedFont,
   bold: EmbeddedFont,
+  rtl: boolean,
   watermark?: LayoutResult['lines'][number],
 ): Uint8Array {
   const parts: string[] = [];
@@ -428,6 +610,101 @@ function encodePageContent(
       parts.push(
         `0.5 w 0.45 G ${pdfNumber(margin)} ${pdfNumber(y)} m ${pdfNumber(margin + contentWidth)} ${pdfNumber(y)} l S`,
       );
+      cursor += itemHeight(item);
+      continue;
+    }
+
+    if (item.kind === 'band') {
+      const top = pageHeight - margin - cursor;
+      for (const op of item.ops) {
+        const y = top - op.y;
+        if (op.type === 'rect') {
+          parts.push(
+            `${pdfRgb(op.color)} rg ${pdfNumber(margin + op.x)} ${pdfNumber(y - op.height)} ` +
+              `${pdfNumber(op.width)} ${pdfNumber(op.height)} re f`,
+          );
+          continue;
+        }
+        if (op.type === 'rule') {
+          parts.push(
+            `${pdfRgb(op.color)} RG ${pdfNumber(op.thickness)} w ${pdfNumber(margin + op.x)} ${pdfNumber(y)} m ` +
+              `${pdfNumber(margin + op.x + op.width)} ${pdfNumber(y)} l S`,
+          );
+          continue;
+        }
+        parts.push(`${pdfRgb(op.color)} rg`);
+        const lineHeight = op.size * LEADING;
+        for (let index = 0; index < op.layout.lines.length; index++) {
+          const baseline = y - op.size * 0.95 - index * lineHeight;
+          emitLine(parts, op.layout.lines[index], op.bold ? bold : regular, op.size, margin + op.x, baseline);
+        }
+      }
+      parts.push('0 g');
+      cursor += item.height;
+      continue;
+    }
+
+    if (item.kind === 'bar') {
+      const top = pageHeight - margin - cursor;
+      const height = item.height;
+      parts.push(
+        `${pdfRgb(PRINT_THEME.strong)} rg ${pdfNumber(margin)} ${pdfNumber(top - height)} ` +
+          `${pdfNumber(contentWidth)} ${pdfNumber(height)} re f`,
+      );
+      // White on the fill, and back to black afterwards so the next row is not
+      // printed white on white.
+      parts.push('1 g');
+      const baseline = top - height / 2 - (item.size * 0.36);
+      const font = bold;
+      for (let index = 0; index < Math.max(item.label.lines.length, item.value.lines.length); index++) {
+        const lineY = baseline - index * item.size * LEADING;
+        emitLine(parts, item.label.lines[index], font, item.size, margin + item.labelOffsetX, lineY);
+        emitLine(parts, item.value.lines[index], font, item.size, margin + item.valueOffsetX, lineY);
+      }
+      parts.push('0 g');
+      cursor += height;
+      continue;
+    }
+
+    if (item.kind === 'box') {
+      const top = pageHeight - margin - cursor;
+      const height = item.height;
+      parts.push(
+        `${pdfRgb(PRINT_THEME.tint)} rg ${pdfNumber(margin)} ${pdfNumber(top - height)} ` +
+          `${pdfNumber(contentWidth)} ${pdfNumber(height)} re f`,
+      );
+      // The accent rule on the reading edge, as tall as the box.
+      const ruleWidth = 2;
+      const ruleX = rtl ? margin + contentWidth - ruleWidth : margin;
+      parts.push(
+        `${pdfRgb(PRINT_THEME.strong)} rg ${pdfNumber(ruleX)} ${pdfNumber(top - height)} ` +
+          `${pdfNumber(ruleWidth)} ${pdfNumber(height)} re f`,
+      );
+      parts.push(`${pdfRgb(PRINT_THEME.strong)} rg`);
+      const lineHeight = item.size * LEADING;
+      for (let index = 0; index < item.text.lines.length; index++) {
+        const lineY = top - (height - item.text.lines.length * lineHeight) / 2 - item.size * 0.95 - index * lineHeight;
+        emitLine(parts, item.text.lines[index], bold, item.size, margin + item.offsetX, lineY);
+      }
+      parts.push('0 g');
+      cursor += height;
+      continue;
+    }
+
+    if (item.kind === 'heading') {
+      const lineHeight = item.size * LEADING;
+      for (let index = 0; index < item.layout.lines.length; index++) {
+        const baseline = pageHeight - margin - cursor - item.size * 0.95 - index * lineHeight;
+        parts.push(`${pdfRgb(PRINT_THEME.navy)} rg`);
+        emitLine(parts, item.layout.lines[index], bold, item.size, margin, baseline);
+      }
+      // The accent under the word: as wide as the word, not the column.
+      const accentY = pageHeight - margin - cursor - item.layout.lines.length * lineHeight - 1;
+      parts.push(
+        `${pdfRgb(PRINT_THEME.strong)} rg ${pdfNumber(margin + item.offsetX)} ${pdfNumber(accentY)} ` +
+          `${pdfNumber(item.accentWidth)} ${pdfNumber(1.6)} re f`,
+      );
+      parts.push('0 g');
       cursor += itemHeight(item);
       continue;
     }
@@ -463,6 +740,13 @@ function encodePageContent(
           emitLine(parts, cell.layout.lines[index], font, item.size, margin + cell.offsetX, baseline);
         }
       }
+      // The hairline between rows, as the sheet draws it: a table with no
+      // separators runs together at a distance and the customer loses the line.
+      const ruleY = pageHeight - margin - cursor - itemHeight(item) + 1;
+      parts.push(
+        `${pdfRgb(PRINT_THEME.faint)} RG 0.4 w ${pdfNumber(margin)} ${pdfNumber(ruleY)} m ` +
+          `${pdfNumber(margin + contentWidth)} ${pdfNumber(ruleY)} l S`,
+      );
       cursor += itemHeight(item);
       continue;
     }
@@ -479,6 +763,8 @@ function encodePageContent(
       cursor += itemHeight(item);
       continue;
     }
+
+    if (item.kind === 'space') continue;
 
     const font = item.bold ? bold : regular;
     const lineHeight = item.size * LEADING;
@@ -533,8 +819,7 @@ function watermarkContent(
   const size = 64;
   if (!line || line.glyphs.length === 0) return '';
   const hex = line.glyphs.map((glyph) => glyph.glyphId.toString(16).padStart(4, '0').toUpperCase()).join('');
-  const last = line.glyphs[line.glyphs.length - 1];
-  const width = (last ? last.x : 0) + size * 0.6;
+  const width = line.width;
   const angle = -Math.PI / 6;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);

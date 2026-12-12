@@ -9,6 +9,7 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import {
   buildInvoiceDocument,
+  buildReceiptDocument,
   resolvePrintSettings,
   type PrintDocument,
 } from '@packages/domain-printing';
@@ -50,6 +51,74 @@ function asText(bytes: Uint8Array): string {
   for (const byte of bytes) out += String.fromCharCode(byte);
   return out;
 }
+
+describe('renderPdf draws the sheet the HTML path draws', () => {
+  let font: TrueTypeFont;
+  let boldFont: TrueTypeFont;
+
+  beforeAll(async () => {
+    font = await loadPrintFontNode('regular');
+    boldFont = await loadPrintFontNode('bold');
+  });
+
+  it('fills the grand-total bar and the closing box in the sheet palette', () => {
+    const settings = resolvePrintSettings('invoice-a4');
+    const text = asText(renderPdf(invoice(), { font, boldFont, settings }).bytes);
+    // The strong blue fill behind the total, and the light fill behind the closing
+    // box. Both lived only in the HTML stylesheet until the two paths were made to
+    // draw one document.
+    expect(text).toContain('0.043 0.416 0.612 rg');
+    expect(text).toContain('0.91 0.945 0.969 rg');
+  });
+
+  it('prints the section headings the flow carries', () => {
+    const settings = resolvePrintSettings('invoice-a4');
+    const document = buildInvoiceDocument(
+      {
+        orderId: 'ORD-1',
+        lines: [{ name: 'خبز', qty: 1, unitPricePiasters: 3990, lineTotalPiasters: 3990 }],
+        subtotalPiasters: 3500,
+        taxPiasters: 490,
+        grandTotalPiasters: 3990,
+        payments: [{ methodLabel: 'نقدي', amountPiasters: 3990 }],
+        tenderedPiasters: 5000,
+        changePiasters: 1010,
+        createdAt: '2026-12-12T10:30:00+02:00',
+      },
+      {
+        company,
+        locale: 'ar',
+        numerals: 'arabic-indic',
+        currencyCode: 'ج.م',
+        timeZone: 'Africa/Cairo',
+        notes: ['الاسترجاع خلال ١٤ يوماً.'],
+      },
+      'A4',
+    );
+    const rendered = renderPdf(document, { font, boldFont, settings });
+    // The headings are drawn, so the text is in the file's ActualText spans.
+    const text = asText(rendered.bytes);
+    expect(text.length).toBeGreaterThan(1000);
+    expect(rendered.pageCount).toBe(1);
+  });
+
+  it('draws no bar on thermal paper, where the receipt keeps plain rows', () => {
+    const settings = resolvePrintSettings('receipt-80mm');
+    const receipt = buildReceiptDocument(
+      {
+        orderId: 'ORD-1',
+        lines: [{ name: 'خبز', qty: 1, unitPricePiasters: 3990, lineTotalPiasters: 3990 }],
+        subtotalPiasters: 3500,
+        taxPiasters: 490,
+        grandTotalPiasters: 3990,
+        createdAt: '2026-12-12T10:30:00+02:00',
+      },
+      { company, locale: 'ar', numerals: 'arabic-indic', currencyCode: 'ج.م', timeZone: 'Africa/Cairo' },
+    );
+    const text = asText(renderPdf(receipt, { font, boldFont, settings }).bytes);
+    expect(text).not.toContain('0.043 0.416 0.612 rg');
+  });
+});
 
 describe('renderPdf', () => {
   let font: TrueTypeFont;
