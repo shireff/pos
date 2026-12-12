@@ -56,6 +56,27 @@ describe('print permissions', () => {
     expect(canPrint(ready(['*']), 'quotation')).toBe(true);
   });
 
+  it('refuses every print when the shop has printing switched off', () => {
+    // The gate is the platform grant and the owner's switch together. A shop
+    // without it prints nothing, whatever the role holds.
+    const owner = ready(['*']);
+    for (const document of DOCUMENTS) {
+      expect(canPrint(owner, document, false)).toBe(false);
+    }
+  });
+
+  it('prints when the shop has printing on and the role holds the code', () => {
+    expect(canPrint(ready(['printing.receipt.print']), 'receipt', true)).toBe(true);
+    expect(canPrint(ready(['printing.receipt.print']), 'return', true)).toBe(false);
+  });
+
+  it('falls back to the role when the profile does not say, as an offline local row does', () => {
+    // A till with no network reads the shop's own row, which predates the gate.
+    // Refusing there would stop the receipt it printed yesterday.
+    expect(canPrint(ready(['printing.receipt.print']), 'receipt', undefined)).toBe(true);
+    expect(canPrint(ready([]), 'receipt', undefined)).toBe(false);
+  });
+
   it('fails closed while the list is loading or failed', () => {
     const loading = { status: 'loading' as const, can: () => true };
     const failed = { status: 'failed' as const, can: () => true };

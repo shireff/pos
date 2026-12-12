@@ -82,7 +82,7 @@ export function ReturnsScreen(): React.ReactElement {
   const mayApprove = permissions.can('sales.refund.approve');
   // The customer's copy is a document that leaves the shop, so it has its own
   // authority: a cashier who may take a return may not necessarily print for it.
-  const mayPrintNotice = canPrint(permissions, 'return');
+  const mayPrintNotice = canPrint(permissions, 'return', platform.company?.printingEnabled);
 
   const [tab, setTab] = useState<'take' | 'queue'>(mayTake ? 'take' : 'queue');
   const [orderRef, setOrderRef] = useState('');

@@ -33,6 +33,8 @@ interface LocalCompanyRow {
   timezone?: unknown;
   /** The payment methods the shop takes; absent means cash and card. */
   enabled_tender_types?: unknown;
+  /** Whether printing is on for this shop, as the API last resolved it. */
+  printing_enabled?: unknown;
 }
 
 export type LocalCompanyRead =
@@ -61,6 +63,9 @@ export async function readLocalCompanyProfile(invoke?: Invoke): Promise<LocalCom
         timezone:
           typeof row.timezone === 'string' && row.timezone ? row.timezone : 'Africa/Cairo',
         // The till offers exactly these; the row's absence leaves the default.
+        ...(typeof row.printing_enabled === 'boolean'
+          ? { printingEnabled: row.printing_enabled }
+          : {}),
         ...(Array.isArray(row.enabled_tender_types)
           ? {
               enabledTenderTypes: row.enabled_tender_types.filter(

@@ -213,13 +213,25 @@ export const PRINT_CODES = {
 
 export type PrintedDocument = keyof typeof PRINT_CODES;
 
-/** Whether this session may print this kind of document. Fails closed. */
+/**
+ * Whether this session may print this kind of document.
+ *
+ * Two conditions, in the order the rule says: the shop has printing (the
+ * platform's grant and the owner's switch, resolved into `printingEnabled`), then
+ * the person's role holds the code. `undefined` means the profile does not say —
+ * a local row written before the gate existed — and the role decides on its own,
+ * because a till that loses the network must still print the receipt it printed
+ * yesterday. An explicit `false` refuses.
+ *
+ * Fails closed while the permission list is loading, and inside `can` too, so a
+ * caller that passes its own permissions object cannot open the register early.
+ */
 export function canPrint(
   permissions: Pick<SessionPermissions, 'status' | 'can'>,
   document: PrintedDocument,
+  printingEnabled?: boolean,
 ): boolean {
-  // Checked here as well as inside `can`, so a caller that hands in its own
-  // permissions object still fails closed while the list is loading.
+  if (printingEnabled === false) return false;
   if (permissions.status !== 'ready') return false;
   return permissions.can(PRINT_CODES[document]);
 }

@@ -16,6 +16,14 @@ export interface CompanyProfile {
    * a shop could choose.
    */
   readonly enabledTenderTypes?: readonly string[];
+  /**
+   * Whether printing is on for this shop: the platform's grant and the owner's
+   * switch, resolved by the API. Absent means the profile does not say, which is
+   * what a local row written before the gate existed looks like; the print
+   * entry points then fall back to the role permission rather than refusing a
+   * till that has lost the network.
+   */
+  readonly printingEnabled?: boolean;
 }
 
 /**

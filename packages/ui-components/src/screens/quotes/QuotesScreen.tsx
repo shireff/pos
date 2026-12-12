@@ -70,7 +70,7 @@ export function QuotesScreen(): React.ReactElement {
   const mayWrite = permissions.can('sales.create');
   // Issuing the paper is its own authority, and the gate the platform grants sits
   // above it: a shop that has not been given printing prints nothing at all.
-  const mayPrint = canPrint(permissions, 'quotation');
+  const mayPrint = canPrint(permissions, 'quotation', company?.printingEnabled);
   const [printProblem, setPrintProblem] = useState<string | null>(null);
 
   /**

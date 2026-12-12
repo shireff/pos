@@ -167,7 +167,7 @@ export function ReportsScreen({ isOffline = false }: { isOffline?: boolean }): R
   };
 
   /** The same table, printed: one document, built from the figures on screen. */
-  const mayPrint = canPrint(permissions, 'report');
+  const mayPrint = canPrint(permissions, 'report', platform.company?.printingEnabled);
 
   const print = async () => {
     if (!mayPrint) return;

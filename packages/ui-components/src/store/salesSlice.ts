@@ -81,6 +81,24 @@ export interface Order {
     status: 'pending' | 'completed' | 'partially_returned' | 'fully_returned' | 'voided';
     /** The number the customer reads on the printed invoice, from the shop series. */
     invoiceNumber?: string | null;
+    /**
+     * Standard tax invoice or simplified. Absent on sales written before the
+     * distinction existed, which are treated as simplified: a simplified receipt
+     * is what the till printed for them.
+     */
+    invoiceKind?: 'standard' | 'simplified';
+    /**
+     * The buyer identity the sale recorded, when it recorded one. A standard tax
+     * invoice names the buyer, and the A4 sheet prints this block or is not
+     * offered at all.
+     */
+    buyer?: {
+        name?: string | null;
+        taxRegistrationNumber?: string | null;
+        commercialRegisterNumber?: string | null;
+        nationalId?: string | null;
+        address?: unknown;
+    } | null;
     subtotalPiasters: number;
     discountTotalPiasters: number;
     taxTotalPiasters: number;

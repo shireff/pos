@@ -3,6 +3,7 @@ import { getCompanyId } from '../../../../lib/auth';
 import { handleApiError } from '../../../../lib/errors';
 import { getMongoDb } from '../../../../lib/cloud-db';
 import { enabledTendersFrom } from '@packages/domain-sales';
+import { settingsService } from '../../../../lib/settings';
 
 /**
  * GET /api/v1/company-profile — the company's own settings, for the screens.
@@ -33,6 +34,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         // The methods this shop may offer. A row without the field reads as cash
         // and card, the same default the till applies offline.
         enabledTenderTypes: enabledTendersFrom(row),
+        // The platform's grant and the owner's switch, resolved together. The
+        // shells read this so a print button is not offered for a shop that has
+        // not been given printing.
+        printingEnabled: await settingsService.isEnabled(companyId, null, 'printing.enabled'),
       },
     });
   } catch (error) {

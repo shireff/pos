@@ -16,6 +16,7 @@ import { useTenantDisplayName } from '../../tenant';
 import {
     checkInvoiceTotals,
     resolvePrintSettings,
+    tryBuildInvoiceDocument,
     tryBuildReceiptDocument,
     type PrintDocument,
     type PrintLocale,
@@ -28,7 +29,8 @@ import { currencyLabel, numeralsForLocale, useMoney } from '../../money';
 import { decimalInput, localCount } from '../../pos/format';
 import { tendersForCashier } from '../../pos/enabled-tenders';
 import { useHardware, usePlatform } from '../../platform';
-import { useSessionPermissions } from '../../permissions/session-permissions';
+import { canPrint, useSessionPermissions } from '../../permissions/session-permissions';
+import { invoiceIssuable } from './invoice-issuable';
 import { useOpenInvoices } from '../../pos/useOpenInvoices';
 import { QuantityInput } from '../../pos/QuantityInput';
 import { OpenInvoiceTabs, OpenInvoicesButton } from '../../pos/OpenInvoicesNav';
@@ -112,6 +114,9 @@ export function PosScreen() {
     const [shiftError, setShiftError] = useState<string | null>(null);
     const [showDigitalReceipt, setShowDigitalReceipt] = useState(false);
     const [receiptDocument, setReceiptDocument] = useState<PrintDocument | null>(null);
+    /** The sale the receipt on screen belongs to, and whether its A4 invoice went out. */
+    const [lastSale, setLastSale] = useState<{ order: Order; invoice: OpenInvoice } | null>(null);
+    const [invoiceIssued, setInvoiceIssued] = useState(false);
     const [drawerPrompt, setDrawerPrompt] = useState(false);
     // Why the sale cannot be printed, in the cashier's words (Printing.md §1.4).
     const [totalsProblem, setTotalsProblem] = useState<TotalsProblem | null>(null);
@@ -134,6 +139,11 @@ export function PosScreen() {
     // renders nothing until this list has actually arrived, which is why an
     // unreadable session shows an empty tender grid rather than every tender.
     const permissions = useSessionPermissions();
+    // Two authorities, not one: issuing the sheet and producing a second copy of
+    // an issued tax invoice are different acts.
+    const mayPrintInvoice = canPrint(permissions, 'invoice', company?.printingEnabled);
+    const mayPrintReprint = canPrint(permissions, 'reprint', company?.printingEnabled);
+    const mayPrintReceipt = canPrint(permissions, 'receipt', company?.printingEnabled);
     // Camera scanning only exists where the platform reports it, so the button
     // is a capability question, not a platform question.
     const canCameraScan = hardware.capabilities.scanners.includes('camera');
@@ -241,12 +251,7 @@ export function PosScreen() {
     }, []);
 
     /**
-     * Prints the invoice that has just become a sale (Printing.md §1.3).
-     *
-     * The screen builds the document — what the receipt says — and the service
-     * decides how it reaches paper. A printer failure never blocks the sale: the
-     * service falls back to a PDF and reports why, and the digital receipt stays
-     * on screen.
+     * The sale as the paper prints it, whichever paper it goes on.
      *
      * Every figure comes from the sale the API recorded, not from the basket the
      * till was holding: the tax, the exemption on a line and the four totals are
@@ -254,7 +259,7 @@ export function PosScreen() {
      * basket printed zero tax on every sale, and a receipt that recomputed the
      * money could disagree with the ledger.
      */
-    const printReceipt = async (order: Order, invoice: OpenInvoice) => {
+    const saleSourceFor = (order: Order, invoice: OpenInvoice) => {
         const recordedByVariant = new Map(
             order.lines.map((line) => [line.productVariantId, line] as const),
         );
@@ -285,8 +290,7 @@ export function PosScreen() {
                     : {}),
             };
         });
-        const built = tryBuildReceiptDocument(
-            {
+        return {
                 orderId: order.id,
                 // The number the customer reads, taken by the sale at completion.
                 // Nobody at the counter has to know when it was assigned.
@@ -299,23 +303,58 @@ export function PosScreen() {
                 grandTotalPiasters: order.grandTotalPiasters,
                 cashierId: currentShift?.cashierId,
                 createdAt: new Date().toISOString(),
-            },
-            {
-                company: {
-                    companyName: tenantDisplayName,
-                    branchName: currentShift?.id ?? t('pos.branchFallback'),
-                },
-                // Everything the paper says follows the company: its language,
-                // its numerals, its money, its clock.
-                locale: shopLocale,
-                numerals: numeralsForLocale(shopLocale),
-                // The paper carries the label the shop writes, not the ISO
-                // code: the same map the screen uses, in the same language, so
-                // a receipt and the till cannot label one total two ways.
-                currencyCode: currencyLabel(currencyCode ?? '', shopLocale),
-                timeZone: company?.timezone ?? 'Africa/Cairo',
-            },
-        );
+                // What a standard tax invoice needs, straight from the sale: the
+                // buyer block and the kind it was issued as.
+                invoiceKind: order.invoiceKind,
+                buyer: (order.buyer ?? null) as never,
+        };
+    };
+
+    /** Everything the paper says follows the company: language, numerals, money, clock. */
+    const printContextFor = () => ({
+        company: {
+            companyName: tenantDisplayName,
+            branchName: currentShift?.id ?? t('pos.branchFallback'),
+        },
+        locale: shopLocale,
+        numerals: numeralsForLocale(shopLocale),
+        // The paper carries the label the shop writes, not the ISO code: the same
+        // map the screen uses, in the same language, so a receipt and the till
+        // cannot label one total two ways.
+        currencyCode: currencyLabel(currencyCode ?? '', shopLocale),
+        timeZone: company?.timezone ?? 'Africa/Cairo',
+    });
+
+    /**
+     * Prints the invoice that has just become a sale (Printing.md §1.3).
+     */
+    /**
+     * The A4 invoice, for the business customer who needs one.
+     *
+     * Offered only for a standard invoice that recorded its buyer, and only to a
+     * person the role lets print one. The sale is already recorded either way: a
+     * failed sheet never takes money back.
+     */
+    const printInvoice = async (order: Order, invoice: OpenInvoice) => {
+        const built = tryBuildInvoiceDocument(saleSourceFor(order, invoice), printContextFor(), 'A4');
+        if (!built.ok) {
+            // The sale stands; the sheet does not go out with arithmetic that does
+            // not reconcile, and the modal reports the sentence.
+            setTotalsProblem(built.problem);
+            throw new Error(built.problem.message.en);
+        }
+        setTotalsProblem(null);
+        setInvoiceIssued(true);
+        try {
+            return await printService.print(built.document, resolvePrintSettings('invoice-a4'), { preference: 'pdf' });
+        } catch (error) {
+            setShowDigitalReceipt(true);
+            throw error;
+        }
+    };
+
+    const printReceipt = async (order: Order, invoice: OpenInvoice) => {
+        const built = tryBuildReceiptDocument(saleSourceFor(order, invoice), printContextFor());
         if (!built.ok) {
             // Nothing has been rendered, sent or printed, and the sale is already
             // recorded: say what is wrong in words the cashier can act on and
@@ -326,6 +365,10 @@ export function PosScreen() {
         }
         setTotalsProblem(null);
         setReceiptDocument(built.document);
+        // The invoice buttons follow the sale on screen, not whichever sale the
+        // till happened to print last.
+        setLastSale({ order, invoice });
+        setInvoiceIssued(false);
 
         const settings = resolvePrintSettings('receipt-80mm');
         try {
@@ -407,7 +450,7 @@ export function PosScreen() {
         const order = result.payload;
         // A sale that completes without a receipt is recoverable; a receipt
         // printed by someone who may not print one is not.
-        if (permissions.can('printing.receipt.print')) {
+        if (mayPrintReceipt) {
             await printReceipt(order, target);
         }
         if (effectivePayments.some((p) => p.tenderType === 'cash')) {
@@ -872,6 +915,16 @@ export function PosScreen() {
                 document={receiptDocument}
                 settings={resolvePrintSettings('receipt-80mm')}
                 onPrint={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'))}
+                onPrintInvoice={
+                    lastSale && invoiceIssuable(lastSale.order) && mayPrintInvoice
+                        ? () => printInvoice(lastSale.order, lastSale.invoice)
+                        : undefined
+                }
+                onPrintInvoiceCopy={
+                    lastSale && invoiceIssuable(lastSale.order) && invoiceIssued && mayPrintReprint
+                        ? () => printInvoice(lastSale.order, lastSale.invoice)
+                        : undefined
+                }
                 onDownloadPdf={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'), { preference: 'pdf' })}
             />
         </div>

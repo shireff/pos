@@ -22,6 +22,14 @@ export interface DigitalReceiptModalProps {
   onPrint: (document: PrintDocument) => Promise<PrintOutcome>;
   /** Saves the document as a PDF the shop can print from the OS. */
   onDownloadPdf: (document: PrintDocument) => Promise<PrintOutcome>;
+  /**
+   * Issues the A4 tax invoice for this sale. Absent when the sale is not a
+   * standard invoice with a recorded buyer, or when this person may not print
+   * one: the button does not appear rather than the paper printing wrong.
+   */
+  onPrintInvoice?: () => Promise<PrintOutcome>;
+  /** A second copy of an invoice already issued in this session. */
+  onPrintInvoiceCopy?: () => Promise<PrintOutcome>;
 }
 
 /**
@@ -40,6 +48,8 @@ export function DigitalReceiptModal({
   settings,
   onPrint,
   onDownloadPdf,
+  onPrintInvoice,
+  onPrintInvoiceCopy,
 }: DigitalReceiptModalProps): React.ReactElement | null {
   const t = useT();
   const { push } = useToast();
@@ -115,6 +125,26 @@ export function DigitalReceiptModal({
           >
             {t('pos.receipt.downloadPdf')}
           </button>
+          {onPrintInvoice && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy}
+              onClick={() => void run(() => onPrintInvoice())}
+            >
+              {t('pos.receipt.printInvoice')}
+            </button>
+          )}
+          {onPrintInvoiceCopy && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy}
+              onClick={() => void run(() => onPrintInvoiceCopy())}
+            >
+              {t('pos.receipt.printInvoiceCopy')}
+            </button>
+          )}
           <button type="button" className="btn btn-primary" onClick={onClose}>
             {t('pos.receipt.close')}
           </button>
