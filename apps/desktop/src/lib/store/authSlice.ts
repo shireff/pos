@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import axios from 'axios';
 import { client } from '../api/client';
 import { ApiEndpoints } from '../api/endpoints';
+import { storeTenantSlug } from '../tenant';
 import type { RootState } from './index';
 import {
   getAuthSession,
@@ -86,10 +87,23 @@ export const login = createAsyncThunk<
   { rejectValue: AuthRejectValue }
 >('auth/login', async (payload, thunkAPI) => {
   try {
+    // The company code the cashier types is the shop's slug, and the API
+    // resolves the tenant from the header the client attaches, not from the
+    // request body. An install that has no licence or stored slug yet - a first
+    // run, or a machine whose licence was replaced - could type the right code
+    // and still be refused with "no client at this address". Writing it down
+    // first is the same first-run path the tenant resolver documents.
+    if (payload.companyId?.trim()) storeTenantSlug(payload.companyId);
+
     const body = {
       email: payload.email,
       password: payload.password,
-      companyId: payload.companyId,
+      // The field on the sign-in screen is the shop's code, which the API calls
+      // the tenant slug and checks against the link the request arrived on. It
+      // used to be sent as `companyId`, which the API compares against the
+      // company's own id, so every sign-in from the app was refused with
+      // TENANT_MISMATCH - and with a message that said nothing useful.
+      tenantSlug: payload.companyId,
       deviceFingerprint: 'desktop-client',
       deviceType: 'desktop',
     };

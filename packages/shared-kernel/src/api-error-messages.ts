@@ -37,6 +37,42 @@ const API_ERROR_MESSAGES: Record<string, ErrorMessages> = {
         en: 'An unexpected error occurred. Please try again later.',
         ar: 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.',
     },
+    TENANT_UNRESOLVED: {
+        en: 'This terminal is not linked to a shop yet. Type the company code in the field above and sign in again.',
+        ar: 'هذا الجهاز غير مرتبط بمحل بعد. اكتب رمز الشركة في الحقل أعلى الشاشة ثم سجّل الدخول مرة أخرى.',
+    },
+    TENANT_NOT_FOUND: {
+        en: 'No shop has that company code. Check the code with whoever installed the system.',
+        ar: 'لا يوجد محل بهذا الرمز. تحقّق من الرمز مع من ثبّت النظام.',
+    },
+    TENANT_MISMATCH: {
+        en: 'This terminal is set up for a different shop. Clear the company code, type this shop\'s code and sign in again.',
+        ar: 'هذا الجهاز مُهيّأ لمحل آخر. امسح رمز الشركة واكتب رمز هذا المحل ثم سجّل الدخول مرة أخرى.',
+    },
+    DEVICE_NOT_REGISTERED: {
+        en: 'This terminal is not registered for the shop. Ask the owner to add it from Settings, then sign in again.',
+        ar: 'هذا الجهاز غير مسجَّل للمحل. اطلب من صاحب المحل إضافته من الإعدادات ثم سجّل الدخول مرة أخرى.',
+    },
+    DEVICE_REVOKED: {
+        en: 'This terminal was removed from the shop and cannot sign in. Ask the owner to add it again.',
+        ar: 'تم إلغاء هذا الجهاز من المحل ولا يستطيع الدخول. اطلب من صاحب المحل إضافته مرة أخرى.',
+    },
+    OFFLINE_PIN_NOT_SET: {
+        en: 'No offline PIN is set for this user, so the till cannot be opened without a connection. Connect the terminal and sign in with the password once.',
+        ar: 'لا يوجد رقم PIN للعمل دون اتصال لهذا المستخدم، فلا يمكن فتح الكاشير بدون شبكة. وصّل الجهاز بالشبكة وسجّل الدخول بكلمة المرور مرة واحدة.',
+    },
+    SETTING_DISABLED: {
+        en: 'This setting is switched off by the system provider for this shop. Contact them to have it enabled.',
+        ar: 'هذا الإعداد موقوف من مزوّد النظام لهذا المحل. تواصل معه لتفعيله.',
+    },
+    INVALID_SETTING_VALUE: {
+        en: 'That value is not allowed for this setting. Check the field and try again.',
+        ar: 'هذه القيمة غير مسموح بها لهذا الإعداد. راجع الحقل وحاول مرة أخرى.',
+    },
+    UNKNOWN_SETTING: {
+        en: 'This setting does not exist in this version of the system.',
+        ar: 'هذا الإعداد غير موجود في هذه النسخة من النظام.',
+    },
     MFA_REQUIRED: {
         en: 'Multi-factor authentication is required.',
         ar: 'المصادقة الثنائية مطلوبة.',
