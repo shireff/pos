@@ -264,6 +264,12 @@ export interface ZatcaInvoiceLine {
   readonly id: string;
   readonly name: string;
   readonly quantity: number;
+  /**
+   * The unit the quantity is counted in, as the shop names it ("kg", "piece") or
+   * as a UN/ECE code ("KGM"). Mapped by `lineUnitCode`; a decimal quantity with
+   * no unit is refused rather than sent as pieces.
+   */
+  readonly unit?: string;
   /** Unit price excluding VAT, in halalas. */
   readonly unitPriceHalalas: number;
   /** Line total excluding VAT, in halalas. */

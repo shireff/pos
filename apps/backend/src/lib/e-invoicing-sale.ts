@@ -35,6 +35,9 @@ export function invoiceLinesFromOrder(order: Order): ZatcaInvoiceLine[] {
       // The name the line was written with at sale time, not today's catalogue.
       name: line.productName,
       quantity: line.quantity,
+      // The line's own unit, when the sale recorded one: a weighed line must not
+      // go out as pieces (see domain-e-invoicing/units.ts).
+      unit: (line as { unit?: string }).unit,
       unitPriceHalalas: line.unitPricePiasters,
       lineExtensionHalalas: net,
       vatRate: rate,

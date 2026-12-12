@@ -77,6 +77,7 @@ export async function POST(
               name: line.productName,
               sku: line.sku,
               quantity: line.quantity,
+              unit: (line as { unit?: string }).unit,
               refundHalalas: line.refundAmountPiasters,
               vatRate: 15,
             })),

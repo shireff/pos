@@ -13,6 +13,7 @@
  * only learn that after the customer had gone.
  */
 import { formatHalalas } from './money';
+import { lineUnitCode } from './units';
 import type { NationalAddress, ZatcaBuyerParty, ZatcaInvoiceInput, ZatcaParty } from './types';
 import { DOCUMENT_TYPE_CODES, ZATCA_LIMITS } from './types';
 import { childText, textContent, type XmlElement, type XmlNode } from './xml';
@@ -309,7 +310,7 @@ export function buildInvoiceDocument(input: ZatcaInvoiceInput): XmlElement {
       name: 'cac:InvoiceLine',
       children: [
         element('cbc:ID', line.id),
-        element('cbc:InvoicedQuantity', String(line.quantity), { unitCode: 'PCE' }),
+        element('cbc:InvoicedQuantity', String(line.quantity), { unitCode: lineUnitCode(line) }),
         amount('cbc:LineExtensionAmount', line.lineExtensionHalalas, input.currencyCode),
         {
           name: 'cac:TaxTotal',

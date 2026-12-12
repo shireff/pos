@@ -238,6 +238,8 @@ export interface ReturnCreditNoteLine {
   readonly name: string;
   readonly sku?: string | null;
   readonly quantity: number;
+  /** The unit the refunded quantity was sold in, e.g. "kg". */
+  readonly unit?: string;
   /** The refund for this line, VAT included, in halalas. */
   readonly refundHalalas: number;
   readonly vatRate: number;
@@ -316,6 +318,7 @@ export class RecordCreditNoteForReturn {
         name: line.name,
         sku: line.sku ?? undefined,
         quantity: line.quantity,
+        unit: line.unit,
         unitPriceHalalas: Math.round(net / Math.max(line.quantity, 1)),
         lineExtensionHalalas: net,
         vatRate: line.vatRate,
