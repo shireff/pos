@@ -8,6 +8,7 @@ import {
   readTenantPrintTemplateFile,
   serialiseTenantPrintTemplate,
   SHIPPED_TEMPLATE_VERSION,
+  TEMPLATE_BLOCK_IDS,
   templateFileName,
   type DocumentKind,
   type TenantPrintTemplate,
@@ -141,7 +142,7 @@ describe('a layout file round trip', () => {
       .replace('</print-template>', '  <watermark text="مسودة" />\n</print-template>');
 
     const { template, violations } = parseTenantPrintTemplateFile(file, protection);
-    expect(template.blocks.length).toBe(7);
+    expect(template.blocks.length).toBe(TEMPLATE_BLOCK_IDS.length);
     expect(violations).toEqual([]);
   });
 
@@ -161,7 +162,7 @@ describe('a layout file round trip', () => {
 describe('a file that cannot be read', () => {
   it('becomes the standard layout with the reason, so a shop can still print', () => {
     const { template, violations } = parseTenantPrintTemplateFile('<print-template><block', protection);
-    expect(template.blocks.length).toBe(7);
+    expect(template.blocks.length).toBe(TEMPLATE_BLOCK_IDS.length);
     expect(template.basedOn).toBe(SHIPPED_TEMPLATE_VERSION);
     const unreadable = violations.find((entry) => entry.code === 'template-unreadable');
     expect(unreadable?.message.en).toContain('could not be read');

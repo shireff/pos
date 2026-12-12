@@ -53,6 +53,7 @@ const FILE_GUIDE = `  This file is the layout of one printed document for one sh
     meta      order number, date, cashier items  the lines being sold
     totals    the money                   fiscal-qr  the tax QR code
     footer    notes, closing line, licence line
+    watermark a faint mark behind the page (off unless the shop turns it on)
 
   Each <field> is one line, row or column inside its block:
     visible="false"   remove it (a few fields are protected and cannot go)

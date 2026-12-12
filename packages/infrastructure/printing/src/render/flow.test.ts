@@ -8,7 +8,7 @@ import {
   type DocumentContext,
   type TenantPrintTemplate,
 } from '@packages/domain-printing';
-import { buildFlow } from './flow';
+import { buildFlow, documentWatermark } from './flow';
 
 const company = {
   companyName: 'متجر الشرق',
@@ -235,5 +235,52 @@ describe('the sections under the totals', () => {
     const blocks = buildFlow(document, { showSku: false, showTaxRegistration: true, footerLines: [] });
     expect(blocks.some((block) => block.kind === 'section')).toBe(false);
     expect(blocks.some((block) => block.kind === 'text' && block.text === 'الاسترجاع خلال ١٤ يوماً.')).toBe(true);
+  });
+});
+
+describe('the customer, the closing box and the mark', () => {
+  const named = { ...source, customerName: 'منى عبد الرحمن' };
+  const options = { showSku: false, showTaxRegistration: true, footerLines: [] };
+
+  it('prints the customer beside the cashier when the sale recorded one', () => {
+    const document = buildInvoiceDocument(named, context, 'A4');
+    const rows = buildFlow(document, options).filter((block) => block.kind === 'row');
+    const labels = rows.map((block) => (block.kind === 'row' ? block.label : ''));
+    expect(labels).toContain('الكاشير');
+    expect(labels).toContain('العميل');
+  });
+
+  it('prints no customer pair on an anonymous sale, which is what the grid falls back to', () => {
+    const document = buildInvoiceDocument(source, context, 'A4');
+    const rows = buildFlow(document, options).filter((block) => block.kind === 'row');
+    expect(rows.some((block) => block.kind === 'row' && block.label === 'العميل')).toBe(false);
+  });
+
+  it('closes a sheet in its own box and keeps the closing line out of the footer', () => {
+    const document = buildInvoiceDocument(named, context, 'A4');
+    const blocks = buildFlow(document, options);
+    const closing = blocks.filter((block) => block.kind === 'thanks');
+    expect(closing).toHaveLength(1);
+    const closingText = closing[0]?.kind === 'thanks' ? closing[0].text : '';
+    expect(blocks.filter((block) => block.kind === 'text' && block.text === closingText)).toHaveLength(0);
+  });
+
+  it('keeps the closing line in the footer of a thermal receipt', () => {
+    const receipt = buildReceiptDocument(named, context);
+    const blocks = buildFlow(receipt, options);
+    expect(blocks.some((block) => block.kind === 'thanks')).toBe(false);
+    expect(blocks.some((block) => block.kind === 'text' && block.text === receipt.footer.closing)).toBe(true);
+  });
+
+  it('leaves the mark off unless the layout switches it on, and prints the title when it does', () => {
+    const document = buildInvoiceDocument(named, context, 'A4');
+    expect(documentWatermark(document, options)).toBeUndefined();
+
+    const standard = defaultTenantPrintTemplate('invoice-a4');
+    const marked = {
+      ...standard,
+      blocks: standard.blocks.map((block) => (block.id === 'watermark' ? { ...block, visible: true } : block)),
+    };
+    expect(documentWatermark({ ...document, layout: marked }, options)).toBe(document.title);
   });
 });

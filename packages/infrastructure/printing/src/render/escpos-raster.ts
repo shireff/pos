@@ -215,6 +215,11 @@ export function planReceipt(document: PrintDocument, options: ReceiptRenderOptio
       case 'row':
         emitRow(block.label, block.value, block.emphasis, block.strong, block.scale ?? 1);
         break;
+      case 'thanks':
+        // Sheets print this in a box; thermal paper prints the line where the
+        // closing line has always been, at the foot of the receipt.
+        emitText(block.text, 'bold', block.align, 1);
+        break;
       case 'section':
         // A section is sheet matter (notes, payment details). Thermal paper never
         // emits one, and printing the heading and its lines is the honest

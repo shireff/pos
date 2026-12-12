@@ -48,6 +48,8 @@ export interface PrintLabels {
   readonly order: string;
   readonly date: string;
   readonly cashier: string;
+  /** The customer the sale was recorded against; absent on an anonymous sale. */
+  readonly customer: string;
   /** The heading over a shop's own notes: return policy, warranty, delivery. */
   readonly notes: string;
   /** The heading over the payment block on a sheet. */
@@ -92,6 +94,7 @@ export const AR_PRINT_LABELS: PrintLabels = {
   order: 'رقم الفاتورة',
   date: 'التاريخ',
   cashier: 'الكاشير',
+  customer: 'العميل',
   notes: 'ملاحظات',
   paymentDetails: 'بيانات الدفع',
   tendered: 'المدفوع',
@@ -128,6 +131,7 @@ export const EN_PRINT_LABELS: PrintLabels = {
   order: 'Invoice number',
   date: 'Date',
   cashier: 'Cashier',
+  customer: 'Customer',
   notes: 'Notes',
   paymentDetails: 'Payment details',
   tendered: 'Paid',
@@ -198,6 +202,12 @@ export interface ReceiptSource {
   readonly taxPiasters?: number;
   readonly grandTotalPiasters: number;
   readonly cashierId?: string;
+  /**
+   * The customer's name, when the sale was recorded against one. Carried from the
+   * order's own customer, never a placeholder: a shop that records a customer
+   * expects the name on the invoice, and an anonymous sale prints without it.
+   */
+  readonly customerName?: string;
   /**
    * How the customer paid, one entry per tender, already labelled in the
    * document's language ("نقدي", "بطاقة"). A split tender passes one entry per
@@ -340,6 +350,7 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
     { key: 'date', label: labels.date, value: '' },
   ];
   if (source.cashierId) meta.push({ key: 'cashier', label: labels.cashier, value: source.cashierId });
+  if (source.customerName) meta.push({ key: 'customer', label: labels.customer, value: source.customerName });
 
   return {
     id: documentId('receipt-80mm', source.orderId, source.createdAt),
@@ -394,6 +405,7 @@ function invoiceDocumentUnchecked(
     { key: 'date', label: labels.date, value: '' },
   ];
   if (source.cashierId) meta.push({ key: 'cashier', label: labels.cashier, value: source.cashierId });
+  if (source.customerName) meta.push({ key: 'customer', label: labels.customer, value: source.customerName });
 
   return {
     id: documentId(kind, source.orderId, source.createdAt),

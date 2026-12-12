@@ -19,7 +19,7 @@ import { layoutText, type LayoutResult } from '../text/layout';
 import { PdfWriter, pdfNumber, pdfUtf16HexString } from '../pdf/writer';
 import { embedTrueTypeFont, type EmbeddedFont, type UsedGlyphs } from '../pdf/font-embed';
 import type { PrintDesign } from './flow';
-import { buildFlow, totalCellText, type FlowEmphasis } from './flow';
+import { buildFlow, documentWatermark, totalCellText, type FlowEmphasis } from './flow';
 import { encodeQrMatrix } from '../qr/encode';
 
 /** Page dimensions in PostScript points. */
@@ -123,12 +123,25 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
   const usedRegular: UsedGlyphs = new Map();
   const usedBold: UsedGlyphs = new Map();
 
-  const blocks = buildFlow(document, {
+  const flowOptions = {
     showSku: settings.showSku,
     showTaxRegistration: settings.showTaxRegistration,
     footerLines: settings.footerLines,
     design: options.design,
-  });
+  };
+  const blocks = buildFlow(document, flowOptions);
+  // The layout decides whether the page carries a mark; both renderers ask the
+  // same function, so paper and PDF cannot disagree about it.
+  const watermark = documentWatermark(document, flowOptions);
+  const watermarkLine = watermark
+    ? layoutText(watermark, {
+        font: options.boldFont,
+        size: 64,
+        maxWidth: 2000,
+        align: 'start',
+        direction: document.direction,
+      }).lines[0]
+    : undefined;
 
   const typeFor = (emphasis: FlowEmphasis, scale = 1): { size: number; bold: boolean } => ({
     size:
@@ -235,6 +248,9 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
         break;
       case 'row':
         pushRow(block.label, block.value, block.emphasis, block.strong, block.scale ?? 1);
+        break;
+      case 'thanks':
+        pushText(block.text, 'bold', block.align);
         break;
       case 'section':
         // The same order the sheet uses: heading, then its lines, then its rows.
@@ -355,7 +371,7 @@ export function renderPdf(document: PrintDocument, options: PdfRenderOptions): R
   const pagesId = writer.reserveId();
   const pageIds: number[] = [];
   for (const pageItems of pages) {
-    const content = encodePageContent(pageItems, page.height, margin, contentWidth, regular, bold);
+    const content = encodePageContent(pageItems, page.height, margin, contentWidth, regular, bold, watermarkLine);
     const contentId = writer.addStream('', content);
     const pageId = writer.addObject(
       `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pdfNumber(page.width)} ${pdfNumber(page.height)}] ` +
@@ -398,9 +414,13 @@ function encodePageContent(
   contentWidth: number,
   regular: EmbeddedFont,
   bold: EmbeddedFont,
+  watermark?: LayoutResult['lines'][number],
 ): Uint8Array {
   const parts: string[] = [];
   let cursor = 0;
+
+  // Behind everything, on every page, before the first item is placed.
+  if (watermark) parts.push(watermarkContent(watermark, pageHeight, margin, contentWidth, bold));
 
   for (const item of items) {
     if (item.kind === 'rule') {
@@ -493,6 +513,37 @@ function emitLine(
   parts.push(
     `/Span << /ActualText ${pdfUtf16HexString(line.text)} >> BDC\n` +
       `BT /${font.resourceName} ${pdfNumber(size)} Tf 1 0 0 1 ${pdfNumber(x)} ${pdfNumber(baseline)} Tm <${hex}> Tj ET\nEMC`,
+  );
+}
+
+/**
+ * The mark behind the page: one faint rotated line across the middle of the page.
+ *
+ * Drawn in a very light grey rather than with transparency, because a grey fill
+ * needs no extra graphics state and prints the same from every viewer; the sheet
+ * the browser prints and this file therefore show the mark at the same strength.
+ */
+function watermarkContent(
+  line: LayoutResult['lines'][number] | undefined,
+  pageHeight: number,
+  margin: number,
+  contentWidth: number,
+  font: EmbeddedFont,
+): string {
+  const size = 64;
+  if (!line || line.glyphs.length === 0) return '';
+  const hex = line.glyphs.map((glyph) => glyph.glyphId.toString(16).padStart(4, '0').toUpperCase()).join('');
+  const last = line.glyphs[line.glyphs.length - 1];
+  const width = (last ? last.x : 0) + size * 0.6;
+  const angle = -Math.PI / 6;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const originX = margin + contentWidth / 2 - (width / 2) * cos;
+  const originY = pageHeight / 2 - (width / 2) * sin;
+  return (
+    `q 0.92 g BT /${font.resourceName} ${pdfNumber(size)} Tf ` +
+    `${pdfNumber(cos)} ${pdfNumber(sin)} ${pdfNumber(-sin)} ${pdfNumber(cos)} ` +
+    `${pdfNumber(originX)} ${pdfNumber(originY)} Tm <${hex}> Tj ET Q`
   );
 }
 

@@ -50,7 +50,7 @@ export interface TemplateText {
  * number. A tenant's stored layout records the version it started from, which is
  * what lets an upgrade offer the new standard instead of overwriting the shop's.
  */
-export const SHIPPED_TEMPLATE_VERSION = '1.0.0';
+export const SHIPPED_TEMPLATE_VERSION = '1.1.0';
 
 /** The blocks of a printable document, in the order they are drawn by default. */
 export const TEMPLATE_BLOCK_IDS = [
@@ -61,6 +61,10 @@ export const TEMPLATE_BLOCK_IDS = [
   'totals',
   'fiscal-qr',
   'footer',
+  // Last, and off by default: a mark behind the page is the shop's decision, and
+  // a fiscal document that leaves the shop clean for the tax authority is the
+  // safer default (Printing.md §9.6).
+  'watermark',
 ] as const;
 
 export type TemplateBlockId = (typeof TEMPLATE_BLOCK_IDS)[number];
@@ -75,6 +79,7 @@ export const TEMPLATE_FIELD_IDS = [
   'meta-order',
   'meta-date',
   'meta-cashier',
+  'meta-customer',
   'item-name',
   'item-qty',
   'item-unit-price',
@@ -92,6 +97,7 @@ export const TEMPLATE_FIELD_IDS = [
   'footer-notes',
   'footer-closing',
   'footer-license',
+  'watermark-text',
 ] as const;
 
 export type TemplateFieldId = (typeof TEMPLATE_FIELD_IDS)[number];
@@ -153,6 +159,12 @@ export interface TemplateBlockDefinition {
   readonly label: TemplateText;
   /** False when hiding the block would remove something protected. */
   readonly hideable: boolean;
+  /**
+   * Whether the block is shown in a fresh layout. Absent means shown, which is
+   * what every content block wants; the watermark is the exception, because a
+   * mark the shop did not ask for is worse than one it has to switch on.
+   */
+  readonly defaultVisible?: boolean;
 }
 
 /** The blocks, in the order a fresh layout draws them. */
@@ -167,6 +179,12 @@ export const TEMPLATE_BLOCK_DEFINITIONS: readonly TemplateBlockDefinition[] = [
   // turning the space into something else.
   { id: 'fiscal-qr', label: { ar: 'الرمز الضريبي', en: 'Fiscal QR' }, hideable: true },
   { id: 'footer', label: { ar: 'التذييل', en: 'Footer' }, hideable: true },
+  {
+    id: 'watermark',
+    label: { ar: 'علامة مائية', en: 'Watermark' },
+    hideable: true,
+    defaultVisible: false,
+  },
 ];
 
 /**
@@ -187,6 +205,7 @@ export const TEMPLATE_FIELD_DEFINITIONS: readonly TemplateFieldDefinition[] = [
   { id: 'meta-order', block: 'meta', label: { ar: 'رقم الفاتورة', en: 'Invoice number' }, editableText: true },
   { id: 'meta-date', block: 'meta', label: { ar: 'التاريخ', en: 'Date' }, editableText: true },
   { id: 'meta-cashier', block: 'meta', label: { ar: 'الكاشير', en: 'Cashier' }, editableText: true },
+  { id: 'meta-customer', block: 'meta', label: { ar: 'العميل', en: 'Customer' }, editableText: true },
   { id: 'item-name', block: 'items', label: { ar: 'عمود الصنف', en: 'Item column' }, editableText: true },
   { id: 'item-qty', block: 'items', label: { ar: 'عمود الكمية', en: 'Quantity column' }, editableText: true },
   { id: 'item-unit-price', block: 'items', label: { ar: 'عمود السعر', en: 'Price column' }, editableText: true },
@@ -231,6 +250,12 @@ export const TEMPLATE_FIELD_DEFINITIONS: readonly TemplateFieldDefinition[] = [
   { id: 'footer-notes', block: 'footer', label: { ar: 'ملاحظات', en: 'Notes' }, editableText: true },
   { id: 'footer-closing', block: 'footer', label: { ar: 'سطر الختام', en: 'Closing line' }, editableText: true },
   { id: 'footer-license', block: 'footer', label: { ar: 'سطر الترخيص', en: 'Licence line' }, editableText: false },
+  {
+    id: 'watermark-text',
+    block: 'watermark',
+    label: { ar: 'نص العلامة المائية', en: 'Watermark text' },
+    editableText: true,
+  },
 ];
 
 const FIELD_DEFINITIONS = new Map(TEMPLATE_FIELD_DEFINITIONS.map((field) => [field.id, field]));
@@ -317,7 +342,7 @@ export function defaultTenantPrintTemplate(
     basedOn: SHIPPED_TEMPLATE_VERSION,
     blocks: TEMPLATE_BLOCK_DEFINITIONS.map((block) => ({
       id: block.id,
-      visible: true,
+      visible: block.defaultVisible ?? true,
       fields: fieldsOfBlock(block.id).map((field) => ({ id: field.id, visible: true })),
     })),
   };
@@ -518,7 +543,9 @@ export function normaliseTenantPrintTemplate(
     );
     blocks.push({
       id: definition.id,
-      visible: true,
+      // A block gained on upgrade arrives as the standard layout shows it, so a
+      // shop that never chose a watermark does not get one by upgrading.
+      visible: definition.defaultVisible ?? true,
       fields: fieldsOfBlock(definition.id).map((field) => ({ id: field.id, visible: true })),
     });
   }

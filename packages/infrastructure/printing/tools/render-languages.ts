@@ -5,7 +5,13 @@
  * Run with: npx vite-node packages/infrastructure/printing/tools/render-languages.ts
  */
 import { writeFileSync } from 'node:fs';
-import { buildInvoiceDocument, labelsFor, resolvePrintSettings, withInvoiceQr } from '@packages/domain-printing';
+import {
+  buildInvoiceDocument,
+  defaultTenantPrintTemplate,
+  labelsFor,
+  resolvePrintSettings,
+  withInvoiceQr,
+} from '@packages/domain-printing';
 import type { PrintLocale } from '@packages/domain-printing';
 import { loadFontBytesNode } from '../src/fonts/load-node';
 import { renderHtml } from '../src/render/html';
@@ -74,17 +80,28 @@ const boldFontBytes = await loadFontBytesNode('bold');
 const font = await loadPrintFontNode('regular');
 const boldFont = await loadPrintFontNode('bold');
 
-for (const [name, locale, linked] of [
-  ['ar-linked', 'ar', true],
-  ['en-linked', 'en', true],
-  ['ar-unlinked', 'ar', false],
-  ['en-unlinked', 'en', false],
+/** A layout the shop switched the watermark on in, to show what that looks like. */
+const standard = defaultTenantPrintTemplate('invoice-a4');
+const markedTemplate = {
+  ...standard,
+  blocks: standard.blocks.map((block) => (block.id === 'watermark' ? { ...block, visible: true } : block)),
+};
+
+for (const [name, locale, linked, customer, watermark] of [
+  ['ar-linked', 'ar', true, true, false],
+  ['en-linked', 'en', true, true, false],
+  ['ar-unlinked', 'ar', false, false, false],
+  ['en-unlinked', 'en', false, false, false],
+  ['ar-watermark', 'ar', true, true, true],
 ] as const) {
-  const context = contextFor(locale, linked);
+  const context = { ...contextFor(locale, linked), ...(watermark ? { template: markedTemplate } : {}) };
   const plain = buildInvoiceDocument(
     {
       ...source,
       lines: locale === 'ar' ? source.lines : englishLines,
+      // An anonymous sale prints no customer pair; a recorded one prints it beside
+      // the cashier, which is what fills the second column of the pairs grid.
+      ...(customer ? { customerName: locale === 'ar' ? 'منى عبد الرحمن' : 'Mona Abdel Rahman' } : {}),
       payments: [{ methodLabel: locale === 'ar' ? 'نقدي' : 'Cash', amountPiasters: source.grandTotalPiasters }],
       tenderedPiasters: 26000,
       changePiasters: 26000 - source.grandTotalPiasters,

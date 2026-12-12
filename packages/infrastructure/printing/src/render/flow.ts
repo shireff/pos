@@ -54,6 +54,37 @@ export type FlowEmphasis = 'title' | 'heading' | 'body' | 'bold' | 'small';
 /** Where a block sits across the available width. */
 export type FlowAlign = 'start' | 'end' | 'center';
 
+/**
+ * The layout a document prints with: the caller's, else the document's own, else
+ * the standard one, repaired against the protection rules.
+ *
+ * One function rather than a call per renderer, so the blocks and the watermark
+ * can never be resolved from two different layouts.
+ */
+function resolveTemplate(document: PrintDocument, options: FlowOptions) {
+  return resolveTenantPrintTemplate({
+    stored: options.template ?? document.layout ?? null,
+    context: { eInvoicingEnabled: document.fiscalQr !== undefined },
+    documentKind: document.kind,
+    composition: options.design ?? document.layout?.composition ?? 'centred',
+  });
+}
+
+/**
+ * The text to print faintly behind the page, or undefined when the layout leaves
+ * the watermark off — which is the default for every tenant.
+ *
+ * Off by default is a business rule, not a style choice: a mark over a fiscal
+ * document is the shop's decision, and an invoice that has to go to the tax
+ * authority stays clean unless the shop asks otherwise.
+ */
+export function documentWatermark(document: PrintDocument, options: FlowOptions): string | undefined {
+  const block = resolveTemplate(document, options).template.blocks.find((entry) => entry.id === 'watermark');
+  if (!block || !block.visible) return undefined;
+  const text = textOf(block, 'watermark-text') ?? document.title;
+  return text.trim() === '' ? undefined : text;
+}
+
 /** One block of the document flow. */
 export type FlowBlock =
   | {
@@ -83,6 +114,12 @@ export type FlowBlock =
       readonly align: FlowAlign;
       readonly lines?: readonly string[];
       readonly rows?: readonly { readonly label: string; readonly value: string }[];
+    }
+  | {
+      /** The closing line in the sheet's light-filled box. Thermal paper keeps it in the footer. */
+      readonly kind: 'thanks';
+      readonly text: string;
+      readonly align: FlowAlign;
     }
   | { readonly kind: 'rule' }
   | { readonly kind: 'spacer'; readonly lines: number }
@@ -174,12 +211,7 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
   // rather than trusting it is the second line of defence: the model already
   // repairs a stored layout that hides something protected, and this catches a
   // document built by a caller that skipped the store.
-  const resolved = resolveTenantPrintTemplate({
-    stored: options.template ?? document.layout ?? null,
-    context: { eInvoicingEnabled: document.fiscalQr !== undefined },
-    documentKind: document.kind,
-    composition: options.design ?? document.layout?.composition ?? 'centred',
-  });
+  const resolved = resolveTemplate(document, options);
   const template = resolved.template;
   const design: PrintComposition = template.composition;
   const eInvoicing = document.fiscalQr !== undefined;
@@ -387,6 +419,15 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
               rows: document.payment.map((line) => ({ label: line.label, value: line.value })),
             });
           }
+          // The closing line closes the sheet in its own box: money, notes, payment,
+          // thank you, code, footer, which is the reference's order.
+          const footerBlock = byId.get('footer');
+          const closing = footerBlock
+            ? (textOf(footerBlock, 'footer-closing') ?? document.footer.closing)
+            : document.footer.closing;
+          if (closing && (!footerBlock || shown(footerBlock, 'footer-closing'))) {
+            blocks.push({ kind: 'thanks', text: closing, align: readingEdge });
+          }
         }
         break;
       }
@@ -435,7 +476,9 @@ export function buildFlow(document: PrintDocument, options: FlowOptions): FlowBl
         for (const line of options.footerLines) {
           blocks.push({ kind: 'text', text: line, align: footAlign, emphasis: 'small' });
         }
-        if (document.footer.closing && shown(block, 'footer-closing')) {
+        // On a sheet the closing line printed in its own box under the payment
+        // block; the footer keeps the licence line, which is a different statement.
+        if (document.paper === '80mm' && document.footer.closing && shown(block, 'footer-closing')) {
           blocks.push(
             withScale(
               {

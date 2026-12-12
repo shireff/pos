@@ -18,7 +18,7 @@
  */
 import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
 import type { PrintDesign } from './flow';
-import { buildFlow, totalCellText, type FlowBlock } from './flow';
+import { buildFlow, documentWatermark, totalCellText, type FlowBlock } from './flow';
 import { encodeQrMatrix } from '../qr/encode';
 import { labelsFor } from '@packages/domain-printing';
 
@@ -79,12 +79,13 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   const family = options.fontFamily ?? DEFAULT_FAMILY;
   const direction = document.direction;
   const align = direction === 'rtl' ? 'right' : 'left';
-  const blocks = buildFlow(document, {
+  const flowOptions = {
     showSku: settings.showSku,
     showTaxRegistration: settings.showTaxRegistration,
     footerLines: settings.footerLines,
     design: options.design,
-  });
+  };
+  const blocks = buildFlow(document, flowOptions);
 
   const paperScale = document.paper === 'A5' ? A5_TYPE_SCALE : 1;
   // Generous margins are part of the look, and they must match between the page
@@ -163,12 +164,13 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   // section heading). Dropping them would silently lose a field the shop added.
   const consumed = new Set<unknown>([...headerTexts, ...metaRows, titleBlock, totalsBlock, qrBlock, ...footerBlocks]);
   // A section belongs under the totals, not in the items region: the reference
-  // sheet reads total, then notes, then payment (Printing.md §9.1).
+  // sheet reads total, then notes, then payment, then the closing box (§9.1).
   const sectionBlocks = blocks.filter((block) => block.kind === 'section');
+  const thanksBlock = blocks.find((block) => block.kind === 'thanks');
   const middleBlocks = blocks.filter(
     // A rule with nothing between it and the next band is a stray line: the bands
     // carry their own hairlines (Printing.md §9.1).
-    (block) => !consumed.has(block) && block.kind !== 'rule' && block.kind !== 'section',
+    (block) => !consumed.has(block) && block.kind !== 'rule' && block.kind !== 'section' && block.kind !== 'thanks',
   );
 
   const sheet = [
@@ -193,6 +195,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
     '<div class="bottom">',
     totalsBlock ? `<div class="totals">${renderBlock(totalsBlock, document, align, family)}</div>` : '',
     sectionBlocks.map((block) => renderBlock(block, document, align, family)).join('\n'),
+    thanksBlock ? renderBlock(thanksBlock, document, align, family) : '',
     qrBlock ? `<div class="code-box">${renderBlock(qrBlock, document, align, family)}</div>` : '',
     '<footer class="footer">',
     footerBlocks.map((block) => renderBlock(block, document, align, family)).join('\n'),
@@ -201,6 +204,9 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   ]
     .filter(Boolean)
     .join('\n');
+
+  // The layout decides whether the sheet carries a mark; the renderer only draws it.
+  const watermark = documentWatermark(document, flowOptions);
 
   const regularSrc = `data:font/ttf;base64,${toBase64(options.fontBytes)}`;
   const boldSrc = `data:font/ttf;base64,${toBase64(options.boldFontBytes)}`;
@@ -279,18 +285,33 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   .pair .cap { font-size: calc(${(7.6 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); color: ${GREY}; letter-spacing: 0.03em; }
   .pair .val { font-size: calc(${(9.6 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); font-weight: 700; color: ${NAVY}; font-variant-numeric: tabular-nums; }
 
-  .title-block { padding-top: ${sp(3)}; }
+  .title-block { padding-top: ${sp(2.4)}; }
   .doc-title { margin: 0; font-size: calc(${(19 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); font-weight: 700; color: ${NAVY}; letter-spacing: 0.005em; }
   .pairs {
     display: grid; grid-template-columns: 1fr 1fr; column-gap: ${sp(10)};
-    margin-top: ${sp(3)};
+    margin-top: ${sp(2.4)};
   }
   .pairs .pair { padding: ${sp(1.3)} 0; border-bottom: 0.5pt solid ${HAIRLINE}; }
   .pairs.single { grid-template-columns: 1fr; }
 
+  /* ── the closing line in its own box: light fill, accent rule on the edge ─ */
+  .thanks {
+    margin-top: ${sp(2.6)}; background: ${TINT}; padding: ${sp(1.8)} ${sp(3)};
+    border-inline-start: 2pt solid ${STRONG};
+  }
+  .thanks-title { margin: 0; color: ${STRONG}; font-weight: 700; font-size: calc(${(10 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1)); }
+
+  /* ── the mark behind the page, when the shop switched it on ─────────────── */
+  .watermark {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    transform: rotate(-30deg); font-size: ${Math.round(64 * paperScale)}pt; font-weight: 700;
+    color: ${STRONG}; opacity: 0.06; pointer-events: none; z-index: 0; white-space: nowrap;
+  }
+  .doc { position: relative; z-index: 1; }
+
   /* ── a section heading, with the reference's short accent under the word ─ */
   .section-heading {
-    margin: ${sp(3.2)} 0 0;
+    margin: ${sp(2.4)} 0 0;
     font-size: calc(${(10.5 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
     font-weight: 700; color: ${NAVY};
   }
@@ -315,7 +336,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
 
   /* ── items: light-filled head, hairline rows, nothing else ─────────────── */
   table { width: 100%; border-collapse: collapse; margin: ${sp(2.4)} 0 0; }
-  th, td { padding: ${sp(1.35)} ${sp(1.6)}; vertical-align: baseline; }
+  th, td { padding: ${sp(1.1)} ${sp(1.6)}; vertical-align: baseline; }
   thead th {
     background: ${TINT}; color: ${NAVY};
     font-size: calc(${(8.4 * settings.fontScale * paperScale).toFixed(2)}pt * var(--s, 1));
@@ -328,8 +349,8 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
   tr { break-inside: avoid; page-break-inside: avoid; }
 
   /* ── the money: subtotal line, then the navy bar ───────────────────────── */
-  .totals { break-inside: avoid; page-break-inside: avoid; margin-top: ${sp(2.2)}; }
-  .totals .row { padding: ${sp(1.1)} 0; }
+  .totals { break-inside: avoid; page-break-inside: avoid; margin-top: ${sp(1.8)}; }
+  .totals .row { padding: ${sp(0.9)} 0; }
   .totals .row.strong {
     background: ${STRONG}; color: #fff;
     display: flex; justify-content: space-between; width: 100%; box-sizing: border-box;
@@ -367,6 +388,7 @@ export function renderHtml(document: PrintDocument, options: HtmlRenderOptions):
 </style>
 </head>
 <body>
+${watermark ? `<div class="watermark" aria-hidden="true">${escapeHtml(watermark)}</div>` : ''}
 <div class="doc">
 ${sheet}
 </div>
@@ -436,6 +458,8 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
       const style = declarations.length > 0 ? ` style="${declarations.join(';')}"` : '';
       return `<p class="${classes}"${style}>${escapeHtml(block.text)}</p>`;
     }
+    case 'thanks':
+      return `<div class="thanks"><p class="thanks-title">${escapeHtml(block.text)}</p></div>`;
     case 'section': {
       // The heading carries its own accent as an inline box, so the underline
       // follows the word to whichever edge the document reads from.
@@ -463,7 +487,7 @@ function renderBlock(block: FlowBlock, document: PrintDocument, align: string, _
     case 'qr':
       // A5 gives the code 84px (about 22mm) instead of 106px (about 28mm): both
       // are far above the 0.4mm module floor, and the shorter page needs the room.
-      return renderQrSvg(block.payload, block.caption, document.paper === 'A5' ? 62 : 68);
+      return renderQrSvg(block.payload, block.caption, document.paper === 'A5' ? 56 : 60);
     case 'totals':
       return block.rows
         .map((total) => {

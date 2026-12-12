@@ -569,3 +569,30 @@ page break.
 Thermal paper keeps the notes in the footer, where it already printed them: 48
 columns have no room for a heading, and the receipt is short enough that the
 customer reads to the end.
+
+### 9.6 The customer, the closing box and the mark
+
+**The customer pair.** When the sale was recorded against a customer, the sheet
+prints cashier and customer side by side in the two-column pairs grid. When it
+was not, the grid falls back to one full-width pair. The name comes from the
+order's own customer and is never a placeholder: a shop that records a customer
+expects the name on the invoice, and an anonymous sale must print exactly as it
+did before.
+
+**The closing box.** On a sheet the closing line prints in its own light-filled
+box with an accent rule on the reading edge, above the code, which is where the
+reference puts it. Thermal paper keeps the line in the footer: 48 columns have no
+room for a box.
+
+**The watermark** is a template block, `watermark`, and it is off in a fresh
+layout and off for every stored layout that gains it on upgrade. That is a
+business rule rather than a style choice: a mark over a fiscal document is the
+shop's decision, and an invoice that has to go to the tax authority stays clean
+unless the shop asks for the mark. Its text defaults to the document title and is
+editable as `watermark-text`.
+
+The mark is drawn faint and rotated in both render paths: the sheet the browser
+prints draws it as a fixed element behind the content, and the code-generated PDF
+writes it as one light-grey rotated text run before the first item of each page.
+Grey rather than transparency, so both paths show it at the same strength without
+extra graphics state.

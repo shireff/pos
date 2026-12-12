@@ -19,7 +19,7 @@ function fieldOf(template: TenantPrintTemplate, blockId: string, fieldId: string
 }
 
 describe('the standard layout', () => {
-  it('shows every field of every block, in the declared order', () => {
+  it('shows every field of every block, in the declared order, with the mark off', () => {
     const template = defaultTenantPrintTemplate();
     expect(template.blocks.map((block) => block.id)).toEqual([
       'identity',
@@ -29,12 +29,22 @@ describe('the standard layout', () => {
       'totals',
       'fiscal-qr',
       'footer',
+      'watermark',
     ]);
     for (const block of template.blocks) {
-      expect(block.visible).toBe(true);
+      // The watermark is the one block a fresh layout leaves off: a mark over a
+      // fiscal document is the shop's decision, not ours.
+      expect(block.visible).toBe(block.id !== 'watermark');
       for (const field of block.fields) expect(field.visible).toBe(true);
     }
     expect(template.basedOn).toBe(SHIPPED_TEMPLATE_VERSION);
+  });
+
+  it('adds the watermark hidden when an older stored layout gains the block', () => {
+    const stored = defaultTenantPrintTemplate();
+    const without = { ...stored, blocks: stored.blocks.filter((block) => block.id !== 'watermark') };
+    const { template } = normaliseTenantPrintTemplate(without, { eInvoicingEnabled: false });
+    expect(template.blocks.find((block) => block.id === 'watermark')?.visible).toBe(false);
   });
 });
 

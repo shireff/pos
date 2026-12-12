@@ -10,6 +10,7 @@
     meta      order number, date, cashier items  the lines being sold
     totals    the money                   fiscal-qr  the tax QR code
     footer    notes, closing line, licence line
+    watermark a faint mark behind the page (off unless the shop turns it on)
 
   Each <field> is one line, row or column inside its block:
     visible="false"   remove it (a few fields are protected and cannot go)
@@ -21,7 +22,7 @@
   Attributes a newer version adds are ignored by an older one, so a file edited
   today keeps working after an upgrade.
 -->
-<print-template version="1.0" document="invoice-a4" composition="centred" shipped="1.0.0" revision="0">
+<print-template version="1.0" document="invoice-a4" composition="centred" shipped="1.1.0" revision="0">
   <block id="identity" visible="true">
     <field id="identity-company-name" visible="true" />
     <field id="identity-branch-name" visible="true" />
@@ -35,6 +36,7 @@
     <field id="meta-order" visible="true" />
     <field id="meta-date" visible="true" />
     <field id="meta-cashier" visible="true" />
+    <field id="meta-customer" visible="true" />
   </block>
   <block id="items" visible="true">
     <field id="item-name" visible="true" />
@@ -60,5 +62,8 @@
     <field id="footer-notes" visible="true" />
     <field id="footer-closing" visible="true" />
     <field id="footer-license" visible="true" />
+  </block>
+  <block id="watermark" visible="false">
+    <field id="watermark-text" visible="true" />
   </block>
 </print-template>
