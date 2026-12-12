@@ -1,6 +1,6 @@
 import { Category, Product, UnitOfMeasure } from '@packages/domain-catalog';
 import { HybridLogicalClock } from '@packages/shared-kernel';
-import { Int32 } from 'mongodb';
+import { Double, Int32 } from 'mongodb';
 import { getMongoDb } from './cloud-db';
 import { appendFieldLevelSyncEvent } from './sync-outbox';
 
@@ -518,6 +518,7 @@ export class MongoUnitRepository {
       id: doc._id.toString(),
       productId: doc.company_id.toString(),
       unitName: doc.abbreviation,
+      name: doc.name,
       isBaseUnit: doc.is_base_unit,
       conversionFactorToBase: doc.conversion_factor_to_base,
     });
@@ -534,6 +535,7 @@ export class MongoUnitRepository {
         id: doc._id.toString(),
         productId: doc.company_id.toString(),
         unitName: doc.abbreviation,
+        name: doc.name,
         isBaseUnit: doc.is_base_unit,
         conversionFactorToBase: doc.conversion_factor_to_base,
       }),
@@ -574,10 +576,22 @@ export class MongoUnitRepository {
       {
         $set: {
           company_id: snap.productId,
-          name: { ar: snap.unitName },
+          // The shop's own name for the unit, in both languages. Writing the
+          // abbreviation here is what made a unit created as "قطعة / Piece" come
+          // back as "pcs" on every screen that reads it.
+          name: {
+            ar: snap.name?.ar ?? snap.unitName,
+            ...(snap.name?.en ? { en: snap.name.en } : {}),
+          },
           abbreviation: snap.unitName,
           is_base_unit: snap.isBaseUnit,
-          conversion_factor_to_base: snap.conversionFactorToBase,
+          // The units validator declares this a double, and the driver sends a
+          // plain JS number as int32 whenever the factor is whole (1, 12, 24).
+          // That type, not the field name, is why every unit was refused with
+          // "Document failed validation" and no shop could raise a purchase
+          // order. Stored as a double because a factor may be fractional
+          // (1 g = 0.001 kg) and one storage type must serve both.
+          conversion_factor_to_base: new Double(snap.conversionFactorToBase),
           is_deleted: false,
           hlc_timestamp: hlc.toString(),
           updated_at: new Date(),
@@ -598,7 +612,7 @@ export class MongoUnitRepository {
       entityId: snap.id,
       eventType,
       fields: {
-        name: snap.unitName,
+        name: snap.name ?? { ar: snap.unitName },
         abbreviation: snap.unitName,
         is_base_unit: snap.isBaseUnit,
         conversion_factor_to_base: snap.conversionFactorToBase,

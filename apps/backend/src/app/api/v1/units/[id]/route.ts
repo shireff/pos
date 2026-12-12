@@ -33,8 +33,13 @@ export async function PATCH(
 
     const parsed = UpdateUnitSchema.safeParse(body);
     if (!parsed.success) {
+      // Name the field. A message that only says "At least one of name,
+      // abbreviation, or conversionFactorToBase is required" does not say which
+      // field of the request was wrong.
       throw new ValidationError(
-        parsed.error.issues.map((e: { message: string }) => e.message).join('; '),
+        parsed.error.issues
+          .map((e) => `${e.path.join('.') || 'body'}: ${e.message}`)
+          .join('; '),
       );
     }
 

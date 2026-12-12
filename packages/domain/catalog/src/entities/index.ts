@@ -124,6 +124,14 @@ export interface UnitOfMeasureProps {
   id: string;
   productId: string;
   unitName: string;
+  /**
+   * The unit's name as the shop reads it, in both languages.
+   *
+   * `unitName` stays the abbreviation the till prints (pcs, kg); this is the word
+   * a person picks from a list. A unit created as "قطعة / Piece" used to come back
+   * as "pcs", which is why the field exists.
+   */
+  name?: LocalizedName;
   conversionFactorToBase: number;
   isBaseUnit?: boolean;
 }
@@ -132,6 +140,7 @@ export class UnitOfMeasure {
   public readonly id: string;
   public readonly productId: string;
   public readonly unitName: string;
+  public readonly name?: LocalizedName;
   public readonly conversionFactorToBase: number;
   public readonly isBaseUnit: boolean;
 
@@ -139,6 +148,7 @@ export class UnitOfMeasure {
     this.id = props.id;
     this.productId = props.productId;
     this.unitName = props.unitName;
+    this.name = props.name;
     this.conversionFactorToBase = props.conversionFactorToBase;
     this.isBaseUnit = props.isBaseUnit ?? false;
   }

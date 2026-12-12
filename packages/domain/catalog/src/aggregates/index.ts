@@ -8,7 +8,17 @@ import {
   UnitOfMeasure,
 } from '../entities';
 
-export type ProductType = 'simple' | 'variant' | 'bundle';
+/**
+ * The kinds of item a shop sells.
+ *
+ * `batch` is an item whose stock is held in lots (medicine, food with an expiry);
+ * `serialized` is an item sold by a unique number (a handset, an appliance). They
+ * are part of the type list rather than a private convention of one screen: the
+ * collection validator, the API and the till all read the same five strings, so a
+ * shop cannot create an item the rest of the system has never heard of.
+ */
+export const PRODUCT_TYPES = ['simple', 'variant', 'bundle', 'batch', 'serialized'] as const;
+export type ProductType = (typeof PRODUCT_TYPES)[number];
 
 /**
  * A product's tax exemption, as the shop chose it.

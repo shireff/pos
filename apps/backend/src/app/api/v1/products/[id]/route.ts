@@ -46,6 +46,20 @@ export async function PATCH(
     const companyId = resolveCompanyId(request);
     const payload = await request.json();
 
+    // The kind of item and the flags that say how it is sold are set when the item
+    // is created, because stock, batches and serial numbers already exist against
+    // them by the time anyone edits it. A PATCH that carried them used to drop them
+    // without a word; it now says so instead, and says what to do.
+    const immutable = ['productType', 'isSerialized', 'requiresBatchTracking', 'baseUnitId'];
+    const asked = immutable.filter((field) =>
+      Object.prototype.hasOwnProperty.call(payload, field),
+    );
+    if (asked.length > 0) {
+      throw new ValidationError(
+        `${asked.join(', ')}: a product's kind and stock-tracking flags cannot be changed after it exists; create a new product with the kind you need`,
+      );
+    }
+
     const productRepo = new MongoProductRepository();
     const categoryRepo = new MongoCategoryRepository();
     const useCase = new UpdateProductUseCase(productRepo, categoryRepo);

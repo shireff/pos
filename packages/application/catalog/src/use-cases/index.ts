@@ -726,6 +726,7 @@ export class CreateUnitUseCase {
         id,
         productId: input.companyId,
         unitName: input.abbreviation,
+        name: input.name,
         conversionFactorToBase: input.conversionFactorToBase,
         isBaseUnit: input.isBaseUnit,
       }),
@@ -813,6 +814,10 @@ export class UpdateUnitUseCase {
         id: existing.id,
         productId: input.companyId,
         unitName: newAbbreviation,
+        // Renaming a unit is a change to the name, not to the abbreviation: the
+        // route has always accepted a name on PATCH and the use case used to drop
+        // it on the floor.
+        name: input.name ?? existing.name,
         conversionFactorToBase: newFactor,
         isBaseUnit: existing.isBaseUnit,
       }),
@@ -849,6 +854,7 @@ export interface ListUnitsOutput {
   units: Array<{
     id: string;
     unitName: string;
+    name?: LocalizedName;
     conversionFactorToBase: number;
     isBaseUnit: boolean;
   }>;
@@ -863,6 +869,9 @@ export class ListUnitsUseCase {
       units: all.map((u) => ({
         id: u.id,
         unitName: u.unitName,
+        // The word the shop typed, in both languages. Without it the list can only
+        // offer abbreviations, so a unit created as "قطعة / Piece" appears as "pcs".
+        ...(u.name ? { name: u.name } : {}),
         conversionFactorToBase: u.conversionFactorToBase,
         isBaseUnit: u.isBaseUnit,
       })),
