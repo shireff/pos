@@ -40,7 +40,8 @@
     "042_sales_line_item_snapshot",
     "043_print_template",
     "044_settings_and_sale_overrides_schema",
-    "045_credit_ledger_due_date"
+    "045_credit_ledger_due_date",
+    "046_quotes_schema"
   ],
   "collections": [
     {
@@ -1743,6 +1744,46 @@
       ]
     },
     {
+      "name": "quotes",
+      "fields": [
+        "_id",
+        "branch_id",
+        "company_id",
+        "converted_order_id",
+        "created_at",
+        "created_by_user_id",
+        "customer_id",
+        "customer_name",
+        "notes",
+        "quote_number",
+        "status",
+        "updated_at",
+        "valid_until"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_status_1_created_at_-1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "status": 1,
+            "created_at": -1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_quote_number_1",
+          "key": {
+            "company_id": 1,
+            "quote_number": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
       "name": "receipt_settings",
       "fields": [
         "_id",
@@ -2965,7 +3006,7 @@
     }
   ],
   "totals": {
-    "collections": 85,
-    "indexes": 154
+    "collections": 86,
+    "indexes": 156
   }
 }

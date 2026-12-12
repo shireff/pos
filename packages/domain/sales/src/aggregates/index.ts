@@ -252,3 +252,4 @@ export class ShiftSession {
     this._status = 'closed';
   }
 }
+export { Quote, QuoteLine, type QuoteProps, type QuoteStatus, type QuoteLineProps } from './quote.aggregate';

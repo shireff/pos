@@ -21,7 +21,7 @@ Evidence was read, not assumed: every `Today` cell names a file that exists on t
 | Area | Rows | Implemented | Partial | Missing |
 | --- | --- | --- | --- | --- |
 | Store types | 14 | 3 | 4 | 7 |
-| Sale paths | 10 | 3 | 1 | 6 |
+| Sale paths | 10 | 4 | 1 | 5 |
 | Payment | 12 | 6 | 2 | 4 |
 | Post-sale | 11 | 5 | 1 | 5 |
 | Cash and shift | 11 | 3 | 2 | 6 |
@@ -30,7 +30,7 @@ Evidence was read, not assumed: every `Today` cell names a file that exists on t
 | Customers | 9 | 4 | 2 | 3 |
 | Egypt tax and compliance | 8 | 2 | 2 | 4 |
 | Devices and offline | 11 | 7 | 0 | 4 |
-| **Total** | **109** | **45** | **20** | **44** |
+| **Total** | **109** | **46** | **20** | **43** |
 
 One gap stops a shop from trading on day one: weighed goods (§1). Cash over-tender with change and zero-total sales are built, and every sale now reconciles its totals before anything is written (§11). The order for the rest is in §12.
 
@@ -67,7 +67,7 @@ What changes between store types is not the sale, it is the flow.
 | Takeaway / delivery order | no order type field on `Order` | Missing | Delivery sales cannot be separated from counter sales in the day's takings, so the delivery driver's cash cannot be reconciled. |
 | Dine-in with tables and split bill | nothing | Missing | See §1 restaurant. |
 | Pre-order with a deposit | nothing | Missing | A bakery cannot take an order for tomorrow's cake without ringing it as a sale today. |
-| Quote → invoice | nothing | Missing | B2B customers get a hand-written quote that never becomes a linked invoice. |
+| Quote → invoice | `Quote` aggregate with its own `Q-YYYYMMDD-####` series (`MongoQuoteNumberAllocator`, a separate counter), `CreateQuoteCommand`, `ConvertQuoteCommand` that creates the sale through `CreateSaleCommand` and links the quote forward, `GET/POST /v1/quotes`, `POST /v1/quotes/:id/convert`, migration `043_quotes_schema`; `quote.test.ts` | Implemented | — (no register screen yet, and the order does not yet carry the quote number in a first-class field: the link is quote→order plus the `quote-<id>` clientTxnId.) |
 | Credit sale on account ("put it on my tab") | `customer_credit` is an accepted tender type (`value-objects/index.ts`) but `CreateSaleCommand` never posts a charge to the customer's ledger and never checks `CreditLimitGuardService` (`packages/domain/crm/src/domain-services/credit-limit-guard.service.ts`). The ledger only ever receives payments (`POST /v1/customers/:id/credit/payments`) | Partial | The shop hands over goods and records no debt. The customer's balance stays at zero while the shop's stock leaves the door. This is a direct, silent money loss and it is built next. |
 | Part payment now, balance later | tender sum must equal the grand total (`TenderValidator`) | Missing | The same as above, with no way to record the unpaid remainder at all. |
 | Cashier changes a price or a quantity on the sale screen (old price tag, damaged item, a customer taking one instead of three) | `CreateSaleCommand` accepts `originalUnitPricePiasters` / `originalQuantity` / `overrideReason` per line and appends a `sale_line_overrides` record with the user, line, old value, new value and time; refused with `OVERRIDE_NOT_ALLOWED` when the shop has not switched it on (`sales.line-overrides.test.ts`) | Implemented | — (the switch itself comes from the settings resolver; until that lands the server reads `SALES_ALLOW_LINE_OVERRIDES`, off by default.) |

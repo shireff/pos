@@ -180,6 +180,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '045_credit_ledger_due_date',
     note: 'Declares credit_ledger_entries.due_date so a charge on account can say when it is due; 008 forbade undeclared properties.',
   },
+  {
+    name: '046_quotes_schema',
+    note: 'Creates quotes with its own number series, so a quote is never part of the invoice series and never in a takings report.',
+  },
 ];
 
 /**
