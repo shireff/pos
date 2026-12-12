@@ -1,7 +1,5 @@
 import { TenderType } from '../value-objects';
 
-export type PaymentTransactionStatus = 'pending' | 'completed' | 'failed' | 'refunded' | 'partially_refunded';
-
 export interface ProcessPaymentRequest {
   orderId: string;
   tenderType: TenderType;
@@ -19,6 +17,7 @@ export interface RefundPaymentRequest {
   transactionId: string;
   amountPiasters: number;
   reason?: string;
+  providerReference?: string;
 }
 
 export interface RefundResult {
