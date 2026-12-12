@@ -237,3 +237,66 @@ export async function revokeLicense(id: string, reason: string) {
   const { data } = await http.post(`${PREFIX}/licenses/${id}/revoke`, { reason });
   return data.data.license as LicenseView;
 }
+
+// ─── A client's backup ───────────────────────────────────────────────────────
+
+export interface ClientBackupRun {
+  id: string;
+  trigger: string;
+  startedAt: string;
+  finishedAt: string;
+  ok: boolean;
+  rowCount?: number;
+  sizeBytes?: number;
+  error?: string;
+}
+
+export interface ClientBackup {
+  file: {
+    exists: boolean;
+    sizeBytes: number;
+    modifiedAt: string | null;
+    damaged: boolean;
+    problemMessage?: string;
+    header: { createdAt: string; trigger: string; rowCount: number; checksum: string } | null;
+  };
+  filePath: string;
+  lastRun: ClientBackupRun | null;
+  lastSuccessfulRun: ClientBackupRun | null;
+  recentRuns: ClientBackupRun[];
+  settings: { dailyAt: string; onSettingsChange: boolean; onAppClose: boolean };
+  /** What this copy covers: the data that reached the server, not the shop's disk. */
+  scope: 'server-synced-data';
+}
+
+export async function getClientBackup(companyId: string): Promise<ClientBackup> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}/backup`);
+  return data.data.backup as ClientBackup;
+}
+
+export async function triggerClientBackup(companyId: string, reason: string) {
+  const { data } = await http.post(`${PREFIX}/clients/${companyId}/backup`, { reason });
+  return data.data.run as ClientBackupRun;
+}
+
+export async function restoreClientBackup(
+  companyId: string,
+  body: { reason: string; confirmCompanyId: string },
+) {
+  const { data } = await http.post(`${PREFIX}/clients/${companyId}/backup/restore`, body);
+  return data.data as { createdAt: string; restoredCollections: number; restoredRows: number };
+}
+
+export async function downloadClientBackup(companyId: string, filename: string): Promise<void> {
+  const response = await http.get(`${PREFIX}/clients/${companyId}/backup/download`, {
+    responseType: 'blob',
+  });
+  const url = URL.createObjectURL(response.data as Blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

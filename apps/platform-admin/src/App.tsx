@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   approveLicense,
+  downloadClientBackup,
   getClient,
+  getClientBackup,
   getClientSettings,
   getHealth,
   getPrinting,
@@ -9,12 +11,15 @@ import {
   listClients,
   listLicenses,
   login,
+  restoreClientBackup,
   revokeLicense,
   setPosLimits,
   suspendLicense,
   toApiError,
+  triggerClientBackup,
   verifyMfa,
   type ApiError,
+  type ClientBackup,
   type ClientHealth,
   type ClientSetting,
   type ClientView,
@@ -359,6 +364,8 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
             <p className="muted">Loading…</p>
           )}
         </div>
+
+        <ClientBackupCard companyId={companyId} clientName={client.name} onNotice={setNotice} />
       </div>
 
       {editingLayout && (
@@ -375,6 +382,169 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
 
       {notice && <p className="ok">{notice}</p>}
     </section>
+  );
+}
+
+function ClientBackupCard({
+  companyId,
+  clientName,
+  onNotice,
+}: {
+  companyId: string;
+  clientName: string;
+  onNotice: (message: string) => void;
+}) {
+  const [backup, setBackup] = useState<ClientBackup | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmId, setConfirmId] = useState('');
+  const [restoreOpen, setRestoreOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setBackup(await getClientBackup(companyId));
+      setError(null);
+    } catch (caught) {
+      setError(toApiError(caught));
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const withReason = async (action: () => Promise<string>) => {
+    if (!reason.trim()) {
+      setError({ code: 'REASON_REQUIRED', message: 'Write a reason first: it is recorded against your account.' });
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      onNotice(await action());
+      await load();
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBackUpNow = () =>
+    withReason(async () => {
+      const run = await triggerClientBackup(companyId, reason.trim());
+      return run.ok
+        ? `Backup written: ${(run.rowCount ?? 0).toLocaleString()} rows.`
+        : `The backup did not finish: ${run.error ?? 'unknown error'}`;
+    });
+
+  const handleDownload = () => {
+    setError(null);
+    void downloadClientBackup(companyId, `backup-${clientName.replace(/[^\w.-]+/g, '-')}.posbak`).catch(
+      (caught) => setError(toApiError(caught)),
+    );
+  };
+
+  const handleRestore = () =>
+    withReason(async () => {
+      const result = await restoreClientBackup(companyId, {
+        reason: reason.trim(),
+        confirmCompanyId: confirmId.trim(),
+      });
+      setRestoreOpen(false);
+      setConfirmId('');
+      return `Restored ${result.restoredRows.toLocaleString()} rows from the backup written ${new Date(result.createdAt).toLocaleString()}.`;
+    });
+
+  const header = backup?.file.header ?? null;
+
+  return (
+    <div className="card">
+      <h3>Backup</h3>
+      {error && <p className="error">{error.message}</p>}
+      {!backup ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <>
+          {backup.file.exists && header ? (
+            <>
+              <p>
+                Written <strong>{new Date(header.createdAt).toLocaleString()}</strong>
+                {backup.file.damaged ? <span className="error"> · damaged</span> : null}
+              </p>
+              <p className="muted small">
+                {header.rowCount.toLocaleString()} rows · {(backup.file.sizeBytes / 1024).toFixed(0)} KB · because of{' '}
+                {header.trigger}
+              </p>
+            </>
+          ) : (
+            <p className="muted">No backup on the server yet.</p>
+          )}
+          {backup.lastRun && !backup.lastRun.ok && (
+            <p className="warn small">Last attempt failed: {backup.lastRun.error ?? 'unknown error'}</p>
+          )}
+          <p className="muted small">
+            This is the copy of the client&apos;s data held on the server: what has synced. It is not the shop&apos;s
+            own disk, which holds everything including rows that have not synced yet.
+          </p>
+          <p className="muted small">Daily at {backup.settings.dailyAt}</p>
+
+          <label htmlFor="backup-reason">Reason (recorded)</label>
+          <input
+            id="backup-reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Why this action is being taken"
+          />
+
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="ghost" disabled={busy} onClick={handleBackUpNow}>
+              Back up now
+            </button>
+            <button className="ghost" disabled={busy || !backup.file.exists} onClick={handleDownload}>
+              Download
+            </button>
+            <button
+              className="danger"
+              disabled={busy || !backup.file.exists || backup.file.damaged}
+              onClick={() => setRestoreOpen(true)}
+            >
+              Restore…
+            </button>
+          </div>
+
+          {restoreOpen && (
+            <div>
+              <p className="warn small">
+                This replaces {clientName}&apos;s live data on the server with the backup. Type the client id to
+                confirm.
+              </p>
+              <label htmlFor="backup-confirm-id">Client id</label>
+              <input
+                id="backup-confirm-id"
+                value={confirmId}
+                onChange={(event) => setConfirmId(event.target.value)}
+                placeholder={companyId}
+                dir="ltr"
+              />
+              <div className="row" style={{ marginTop: 8 }}>
+                <button
+                  className="danger"
+                  disabled={busy || confirmId.trim() !== companyId}
+                  onClick={handleRestore}
+                >
+                  {busy ? 'Restoring…' : 'Restore this client'}
+                </button>
+                <button className="ghost" onClick={() => setRestoreOpen(false)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 

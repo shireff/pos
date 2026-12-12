@@ -3,6 +3,14 @@ export type PlatformAdminRole = 'super_admin' | 'support';
 /** The code recorded when the master adds a client (Tenant_Isolation.md §4.1). */
 export const ACCOUNT_CREATED_ACTION: PlatformAdminActionCode = 'account_created';
 
+/**
+ * A master action on a client's backup. Declared here rather than written as a
+ * string in the route, so the platform-admin trail has one vocabulary and the
+ * tenant audit catalogue does not have to list codes it never writes.
+ */
+export const CLIENT_BACKUP_TRIGGERED_ACTION: PlatformAdminActionCode = 'client_backup_triggered';
+export const CLIENT_BACKUP_RESTORED_ACTION: PlatformAdminActionCode = 'client_backup_restored';
+
 export type PlatformAdminActionCode =
   | 'plan_changed'
   | 'override_granted'
@@ -21,7 +29,9 @@ export type PlatformAdminActionCode =
   | 'license_approved'
   | 'license_suspended'
   | 'license_revoked'
-  | 'license_terms_updated';
+  | 'license_terms_updated'
+  | 'client_backup_triggered'
+  | 'client_backup_restored';
 
 export interface TenantOverrideProps {
   platformAdminId: string;
