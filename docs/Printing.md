@@ -100,6 +100,8 @@ The PDF is generated in code rather than by driving a browser's print dialog, be
 - Each line is written in visual order (the order the paper shows) and carries an `/ActualText` span with the logical string, so copy-and-paste returns readable Arabic rather than presentation forms.
 - `ToUnicode` maps the glyphs the document used back to characters.
 
+**Pagination.** The renderer paginates by item height. A table row is one item whose cells share a baseline, so a row can never be torn across a break, and the totals and footer form one group that moves together — the same rule the HTML path applies, for the same reason. This was not right at first: cells were pushed as separate items, which stacked a row vertically and let the break fall between its cells. A five-line A5 invoice grew to two pages with a row split across them. Only rendering the file showed it.
+
 The writer is ~150 lines: header, objects, xref, trailer. `qpdf --check` reports no syntax errors, and `pdftoppm` renders it.
 
 ### 2.6 80mm thermal — ESC/POS raster (`render/escpos-raster.ts`)
