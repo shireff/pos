@@ -6,3 +6,5 @@ export * from './accept-recommendation/accept-recommendation.command';
 export * from './accept-recommendation/accept-recommendation.handler';
 export * from './submit-feedback/submit-feedback.command';
 export * from './submit-feedback/submit-feedback.handler';
+export * from './record-recommendations/record-recommendations.command';
+export * from './record-recommendations/record-recommendations.handler';
