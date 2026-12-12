@@ -7,6 +7,7 @@ import { SaleTotalsReconciler } from './domain-services/sale-totals';
  * legitimate ones are absorbed with a note instead of being reported as errors.
  */
 function line(overrides: Partial<{
+  productVariantId: string;
   quantity: number;
   unitPricePiasters: number;
   discountAmountPiasters: number;
@@ -14,7 +15,7 @@ function line(overrides: Partial<{
   costSnapshotPiasters: number;
 }> = {}) {
   return {
-    productVariantId: 'v1',
+    productVariantId: overrides.productVariantId ?? 'v1',
     quantity: overrides.quantity ?? 1,
     unitPricePiasters: overrides.unitPricePiasters ?? 10000,
     discountAmountPiasters: overrides.discountAmountPiasters ?? 0,

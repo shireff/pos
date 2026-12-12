@@ -1,4 +1,4 @@
-import { Db } from 'mongodb';
+import { CollectionInfo, Db } from 'mongodb';
 
 /**
  * Declares the invoice number the customer reads.
@@ -11,7 +11,11 @@ import { Db } from 'mongodb';
  * Optional, because orders written before the series have none.
  */
 export const up = async (db: Db): Promise<void> => {
-  const [existing] = await db.listCollections({ name: 'orders' }).toArray();
+  // listCollections is typed as CollectionInfo | a name/type pick, and only the
+  // full document carries the options we are amending.
+  const [existing] = (await db
+    .listCollections({ name: 'orders' })
+    .toArray()) as CollectionInfo[];
   const schema = existing?.options?.validator?.$jsonSchema;
   if (!schema?.properties || schema.properties.invoice_number) return;
 
