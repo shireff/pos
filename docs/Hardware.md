@@ -51,7 +51,7 @@ interface Scale {
 - **Protocol:** ESC/POS over USB, Bluetooth, or network (IP) printers — the three connection types a small Egyptian retail shop commonly has.
 - **Receipt template:** defined once (shared logical template — line items, totals, tax breakdown, footer with company info/ETA reference when applicable), rendered to ESC/POS command bytes by the printer adapter; the _same_ logical template renders to a PDF/on-screen digital receipt when no printer is available or configured.
 - **Fallback behavior:** if `isAvailable()` returns false or `print()` fails (paper out, disconnected, driver error), the sale still completes — the cashier is shown the digital-receipt fallback (screen display + optional SMS/WhatsApp share when that channel exists, per Notifications.md §2) rather than the transaction being blocked or the error being swallowed silently.
-- **RTL/Arabic printing:** receipt template respects Design System.md typography and RTL rules; ESC/POS code-page selection is handled per printer capability (many thermal printers require explicit Arabic code-page switching commands) — the adapter is responsible for this, not the domain layer, which only ever produces a language-agnostic `ReceiptPayload`.
+- **RTL/Arabic printing:** see **Printing.md**. Arabic is *not* printed through an ESC/POS code page: firmware does not shape Arabic or run the bidi algorithm, so a code-page path prints isolated letters in byte order. The receipt is rasterised on the host and sent with `GS v 0`; A4/A5 go through the browser's text stack as HTML; PDF is generated in code with the font embedded. The domain layer only ever produces a language-agnostic `PrintDocument` (Printing.md §1).
 
 ## 3. Barcode Scanner
 
