@@ -10,12 +10,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@packages/shared-kernel": "*",
-    "@packages/domain-ai-insights": "*",
     "@packages/application-ai": "*",
-    "@packages/application-sales": "*",
+    "@packages/application-crm": "*",
     "@packages/application-inventory": "*",
-    "@packages/application-crm": "*"
+    "@packages/application-sales": "*",
+    "@packages/application-sync": "*",
+    "@packages/domain-ai-insights": "*",
+    "@packages/shared-kernel": "*"
   },
   "devDependencies": {
     "typescript": "^5.4.5"

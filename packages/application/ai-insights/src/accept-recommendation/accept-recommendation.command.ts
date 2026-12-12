@@ -1,4 +1,5 @@
 export interface AcceptRecommendationCommand {
+  companyId: string;
   recommendationId: string;
   userId: string;
   modifiedValue?: string;
