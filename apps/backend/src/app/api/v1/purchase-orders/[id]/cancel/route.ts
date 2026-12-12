@@ -12,7 +12,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    await assertPurchasingPermission(request, 'purchasing.edit');
+    await assertPurchasingPermission(request, 'purchasing.po.create');
 
     const { id } = await context.params;
     const companyId = getCompanyId(request);

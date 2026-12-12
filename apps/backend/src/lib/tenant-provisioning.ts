@@ -1,6 +1,7 @@
 import { Identifier } from '@packages/shared-kernel';
 import type { TenantProvisioningPorts } from '@packages/application-identity';
 import { Branch, Company, Role, User, UserBranchRole } from '@packages/domain-identity';
+import { CASH_SUPPLIER_NAME } from '@packages/domain-purchasing';
 import { getMongoDb } from './cloud-db';
 import { publishCompanySnapshot } from './company-sync';
 
@@ -42,6 +43,29 @@ export class MongoTenantProvisioning implements TenantProvisioningPorts {
       // No logo_url: the companies validator (migration 030) refuses properties it
       // does not declare, and nothing in the product reads a stored logo yet.
       is_deleted: false,
+      created_at: now,
+      updated_at: now,
+    });
+
+    // Every purchase names a supplier, and a shop that has just been set up has
+    // entered none. The cash supplier is created with the tenant so the first
+    // purchase can be raised on day one instead of being blocked behind a vendor
+    // the owner has not met yet. It is marked `is_cash`, which the aggregate reads
+    // to refuse every edit and every delete.
+    await db.collection<Doc>('suppliers').insertOne({
+      _id: Identifier.generate(),
+      company_id: company.id,
+      name: { ...CASH_SUPPLIER_NAME },
+      phone: '',
+      payment_terms_days: 0,
+      currency: company.defaultCurrency,
+      is_active: true,
+      is_cash: true,
+      is_archived: false,
+      archived_at: null,
+      contacts: [],
+      hlc_timestamp: now.toISOString(),
+      sync_version: 1,
       created_at: now,
       updated_at: now,
     });

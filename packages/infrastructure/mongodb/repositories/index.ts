@@ -733,6 +733,7 @@ export { MongoCreditLedgerBalanceRepository } from './credit-ledger.repository';
 export { MongoPaymentTransactionRepository } from './payment-transaction.repository';
 export { MongoPaymentMethodRepository } from './payment-method.repository';
 export { MongoSupplierRepository } from './supplier.repository';
+export { MongoSupplierUsageRepository } from './supplier-usage.repository';
 export { MongoSupplierLedgerEntryRepository } from './supplier-ledger-entry.repository';
 export { MongoSupplierPriceHistoryRepository } from './supplier-price-history.repository';
 export { MongoDiscountRepository } from './discount.repository';

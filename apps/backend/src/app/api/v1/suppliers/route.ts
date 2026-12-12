@@ -10,16 +10,18 @@ import {
   MongoSupplierRepository,
 } from '@packages/infrastructure-mongodb';
 import { CreateSupplierSchema, SearchSuppliersSchema } from './suppliers.schemas';
+import { serializeSupplier } from './serialize';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    await assertSuppliersPermission(request, 'suppliers.view');
+    await assertSuppliersPermission(request, 'purchasing.supplier.view');
 
     const url = new URL(request.url);
     const companyId = getCompanyId(request);
     const parsed = SearchSuppliersSchema.safeParse({
       query: url.searchParams.get('query') ?? undefined,
       isActive: url.searchParams.get('isActive') ? url.searchParams.get('isActive') === 'true' : undefined,
+      includeArchived: url.searchParams.get('includeArchived') === 'true' ? true : undefined,
       limit: url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : undefined,
       offset: url.searchParams.get('offset') ? Number(url.searchParams.get('offset')) : undefined,
     });
@@ -34,11 +36,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       companyId,
       search: parsed.data.query,
       isActive: parsed.data.isActive,
+      includeArchived: parsed.data.includeArchived,
       limit: parsed.data.limit ?? 50,
       offset: parsed.data.offset ?? 0,
     });
 
-    return NextResponse.json({ success: true, data: result.suppliers, total: result.total });
+    return NextResponse.json({
+      success: true,
+      data: result.suppliers.map(serializeSupplier),
+      total: result.total,
+    });
   } catch (error) {
     return handleApiError(error as unknown, request);
   }
@@ -46,7 +53,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    await assertSuppliersPermission(request, 'suppliers.create');
+    await assertSuppliersPermission(request, 'purchasing.supplier.manage');
 
     const body: unknown = await request.json();
     const parsed = CreateSupplierSchema.safeParse(body);
@@ -69,7 +76,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       contacts: data.contacts,
     });
 
-    return NextResponse.json({ success: true, data: supplier }, { status: 201 });
+    return NextResponse.json({ success: true, data: serializeSupplier(supplier) }, { status: 201 });
   } catch (error) {
     return handleApiError(error as unknown, request);
   }

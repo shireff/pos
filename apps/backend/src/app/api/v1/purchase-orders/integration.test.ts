@@ -109,7 +109,7 @@ beforeEach(() => {
 describe('POST /api/v1/purchase-orders (draft)', () => {
   it('creates a PO with status = draft', async () => {
     const res = await POST(
-      req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], createBody),
+      req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], createBody),
     );
     expect(res.status).toBe(201);
     const json = (await res.json()) as { data: { status: string; id: string } };
@@ -126,7 +126,7 @@ describe('POST /api/v1/purchase-orders (above threshold)', () => {
       autoApproveThresholdPiasters: 1,
     };
     const res = await POST(
-      req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], body),
+      req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], body),
     );
     const json = (await res.json()) as {
       data: { status: string };
@@ -143,7 +143,7 @@ describe('POST /api/v1/purchase-orders (above threshold)', () => {
       autoApproveThresholdPiasters: 10000,
     };
     const res = await POST(
-      req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], body),
+      req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], body),
     );
     const json = (await res.json()) as { data: { status: string } };
     expect(json.data.status).toBe('approved');
@@ -153,7 +153,7 @@ describe('POST /api/v1/purchase-orders (above threshold)', () => {
 describe('POST /api/v1/purchase-orders/:id/approve', () => {
   it('transitions pending_approval → approved (purchasing.po.approve)', async () => {
     const created = await POST(
-      req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], {
+      req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], {
         ...createBody,
         autoApproveThresholdPiasters: 1,
       }),
@@ -161,7 +161,7 @@ describe('POST /api/v1/purchase-orders/:id/approve', () => {
     const createdJson = (await created.json()) as { data: { id: string } };
 
     const res = await approvePOST(
-      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.approve']),
+      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.po.approve']),
       ctx(createdJson.data.id),
     );
     expect(res.status).toBe(200);
@@ -174,7 +174,7 @@ describe('POST /api/v1/purchase-orders/:id/receive', () => {
   it('records a goods receipt and appends a PURCHASE_RECEIPT stock movement', async () => {
     // Create + auto-approve so the PO is in an approveable/receivable state.
     const created = await POST(
-      req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], {
+      req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], {
         ...createBody,
         autoApproveThresholdPiasters: 10000,
       }),
@@ -183,7 +183,7 @@ describe('POST /api/v1/purchase-orders/:id/receive', () => {
     const lineId = createdJson.data.lines[0].id;
 
     const res = await receivePOST(
-      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.receive'], {
+      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.po.receive'], {
         lines: [{ lineId, warehouseId: 'wh-1', receivedQuantity: 5 }],
       }),
       ctx(createdJson.data.id),
@@ -201,7 +201,7 @@ describe('POST /api/v1/purchase-orders/:id/receive', () => {
 
   it('captures a discrepancy when received < ordered', async () => {
     const created = await POST(
-      req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], {
+      req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], {
         companyId: 'company-1',
         branchId: 'branch-1',
         supplierId: 'supplier-1',
@@ -216,7 +216,7 @@ describe('POST /api/v1/purchase-orders/:id/receive', () => {
     const lineId = createdJson.data.lines[0].id;
 
     const res = await receivePOST(
-      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.receive'], {
+      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.po.receive'], {
         lines: [{ lineId, warehouseId: 'wh-1', receivedQuantity: 90 }],
       }),
       ctx(createdJson.data.id),
@@ -234,9 +234,9 @@ describe('POST /api/v1/purchase-orders/:id/receive', () => {
 
 describe('GET /api/v1/purchase-orders', () => {
   it('returns the created PO in the company list', async () => {
-    await POST(req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], createBody));
+    await POST(req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], createBody));
     const res = await GET(
-      req('http://localhost/api/v1/purchase-orders?companyId=company-1', ['purchasing.view']),
+      req('http://localhost/api/v1/purchase-orders?companyId=company-1', ['purchasing.po.view']),
     );
     const json = (await res.json()) as { data: Array<{ referenceNumber: string }> };
     expect(json.data.length).toBeGreaterThanOrEqual(1);
@@ -246,12 +246,12 @@ describe('GET /api/v1/purchase-orders', () => {
 describe('POST /api/v1/purchase-orders/:id/ocr', () => {
   it('returns deterministic extracted fields for review (stub, BR-SUP-003)', async () => {
     const created = await POST(
-      req('http://localhost/api/v1/purchase-orders', ['purchasing.create'], createBody),
+      req('http://localhost/api/v1/purchase-orders', ['purchasing.po.create'], createBody),
     );
     const createdJson = (await created.json()) as { data: { id: string } };
 
     const res = await ocrPOST(
-      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.create'], {
+      req('http://localhost/api/v1/purchase-orders/po-1', ['purchasing.po.create'], {
         fileReference: 'invoice-2026-001.png',
       }),
       ctx(createdJson.data.id),

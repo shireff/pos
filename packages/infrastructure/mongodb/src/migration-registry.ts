@@ -220,6 +220,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '055_company_country_and_order_customer_name',
     note: 'Declares companies.country_code (the market whose tax rules apply) and orders.customer_name (the name the sale recorded, for a simplified invoice).',
   },
+  {
+    name: '056_supplier_cash_and_archive',
+    note: 'Gives every company the cash supplier a purchase falls back to, and suppliers is_cash/is_archived/archived_at; the validator also stops refusing a null email and an empty phone, so a supplier without one could not be saved.',
+  },
 ];
 
 /**

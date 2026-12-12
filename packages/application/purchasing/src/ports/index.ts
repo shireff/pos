@@ -37,6 +37,8 @@ export interface SupplierInvoiceRepository {
 export type {
   SupplierFilter,
   SupplierRepository,
+  SupplierUsage,
+  SupplierUsagePort,
   SupplierLedgerEntryRepository,
   SupplierPriceHistoryRepository,
 } from './suppliers';

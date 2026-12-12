@@ -1,4 +1,9 @@
-import { Supplier, SupplierContact } from '@packages/domain-purchasing';
+import {
+  Supplier,
+  SupplierContact,
+  SupplierNotFoundError,
+  SupplierPhoneTakenError,
+} from '@packages/domain-purchasing';
 import { SupplierRepository } from '../../ports';
 
 export interface UpdateSupplierInput {
@@ -20,13 +25,13 @@ export class UpdateSupplierCommand {
   async execute(input: UpdateSupplierInput): Promise<Supplier> {
     const supplier = await this.repo.findById(input.supplierId, input.companyId);
     if (!supplier) {
-      throw new Error('Supplier not found');
+      throw new SupplierNotFoundError(input.supplierId);
     }
 
     if (input.phone !== undefined && input.phone !== supplier.phone) {
       const existing = await this.repo.findByPhone(input.phone, input.companyId);
       if (existing && existing.id !== supplier.id) {
-        throw new Error('Supplier with this phone number already exists');
+        throw new SupplierPhoneTakenError(input.phone, existing.isArchived);
       }
     }
 

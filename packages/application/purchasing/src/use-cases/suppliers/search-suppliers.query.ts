@@ -5,6 +5,8 @@ export interface SearchSuppliersInput {
   companyId: string;
   search?: string;
   isActive?: boolean;
+  /** Archived suppliers are hidden from the pick list unless asked for. */
+  includeArchived?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -21,6 +23,7 @@ export class SearchSuppliersQuery {
     const filter: SupplierFilter = {
       search: input.search,
       isActive: input.isActive,
+      includeArchived: input.includeArchived,
       limit: input.limit,
       offset: input.offset,
     };

@@ -53,6 +53,9 @@ export const ALL_PERMISSION_CODES = [
   'sales.shift.reconciliation.view',
   'purchasing.supplier.view',
   'purchasing.supplier.manage',
+  // Reading the purchase list is its own act: an accountant or a branch manager
+  // reads what was ordered without raising orders themselves.
+  'purchasing.po.view',
   'purchasing.po.create',
   'purchasing.po.approve',
   'purchasing.po.receive',
@@ -256,6 +259,12 @@ export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue
     'printing.return.print',
     'printing.report.print',
     'catalog.menu.publish',
+    // A vendor is a back-office record: the administrator buys for the shop, so
+    // it reads and maintains the supplier list. The Cashier holds neither code,
+    // which is what keeps adding or deleting a supplier off the till.
+    'purchasing.supplier.view',
+    'purchasing.supplier.manage',
+    'purchasing.po.view',
     'purchasing.po.create',
     'purchasing.po.approve',
     'customers.view',

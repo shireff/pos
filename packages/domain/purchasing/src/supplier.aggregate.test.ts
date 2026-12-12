@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { Supplier } from './aggregates/supplier.aggregate';
+import { Supplier, CASH_SUPPLIER_NAME } from './aggregates/supplier.aggregate';
+import { SupplierArchivedError, SupplierIsSystemError } from './errors';
 import { SupplierContact } from './value-objects/supplier-contact.vo';
 
 describe('Supplier aggregate', () => {
@@ -33,6 +34,9 @@ describe('Supplier aggregate', () => {
       paymentTermsDays: 30,
       currency: 'EGP',
       isActive: true,
+      isCash: false,
+      isArchived: false,
+      archivedAt: null,
       contacts: [],
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-02T00:00:00.000Z',
@@ -90,6 +94,67 @@ describe('Supplier aggregate', () => {
     expect(supplier.isActive).toBe(false);
     supplier.activate();
     expect(supplier.isActive).toBe(true);
+  });
+
+  it('archives instead of deleting, and can be restored', () => {
+    const supplier = Supplier.create({
+      companyId: 'company-1',
+      name: { ar: 'المورد' },
+      phone: '+201000000000',
+    });
+
+    supplier.archive();
+
+    expect(supplier.isArchived).toBe(true);
+    expect(supplier.isActive).toBe(false);
+    expect(supplier.isSelectable).toBe(false);
+    expect(supplier.archivedAt).not.toBeNull();
+
+    supplier.restore();
+
+    expect(supplier.isArchived).toBe(false);
+    expect(supplier.isActive).toBe(true);
+    expect(supplier.isSelectable).toBe(true);
+    expect(supplier.archivedAt).toBeNull();
+  });
+
+  it('refuses to change an archived supplier until it is restored', () => {
+    const supplier = Supplier.create({
+      companyId: 'company-1',
+      name: { ar: 'المورد' },
+      phone: '+201000000000',
+    });
+    supplier.archive();
+
+    expect(() => supplier.update({ phone: '+201111111111' })).toThrow(SupplierArchivedError);
+    expect(() => supplier.deactivate()).toThrow(SupplierArchivedError);
+    expect(() => supplier.archive()).not.toThrow();
+  });
+});
+
+describe('the cash supplier', () => {
+  const cash = () => Supplier.createCash({ companyId: 'company-1' });
+
+  it('is created with the product name, no phone and no tax id', () => {
+    const supplier = cash();
+
+    expect(supplier.isCash).toBe(true);
+    expect(supplier.name.ar).toBe(CASH_SUPPLIER_NAME.ar);
+    expect(supplier.name.en).toBe(CASH_SUPPLIER_NAME.en);
+    expect(supplier.phone).toBe('');
+    expect(supplier.taxId).toBeNull();
+    expect(supplier.isActive).toBe(true);
+    expect(supplier.isSelectable).toBe(true);
+  });
+
+  it('cannot be edited', () => {
+    expect(() => cash().update({ name: { ar: 'x' } })).toThrow(SupplierIsSystemError);
+    expect(() => cash().replaceContacts([])).toThrow(SupplierIsSystemError);
+    expect(() => cash().deactivate()).toThrow(SupplierIsSystemError);
+  });
+
+  it('cannot be deleted, and archive is the delete', () => {
+    expect(() => cash().archive()).toThrow(SupplierIsSystemError);
   });
 });
 

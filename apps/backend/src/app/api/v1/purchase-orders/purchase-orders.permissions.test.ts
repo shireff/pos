@@ -84,11 +84,11 @@ async function expectForbidden(res: Response, code: string): Promise<void> {
 describe('GET /api/v1/purchase-orders — purchasing.view', () => {
   it('rejects without permission', async () => {
     const res = await GET(req('http://localhost/api/v1/purchase-orders', 'GET', []));
-    await expectForbidden(res, 'purchasing.view');
+    await expectForbidden(res, 'purchasing.po.view');
   });
   it('allows with permission', async () => {
     const res = await GET(
-      req('http://localhost/api/v1/purchase-orders?companyId=company-1', 'GET', ['purchasing.view']),
+      req('http://localhost/api/v1/purchase-orders?companyId=company-1', 'GET', ['purchasing.po.view']),
     );
     expect(res.status).toBe(200);
   });
@@ -97,11 +97,11 @@ describe('GET /api/v1/purchase-orders — purchasing.view', () => {
 describe('POST /api/v1/purchase-orders — purchasing.create', () => {
   it('rejects without permission', async () => {
     const res = await POST(req('http://localhost/api/v1/purchase-orders', 'POST', [], createBody));
-    await expectForbidden(res, 'purchasing.create');
+    await expectForbidden(res, 'purchasing.po.create');
   });
   it('creates with permission', async () => {
     const res = await POST(
-      req('http://localhost/api/v1/purchase-orders', 'POST', ['purchasing.create'], createBody),
+      req('http://localhost/api/v1/purchase-orders', 'POST', ['purchasing.po.create'], createBody),
     );
     expect(res.status).toBe(201);
     const json = (await res.json()) as { data: { status: string } };
@@ -115,21 +115,21 @@ describe('PATCH /api/v1/purchase-orders/:id — purchasing.edit', () => {
       req('http://localhost/api/v1/purchase-orders/po-1', 'PATCH', [], { notes: 'x' }),
       ctx('po-1'),
     );
-    await expectForbidden(res, 'purchasing.edit');
+    await expectForbidden(res, 'purchasing.po.create');
   });
 });
 
 describe('POST /api/v1/purchase-orders/:id/submit — purchasing.create', () => {
   it('rejects without permission', async () => {
     const res = await submitPOST(req('http://localhost/api/v1/purchase-orders/po-1', 'POST', []), ctx('po-1'));
-    await expectForbidden(res, 'purchasing.create');
+    await expectForbidden(res, 'purchasing.po.create');
   });
 });
 
 describe('POST /api/v1/purchase-orders/:id/approve — purchasing.approve', () => {
   it('rejects without permission', async () => {
     const res = await approvePOST(req('http://localhost/api/v1/purchase-orders/po-1', 'POST', []), ctx('po-1'));
-    await expectForbidden(res, 'purchasing.approve');
+    await expectForbidden(res, 'purchasing.po.approve');
   });
 });
 
@@ -139,7 +139,7 @@ describe('POST /api/v1/purchase-orders/:id/reject — purchasing.approve', () =>
       req('http://localhost/api/v1/purchase-orders/po-1', 'POST', [], { reason: 'a sufficiently long reason' }),
       ctx('po-1'),
     );
-    await expectForbidden(res, 'purchasing.approve');
+    await expectForbidden(res, 'purchasing.po.approve');
   });
 });
 
@@ -149,7 +149,7 @@ describe('POST /api/v1/purchase-orders/:id/cancel — purchasing.edit', () => {
       req('http://localhost/api/v1/purchase-orders/po-1', 'POST', [], { reason: 'dup' }),
       ctx('po-1'),
     );
-    await expectForbidden(res, 'purchasing.edit');
+    await expectForbidden(res, 'purchasing.po.create');
   });
 });
 
@@ -161,7 +161,7 @@ describe('POST /api/v1/purchase-orders/:id/receive — purchasing.receive', () =
       }),
       ctx('po-1'),
     );
-    await expectForbidden(res, 'purchasing.receive');
+    await expectForbidden(res, 'purchasing.po.receive');
   });
 });
 
@@ -187,6 +187,6 @@ describe('POST /api/v1/purchase-orders/:id/ocr — purchasing.create', () => {
       req('http://localhost/api/v1/purchase-orders/po-1', 'POST', [], { fileReference: 'img.png' }),
       ctx('po-1'),
     );
-    await expectForbidden(res, 'purchasing.create');
+    await expectForbidden(res, 'purchasing.po.create');
   });
 });

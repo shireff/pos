@@ -37,7 +37,7 @@ const CustomerListPage = lazy(() =>
   import('../features/customers/CustomerListPage').then((m) => ({ default: m.CustomerListPage })),
 );
 const SupplierListPage = lazy(() =>
-  import('../features/suppliers/SupplierListPage').then((m) => ({ default: m.SupplierListPage })),
+  import('@packages/ui-components').then((m) => ({ default: m.SupplierListPage })),
 );
 const DiscountsPage = lazy(() =>
   import('../features/discounts').then((m) => ({ default: m.DiscountsPage })),
@@ -87,11 +87,6 @@ const UsersPage = lazy(() =>
   })),
 );
 
-const ZatcaSettingsPage = lazy(() =>
-  import('../features/settings/ZatcaSettingsPage').then((m) => ({
-    default: m.ZatcaSettingsPage,
-  })),
-);
 
 const BackupRestorePage = lazy(() =>
   import('../features/backup/BackupRestorePage').then((m) => ({
@@ -492,7 +487,7 @@ export default function App() {
                 error={license.error}
               />
             </div>
-          ) : activeView === 'e-invoicing' ? <ZatcaSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
+          ) : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
             // The dashboard is the most a person may see, decided by the same
             // codes the API enforces rather than by a role list nothing filled.
             permissions.can('reports.all_branches')

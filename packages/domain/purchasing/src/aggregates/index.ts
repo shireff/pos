@@ -391,4 +391,4 @@ export class GoodsReceipt {
   }
 }
 
-export { Supplier } from './supplier.aggregate';
+export { Supplier, CASH_SUPPLIER_NAME } from './supplier.aggregate';

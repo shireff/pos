@@ -6,7 +6,7 @@ import { salesReducer, settingsReducer, usersReducer } from '@packages/ui-compon
 import inventoryReducer from './inventorySlice';
 import customersReducer from './customersSlice';
 import purchasingReducer from './purchasingSlice';
-import suppliersReducer from './suppliersSlice';
+import { suppliersReducer } from '@packages/ui-components';
 import promotionsReducer from './promotionsSlice';
 import taxRulesReducer from './taxRulesSlice';
 import priceChangesReducer from './priceChangesSlice';

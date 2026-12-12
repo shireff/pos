@@ -14,6 +14,24 @@ export {
 } from './deactivate-supplier.command';
 
 export {
+  ArchiveSupplierCommand,
+  type ArchiveSupplierInput,
+  type ArchiveSupplierResult,
+  type SupplierRemoval,
+} from './archive-supplier.command';
+
+export {
+  RestoreSupplierCommand,
+  type RestoreSupplierInput,
+} from './restore-supplier.command';
+
+export {
+  BulkArchiveSuppliersCommand,
+  type BulkArchiveSuppliersInput,
+  type BulkArchiveSuppliersResult,
+} from './bulk-archive-suppliers.command';
+
+export {
   RecordSupplierPaymentCommand,
   type RecordSupplierPaymentInput,
   type RecordSupplierPaymentResult,

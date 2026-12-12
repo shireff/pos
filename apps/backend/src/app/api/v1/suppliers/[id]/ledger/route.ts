@@ -11,7 +11,7 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    await assertSuppliersPermission(request, 'suppliers.ledger.view');
+    await assertSuppliersPermission(request, 'purchasing.supplier.view');
 
     const url = new URL(request.url);
     const companyId = getCompanyId(request);

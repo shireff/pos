@@ -1,7 +1,7 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/toolkit';
 import axios from 'axios';
-import { client } from '../api/client';
-import { ApiEndpoints, buildEndpoint } from '../api/endpoints';
+import { client } from '../platform/api-client';
+import { ApiEndpoints, buildEndpoint } from '../platform/endpoints';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -23,11 +23,31 @@ export interface Supplier {
   paymentTermsDays: number;
   currency: string;
   isActive: boolean;
+  /** The company's cash supplier: never edited, never deleted. */
+  isCash: boolean;
+  /** Kept because a purchase names it; no longer offered. */
+  isArchived: boolean;
+  archivedAt: string | null;
+  isSelectable: boolean;
   contacts: SupplierContact[];
-  balancePiasters: number;
-  onTimeRate: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What a delete actually did: removed the record, or kept it and archived it. */
+export interface SupplierRemoval {
+  outcome: 'deleted' | 'archived';
+  supplier: Supplier | null;
+}
+
+export interface SupplierInput {
+  name: { ar: string; en?: string };
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  taxId?: string | null;
+  paymentTermsDays?: number;
+  currency?: string;
 }
 
 export interface SupplierDetail extends Supplier {
@@ -85,7 +105,7 @@ const initialState: SuppliersState = {
 
 export const fetchSuppliers = createAsyncThunk<
   Supplier[],
-  { query?: string; isActive?: boolean; companyId?: string } | void,
+  { query?: string; isActive?: boolean; includeArchived?: boolean; companyId?: string } | void,
   { rejectValue: string }
 >('suppliers/fetchSuppliers', async (params, thunkAPI) => {
   try {
@@ -93,6 +113,7 @@ export const fetchSuppliers = createAsyncThunk<
     query.set('companyId', params?.companyId ?? 'company-1');
     if (params?.query) query.set('query', params.query);
     if (params?.isActive !== undefined) query.set('isActive', String(params.isActive));
+    if (params?.includeArchived) query.set('includeArchived', 'true');
     const url = `${ApiEndpoints.Suppliers}?${query.toString()}`;
     const response = await client.get(url);
     return (response.data.data ?? []) as Supplier[];
@@ -129,7 +150,7 @@ export const fetchSupplierById = createAsyncThunk<
 
 export const createSupplier = createAsyncThunk<
   Supplier,
-  { name: { ar: string; en?: string }; phone: string; companyId: string },
+  SupplierInput & { companyId: string },
   { rejectValue: string }
 >('suppliers/createSupplier', async (input, thunkAPI) => {
   try {
@@ -150,7 +171,7 @@ export const createSupplier = createAsyncThunk<
 
 export const updateSupplier = createAsyncThunk<
   Supplier,
-  { supplierId: string; updates: Partial<Supplier>; companyId?: string },
+  { supplierId: string; updates: Partial<SupplierInput>; companyId?: string },
   { rejectValue: string }
 >('suppliers/updateSupplier', async ({ supplierId, updates, companyId }, thunkAPI) => {
   try {
@@ -169,15 +190,45 @@ export const updateSupplier = createAsyncThunk<
   }
 });
 
-export const deactivateSupplier = createAsyncThunk<
-  Supplier,
+/**
+ * Deleting a supplier, which is an archive when a purchase already names it.
+ *
+ * The server decides which of the two happened and says so, because they are not
+ * the same thing to the person who pressed the button: one removes the vendor,
+ * the other takes it out of the list and keeps every purchase that names it
+ * readable.
+ */
+export const deleteSupplier = createAsyncThunk<
+  SupplierRemoval,
   { supplierId: string; companyId?: string },
   { rejectValue: string }
->('suppliers/deactivateSupplier', async ({ supplierId, companyId }, thunkAPI) => {
+>('suppliers/deleteSupplier', async ({ supplierId, companyId }, thunkAPI) => {
   try {
     const endpoint = buildEndpoint(ApiEndpoints.SupplierById, { id: supplierId });
     const response = await client.delete(endpoint, {
       params: { companyId: companyId ?? 'company-1' },
+    });
+    return response.data.data as SupplierRemoval;
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      return thunkAPI.rejectWithValue(
+        (error.response as any)?.data?.error?.message || error.message,
+      );
+    }
+    return thunkAPI.rejectWithValue('Failed to delete supplier');
+  }
+});
+
+/** Puts an archived supplier back in the list. */
+export const restoreSupplier = createAsyncThunk<
+  Supplier,
+  { supplierId: string; companyId?: string },
+  { rejectValue: string }
+>('suppliers/restoreSupplier', async ({ supplierId, companyId }, thunkAPI) => {
+  try {
+    const endpoint = buildEndpoint(ApiEndpoints.SupplierRestore, { id: supplierId });
+    const response = await client.post(endpoint, {
+      companyId: companyId ?? 'company-1',
     });
     return response.data.data as Supplier;
   } catch (error) {
@@ -186,7 +237,7 @@ export const deactivateSupplier = createAsyncThunk<
         (error.response as any)?.data?.error?.message || error.message,
       );
     }
-    return thunkAPI.rejectWithValue('Failed to deactivate supplier');
+    return thunkAPI.rejectWithValue('Failed to restore supplier');
   }
 });
 
@@ -307,7 +358,24 @@ const suppliersSlice = createSlice({
           state.selectedSupplier = { ...state.selectedSupplier, ...action.payload } as any;
         }
       })
-      .addCase(deactivateSupplier.fulfilled, (state, action) => {
+      .addCase(deleteSupplier.fulfilled, (state, action) => {
+        if (action.payload.outcome === 'deleted') {
+          // The record is gone, so it leaves the list by the id the screen sent.
+          state.suppliers = state.suppliers.filter((s) => s.id !== action.meta.arg.supplierId);
+          if (state.selectedSupplier?.id === action.meta.arg.supplierId) {
+            state.selectedSupplier = null;
+          }
+          return;
+        }
+        const archived = action.payload.supplier;
+        if (!archived) return;
+        const idx = state.suppliers.findIndex((s) => s.id === archived.id);
+        if (idx !== -1) state.suppliers[idx] = archived as any;
+        if (state.selectedSupplier?.id === archived.id) {
+          state.selectedSupplier = { ...state.selectedSupplier, ...archived } as any;
+        }
+      })
+      .addCase(restoreSupplier.fulfilled, (state, action) => {
         const idx = state.suppliers.findIndex((s) => s.id === action.payload.id);
         if (idx !== -1) state.suppliers[idx] = action.payload as any;
         if (state.selectedSupplier?.id === action.payload.id) {
@@ -318,7 +386,6 @@ const suppliersSlice = createSlice({
         if (state.selectedSupplier) {
           state.selectedSupplier = {
             ...state.selectedSupplier,
-            balancePiasters: state.selectedSupplier.balancePiasters + action.payload.ledgerEntry.amountPiasters,
             recentLedgerEntries: [action.payload.ledgerEntry, ...state.selectedSupplier.recentLedgerEntries],
           } as any;
         }
@@ -327,7 +394,6 @@ const suppliersSlice = createSlice({
         if (state.selectedSupplier) {
           state.selectedSupplier = {
             ...state.selectedSupplier,
-            balancePiasters: state.selectedSupplier.balancePiasters + action.payload.ledgerEntry.amountPiasters,
             recentLedgerEntries: [action.payload.ledgerEntry, ...state.selectedSupplier.recentLedgerEntries],
           } as any;
         }

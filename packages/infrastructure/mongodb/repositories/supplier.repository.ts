@@ -3,10 +3,6 @@ import { SupplierRepository, SupplierFilter } from '@packages/application-purcha
 import { getMongoDb } from '../src/mongo-connection';
 
 export class MongoSupplierRepository implements SupplierRepository {
-  private collection() {
-    return getMongoDb().then((db) => db.collection<any>('suppliers'));
-  }
-
   async findById(id: string, companyId: string): Promise<Supplier | null> {
     const db = await getMongoDb();
     const doc = await db.collection<any>('suppliers').findOne({ _id: id, company_id: companyId });
@@ -18,6 +14,9 @@ export class MongoSupplierRepository implements SupplierRepository {
     const db = await getMongoDb();
     const query: Record<string, unknown> = { company_id: companyId };
     if (filter?.isActive !== undefined) query.is_active = filter.isActive;
+    // Archived suppliers are kept for the purchases that name them, not offered
+    // in the list the shop picks from: hidden unless the caller asks for them.
+    if (!filter?.includeArchived) query.is_archived = { $ne: true };
     if (filter?.search) {
       const regex = new RegExp(filter.search, 'i');
       query.$or = [
@@ -41,6 +40,15 @@ export class MongoSupplierRepository implements SupplierRepository {
     return this.reconstitute(doc);
   }
 
+  async findCash(companyId: string): Promise<Supplier | null> {
+    const db = await getMongoDb();
+    const doc = await db
+      .collection<any>('suppliers')
+      .findOne({ company_id: companyId, is_cash: true });
+    if (!doc) return null;
+    return this.reconstitute(doc);
+  }
+
   async save(supplier: Supplier): Promise<void> {
     const db = await getMongoDb();
     const now = new Date();
@@ -58,6 +66,9 @@ export class MongoSupplierRepository implements SupplierRepository {
           payment_terms_days: snap.paymentTermsDays,
           currency: snap.currency,
           is_active: snap.isActive,
+          is_cash: snap.isCash,
+          is_archived: snap.isArchived,
+          archived_at: snap.archivedAt,
           contacts: snap.contacts.map((c: SupplierContact) => ({
             name: c.name,
             phone: c.phone,
@@ -74,6 +85,13 @@ export class MongoSupplierRepository implements SupplierRepository {
     );
   }
 
+  async remove(id: string, companyId: string): Promise<void> {
+    const db = await getMongoDb();
+    // The company is part of the filter, not a check after the read: a delete by
+    // id alone would remove another tenant's row if the id were ever reused.
+    await db.collection<any>('suppliers').deleteOne({ _id: id, company_id: companyId });
+  }
+
   private reconstitute(doc: any): Supplier {
     const contacts = (doc.contacts ?? []).map((c: any) =>
       SupplierContact.reconstitute({
@@ -87,13 +105,16 @@ export class MongoSupplierRepository implements SupplierRepository {
       id: doc._id.toString(),
       companyId: doc.company_id,
       name: doc.name,
-      phone: doc.phone,
+      phone: doc.phone ?? '',
       email: doc.email ?? null,
       address: doc.address ?? null,
       taxId: doc.tax_id ?? null,
       paymentTermsDays: doc.payment_terms_days ?? 0,
       currency: doc.currency ?? 'EGP',
       isActive: doc.is_active ?? true,
+      isCash: doc.is_cash ?? false,
+      isArchived: doc.is_archived ?? false,
+      archivedAt: doc.archived_at ? new Date(doc.archived_at).toISOString() : null,
       contacts,
       createdAt: doc.created_at?.toISOString() || new Date().toISOString(),
       updatedAt: doc.updated_at?.toISOString() || new Date().toISOString(),

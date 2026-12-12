@@ -12,7 +12,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    await assertPurchasingPermission(request, 'purchasing.view');
+    await assertPurchasingPermission(request, 'purchasing.po.view');
 
     const { id } = await context.params;
     const companyId = getCompanyId(request);
@@ -32,7 +32,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    await assertPurchasingPermission(request, 'purchasing.edit');
+    await assertPurchasingPermission(request, 'purchasing.po.create');
 
     const { id } = await context.params;
     const companyId = getCompanyId(request);

@@ -107,6 +107,8 @@ export enum ApiEndpoints {
   SupplierCreditNotes = '/api/v1/suppliers/:id/credit-notes',
   SupplierPerformance = '/api/v1/suppliers/:id/performance',
   SupplierPriceHistory = '/api/v1/suppliers/:id/price-history',
+  SupplierRestore = '/api/v1/suppliers/:id/restore',
+  SupplierBulkArchive = '/api/v1/suppliers/bulk-archive',
 
   // ── Reports ──────────────────────────────────────────────────
   ReportsDailySales = '/api/v1/reports/daily-sales',

@@ -181,5 +181,14 @@ export type { InvoicePreviewOptions } from './printing/preview';
 /* Screens: one implementation per domain, rendered by every shell. */
 export { PosScreen } from './screens/pos/PosScreen';
 export { ReturnsScreen, returnableQuantity } from './screens/returns/ReturnsScreen';
-export { salesReducer, settingsReducer, usersReducer, useSharedSelector, useSharedDispatch } from './store';
+export { SupplierListPage } from './screens/suppliers/SupplierListPage';
+export { SupplierProfilePage } from './screens/suppliers/SupplierProfilePage';
+export {
+  salesReducer,
+  settingsReducer,
+  suppliersReducer,
+  usersReducer,
+  useSharedSelector,
+  useSharedDispatch,
+} from './store';
 export type { SharedRootState, SharedDispatch } from './store';

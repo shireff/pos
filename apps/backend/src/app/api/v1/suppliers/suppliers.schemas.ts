@@ -61,8 +61,21 @@ export const ApplySupplierCreditNoteSchema = z.object({
 export const SearchSuppliersSchema = z.object({
   query: z.string().optional(),
   isActive: z.boolean().optional(),
+  /** Ask for the suppliers archived because a purchase names them. */
+  includeArchived: z.boolean().optional(),
   limit: z.number().int().positive().optional(),
   offset: z.number().int().nonnegative().optional(),
+});
+
+/**
+ * Deleting several suppliers at once.
+ *
+ * The ids are validated as ids rather than trusted as a list of anything: a bulk
+ * request that reached the database with an empty string in it would delete the
+ * supplier whose id happens to be empty, which is no supplier at all.
+ */
+export const BulkArchiveSuppliersSchema = z.object({
+  supplierIds: z.array(z.string().min(1)).min(1, 'At least one supplier is required'),
 });
 
 export type CreateSupplierInput = z.infer<typeof CreateSupplierSchema>;
@@ -70,3 +83,4 @@ export type UpdateSupplierInput = z.infer<typeof UpdateSupplierSchema>;
 export type RecordSupplierPaymentInput = z.infer<typeof RecordSupplierPaymentSchema>;
 export type ApplySupplierCreditNoteInput = z.infer<typeof ApplySupplierCreditNoteSchema>;
 export type SearchSuppliersInput = z.infer<typeof SearchSuppliersSchema>;
+export type BulkArchiveSuppliersInput = z.infer<typeof BulkArchiveSuppliersSchema>;

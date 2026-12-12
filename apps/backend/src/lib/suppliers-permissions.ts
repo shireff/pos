@@ -2,6 +2,21 @@ import { NextRequest } from 'next/server';
 import { ForbiddenError } from './errors';
 import { getAuthContext } from './auth';
 
+/**
+ * The supplier routes check the permission codes the tenant catalogue actually
+ * contains: `purchasing.supplier.view` to read a supplier, and
+ * `purchasing.supplier.manage` to add, edit, archive or restore one.
+ *
+ * They used to check `suppliers.view`, `suppliers.create`, `suppliers.edit`,
+ * `suppliers.ledger.*` and `suppliers.performance.view`, none of which exists in
+ * ALL_PERMISSION_CODES: no role could hold them, so every supplier endpoint
+ * answered 403 to every user, the Owner included. A code nothing grants is not a
+ * permission, it is a locked door with no key.
+ *
+ * The two purchasing codes are the ones the Permission Matrix gives the Owner and
+ * the Company Administrator, and neither is granted to a Cashier: adding a vendor
+ * is a back-office decision, not something a till does.
+ */
 export async function assertSuppliersPermission(
   request: NextRequest,
   requiredPermission: string,

@@ -16,7 +16,7 @@ import { serializePurchaseOrder } from './serialize';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    await assertPurchasingPermission(request, 'purchasing.view');
+    await assertPurchasingPermission(request, 'purchasing.po.view');
 
     const url = new URL(request.url);
     const companyId = getCompanyId(request);
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    await assertPurchasingPermission(request, 'purchasing.create');
+    await assertPurchasingPermission(request, 'purchasing.po.create');
 
     const body: unknown = await request.json();
     const parsed = CreatePurchaseOrderSchema.safeParse(body);

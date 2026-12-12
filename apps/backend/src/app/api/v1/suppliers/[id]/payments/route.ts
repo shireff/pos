@@ -15,7 +15,7 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    await assertSuppliersPermission(request, 'suppliers.ledger.record');
+    await assertSuppliersPermission(request, 'purchasing.supplier.manage');
     const companyId = getCompanyId(request);
 
     const body: unknown = await request.json();

@@ -43,6 +43,9 @@ const ar: Dict = {
   'errors.unexpected': 'حدث خطأ غير متوقع. يرجى المحاولة لاحقاً.',
   'errors.invalidRequest': 'طلب غير صالح: {message}',
   'errors.permissionDenied': 'تم رفض الإذن. المطلوب: {permission}',
+  'errors.supplierIsSystem': 'المورد النقدي مورد النظام: لا يمكن تعديله أو حذفه.',
+  'errors.supplierArchived': 'هذا المورد مؤرشف. استعده أولاً للتعديل عليه.',
+  'errors.supplierPhoneTaken': 'يوجد مورد آخر بنفس رقم الهاتف {phone}.',
   'errors.validation': 'فشل التحقق من صحة البيانات.',
 
   // Auth
@@ -192,6 +195,9 @@ const en: Dict = {
   'errors.unexpected': 'An unexpected error occurred. Please try again later.',
   'errors.invalidRequest': 'Invalid request: {message}',
   'errors.permissionDenied': 'Permission denied. Required: {permission}',
+  'errors.supplierIsSystem': 'The cash supplier is a system supplier: it cannot be edited or deleted.',
+  'errors.supplierArchived': 'This supplier is archived. Restore it before changing it.',
+  'errors.supplierPhoneTaken': 'Another supplier already uses the phone number {phone}.',
   'errors.validation': 'Validation failed.',
 
   // Auth

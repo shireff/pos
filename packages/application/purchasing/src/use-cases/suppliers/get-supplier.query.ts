@@ -1,4 +1,4 @@
-import { Supplier } from '@packages/domain-purchasing';
+import { Supplier, SupplierNotFoundError } from '@packages/domain-purchasing';
 import {
   SupplierLedgerEntryRepository,
   SupplierPriceHistoryRepository,
@@ -26,7 +26,7 @@ export class GetSupplierQuery {
   async execute(input: GetSupplierInput): Promise<GetSupplierResult> {
     const supplier = await this.repo.findById(input.supplierId, input.companyId);
     if (!supplier) {
-      throw new Error('Supplier not found');
+      throw new SupplierNotFoundError(input.supplierId);
     }
 
     const recentLedgerEntries = await this.ledgerRepo.findBySupplier(

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CreateSupplierCommand, type CreateSupplierInput } from './index';
-import { Supplier } from '@packages/domain-purchasing';
+import { Supplier, SupplierPhoneTakenError } from '@packages/domain-purchasing';
 
 describe('CreateSupplierCommand', () => {
   it('creates supplier when phone is unique', async () => {
@@ -41,7 +41,7 @@ describe('CreateSupplierCommand', () => {
       phone: '+201000000000',
     };
 
-    await expect(command.execute(input)).rejects.toThrow('Supplier with this phone number already exists');
+    await expect(command.execute(input)).rejects.toThrow(SupplierPhoneTakenError);
     expect(mockRepo.save).not.toHaveBeenCalled();
   });
 });

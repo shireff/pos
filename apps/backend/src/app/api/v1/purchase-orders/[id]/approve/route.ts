@@ -11,7 +11,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    await assertPurchasingPermission(request, 'purchasing.approve');
+    await assertPurchasingPermission(request, 'purchasing.po.approve');
 
     const { id } = await context.params;
     const companyId = getCompanyId(request);

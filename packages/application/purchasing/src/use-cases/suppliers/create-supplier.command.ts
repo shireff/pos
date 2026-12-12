@@ -1,4 +1,4 @@
-import { Supplier, SupplierContact } from '@packages/domain-purchasing';
+import { Supplier, SupplierContact, SupplierPhoneTakenError } from '@packages/domain-purchasing';
 import { SupplierRepository } from '../../ports';
 
 export interface CreateSupplierInput {
@@ -19,7 +19,7 @@ export class CreateSupplierCommand {
   async execute(input: CreateSupplierInput): Promise<Supplier> {
     const existing = await this.repo.findByPhone(input.phone, input.companyId);
     if (existing) {
-      throw new Error('Supplier with this phone number already exists');
+      throw new SupplierPhoneTakenError(input.phone, existing.isArchived);
     }
 
     const contacts = (input.contacts ?? []).map((c) =>

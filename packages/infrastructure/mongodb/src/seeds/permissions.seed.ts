@@ -56,6 +56,7 @@ export const permissionCodes = [
   // Purchasing & Suppliers
   'purchasing.supplier.view',
   'purchasing.supplier.manage',
+  'purchasing.po.view',
   'purchasing.po.create',
   'purchasing.po.approve',
   'purchasing.po.receive',

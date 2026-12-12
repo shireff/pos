@@ -12,13 +12,16 @@
         "en": { "bsonType": "string" }
       }
     },
-    "phone": { "bsonType": "string", "minLength": 1 },
-    "email": { "bsonType": "string" },
-    "address": { "bsonType": "string" },
-    "tax_id": { "bsonType": "string" },
+    "phone": { "bsonType": "string" },
+    "email": { "bsonType": ["string", "null"] },
+    "address": { "bsonType": ["string", "null"] },
+    "tax_id": { "bsonType": ["string", "null"] },
     "payment_terms_days": { "bsonType": "int", "minimum": 0 },
     "currency": { "bsonType": "string", "minLength": 3, "maxLength": 3 },
     "is_active": { "bsonType": "bool" },
+    "is_cash": { "bsonType": "bool" },
+    "is_archived": { "bsonType": "bool" },
+    "archived_at": { "bsonType": ["date", "null"] },
     "contacts": {
       "bsonType": "array",
       "items": {
