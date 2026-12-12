@@ -80,16 +80,26 @@ describe('the CSR', () => {
     expect(output).toContain('DirName');
   });
 
-  it('declares the certificate template, basic constraints and key usage', () => {
+  it('carries exactly the two extensions ZATCA’s own configuration requests', () => {
     const { directory } = build();
     const output = execFileSync('openssl', ['req', '-in', join(directory, 'request.csr'), '-noout', '-text'], {
       encoding: 'utf8',
     });
     expect(output).toContain('PREZATCA-Code-Signing');
-    expect(output).toContain('CA:FALSE');
-    expect(output).toContain('Digital Signature');
-    expect(output).toContain('Non Repudiation');
-    expect(output).toContain('Key Encipherment');
+    expect(output).toContain('Subject Alternative Name');
+    // basicConstraints and keyUsage belong on the certificate the CA issues, not
+    // on the request: ZATCA's OpenSSL template puts them in [v3_req], which the
+    // CA applies, and its gateway refuses a request that carries them itself.
+    expect(output).not.toContain('CA:FALSE');
+    expect(output).not.toContain('Key Usage');
+  });
+
+  it('asks for the certificate template before the subject alternative name, as ZATCA’s config does', () => {
+    const { directory } = build();
+    const output = execFileSync('openssl', ['req', '-in', join(directory, 'request.csr'), '-noout', '-text'], {
+      encoding: 'utf8',
+    });
+    expect(output.indexOf('1.3.6.1.4.1.311.20.2')).toBeLessThan(output.indexOf('Subject Alternative Name'));
   });
 
   it('names the production template when the tenant is going live', () => {

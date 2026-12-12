@@ -146,7 +146,19 @@ export interface BuyerRequirementContext {
    * rather than at submission.
    */
   readonly sellerTaxNumber?: string | null;
+  /**
+   * The VAT exemption the invoice is issued under, when it carries one.
+   *
+   * BR-KSA-49: an invoice with VATEX-SA-EDU (private education) or VATEX-SA-HEA
+   * (private healthcare) must identify the buyer by national ID, scheme NAT,
+   * whether or not the buyer holds a VAT number. The exemption narrows the
+   * buyer's identity rather than relaxing it.
+   */
+  readonly exemptionReason?: string | null;
 }
+
+/** The exemption reasons that narrow the buyer's identification to a national ID. */
+export const NATIONAL_ID_EXEMPTIONS: readonly string[] = ['VATEX-SA-EDU', 'VATEX-SA-HEA'];
 
 /** True when this kind of document has to name the buyer. */
 export function requiresBuyerIdentity(kind: InvoiceKind): boolean {
@@ -276,6 +288,18 @@ export function buyerIdentityProblems(
           'A standard tax invoice in Saudi Arabia needs the buyer’s VAT number, or a commercial register number or national ID when the buyer is not VAT registered.',
       });
     }
+  }
+
+  if (
+    context.market !== 'EG' &&
+    context.exemptionReason &&
+    NATIONAL_ID_EXEMPTIONS.includes(context.exemptionReason) &&
+    !nationalId
+  ) {
+    problems.push({
+      field: 'nationalId',
+      message: `An invoice under ${context.exemptionReason} must identify the buyer by national ID: ZATCA requires it with scheme NAT (BR-KSA-49).`,
+    });
   }
 
   problems.push(...addressProblems(buyer?.address, context.market));

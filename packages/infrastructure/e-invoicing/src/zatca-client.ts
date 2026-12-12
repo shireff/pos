@@ -21,8 +21,12 @@ import type { ZatcaEnvironment } from '@packages/domain-e-invoicing';
 
 /** Where each environment answers. */
 export const ZATCA_BASE_URLS: Readonly<Record<ZatcaEnvironment, string>> = {
-  // The developer portal answers on its own host, not under gw-fatoora.
-  sandbox: 'https://gw-api-gov.gazt.gov.sa/e-invoicing/developer-portal',
+  // The host ZATCA's Developer Portal Manual prints for the sandbox
+  // (gw-api-gov.gazt.gov.sa) does not resolve; this is the one that answers. It
+  // was found by probing, and the gateway's reply there is a business error
+  // ("Invalid Request"), not a routing failure, which is how we know the path is
+  // real. See docs/Zatca.md §12.
+  sandbox: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal',
   simulation: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation',
   production: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core',
 };

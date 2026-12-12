@@ -52,6 +52,7 @@ import { DiscountEngine, CartContext } from '@packages/domain-promotions';
 import {
   TaxRuleSet,
   TaxCalculationService,
+  NATIONAL_ID_EXEMPTIONS,
   buyerIdentityProblems,
   normaliseBuyerIdentity,
   requiresBuyerIdentity,
@@ -437,6 +438,25 @@ export class CreateSaleCommand {
         lineTaxes = resolved.map((line) => line.taxPiasters);
         lineTreatments = resolved.map((line) => line.treatment);
         lineExemptionCodes = resolved.map((line) => line.exemptionCode);
+      }
+    }
+
+    // BR-KSA-49: the exemption decides the buyer's identification, so it is
+    // checked once the lines have been taxed and the exemption code is known.
+    // A private education or healthcare invoice needs the buyer's national ID,
+    // even when the buyer holds a VAT number.
+    if (requiresBuyerIdentity(invoiceKind) && Array.isArray(lineExemptionCodes)) {
+      const narrowing = lineExemptionCodes.find(
+        (code) => typeof code === 'string' && NATIONAL_ID_EXEMPTIONS.includes(code),
+      );
+      if (narrowing) {
+        const problems = buyerIdentityProblems(buyer, {
+          market: input.market ?? 'EG',
+          kind: invoiceKind,
+          sellerTaxNumber: input.sellerTaxNumber ?? null,
+          exemptionReason: narrowing,
+        });
+        if (problems.length > 0) throw new BuyerIdentityIncompleteError(problems);
       }
     }
 

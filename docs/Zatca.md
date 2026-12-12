@@ -579,3 +579,14 @@ The token and the secret are stored per branch and never leave the server: no
 route returns them, nothing logs them, and the evidence file records that the
 compliance certificate was used and nothing about its value. The OTP is used once
 and never stored.
+
+### 12.3 The sandbox host
+
+ZATCA's Developer Portal Manual prints `gw-api-gov.gazt.gov.sa` for the sandbox.
+That name does not resolve. The host that answers is
+`gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal`, and its reply to a
+`POST /compliance` is a business error (`Invalid Request`), which is how the path
+was confirmed to exist rather than being a routing fault.
+
+The manual's name is kept in this note rather than in the constant, because a base
+URL that does not resolve fails in a way that looks like a rejected request.

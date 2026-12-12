@@ -163,13 +163,15 @@ export function buildCsr(
     [CSR_OIDS.businessCategory, utf8(subject.businessCategory)],
   ]);
 
+  // Exactly the two extensions ZATCA's own OpenSSL configuration puts in the
+  // request, in its order: the certificate template first, then the subject
+  // alternative name. basicConstraints and keyUsage belong on the certificate the
+  // CA issues, not on the request; the gateway refuses a request carrying them
+  // with a bare Invalid-CSR and no hint.
   const extensions = sequence(
+    extension(CSR_OIDS.certificateTemplateName, printable(subject.templateName)),
     // dirName is a GeneralName with tag [4], explicitly tagged around the Name.
     extension(CSR_OIDS.subjectAltName, sequence(context(4, alternativeName))),
-    extension(CSR_OIDS.certificateTemplateName, printable(subject.templateName)),
-    extension(CSR_OIDS.basicConstraints, sequence()),
-    // digitalSignature, nonRepudiation, keyEncipherment
-    extension(CSR_OIDS.keyUsage, bitString(Uint8Array.of(0xe0), 5)),
   );
 
   const extensionRequest = sequence(encodeOid(CSR_OIDS.extensionRequest), set(extensions));
