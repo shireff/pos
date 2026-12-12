@@ -29,3 +29,13 @@ export type ShiftStatus = 'open' | 'closed';
 export type PaymentTransactionStatus = 'pending' | 'completed' | 'failed' | 'refunded' | 'partially_refunded';
 
 export { SplitTender, type TenderInput } from './split-tender.vo';
+export {
+  TENDER_ORDER,
+  TENDER_TYPES,
+  DEFAULT_TENDERS,
+  DEFAULT_ENABLED_TENDER_TYPES,
+  isTenderType,
+  normalizeTenderTypes,
+  enabledTendersFrom,
+  resolveEnabledTenderTypes,
+} from './enabled-tender-types';

@@ -1,5 +1,6 @@
 import type { Db } from 'mongodb';
 import type { CompanyProfile } from '@packages/ui-components';
+import { enabledTendersFrom } from '@packages/ui-components';
 import { logger } from '@packages/shared-kernel';
 
 /**
@@ -18,6 +19,7 @@ interface CompanyRow {
   default_currency?: string;
   default_language?: string;
   timezone?: string;
+  enabled_tender_types?: unknown;
 }
 
 export async function readCompanyProfile(db: Db): Promise<CompanyProfile | null> {
@@ -38,6 +40,7 @@ export async function readCompanyProfile(db: Db): Promise<CompanyProfile | null>
     currencyCode,
     locale: row.default_language === 'en' ? 'en' : 'ar',
     timezone: row.timezone?.trim() || 'Africa/Cairo',
+    enabledTenderTypes: enabledTendersFrom(row),
   };
 }
 

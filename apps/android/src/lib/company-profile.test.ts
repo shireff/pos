@@ -63,6 +63,7 @@ describe('the cached company row', () => {
       currencyCode: 'SAR',
       locale: 'en',
       timezone: 'Asia/Riyadh',
+      enabledTenderTypes: ['cash', 'card'],
     });
 
     const row = await module.readLocalCompanyRow();
@@ -71,6 +72,7 @@ describe('the cached company row', () => {
       default_currency: 'SAR',
       default_language: 'en',
       timezone: 'Asia/Riyadh',
+      enabled_tender_types: ['cash', 'card'],
     });
     // The shared reader is what parses this; it must find snake_case on the wire.
     expect(JSON.parse(store.get(STORAGE_KEY) ?? '{}')).toHaveProperty('default_currency', 'SAR');
@@ -126,6 +128,7 @@ describe('the cached company row', () => {
       currencyCode: 'EGP',
       locale: 'ar',
       timezone: 'Africa/Cairo',
+      enabledTenderTypes: ['cash', 'card'],
     });
 
     expect(stored.get(STORAGE_KEY)).toContain('company-9');
@@ -143,6 +146,7 @@ describe('the cached company row', () => {
       currencyCode: 'SAR',
       locale: 'ar',
       timezone: 'Asia/Riyadh',
+      enabledTenderTypes: ['cash', 'card'],
     });
     await module.forgetCompanyRow();
 

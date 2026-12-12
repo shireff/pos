@@ -23,6 +23,7 @@ export type PlatformAdminActionCode =
   | 'setting_changed'
   | 'user_created'
   | 'user_role_changed'
+  | 'tender_types_changed'
   | 'admin_login'
   | 'admin_logout'
   | 'admin_login_failed'

@@ -1,4 +1,9 @@
 import type { TenderType } from '@packages/domain-sales';
+import {
+  DEFAULT_TENDERS as SHARED_DEFAULT_TENDERS,
+  TENDER_ORDER as SHARED_TENDER_ORDER,
+  enabledTendersFrom as readEnabledTenders,
+} from '@packages/domain-sales';
 
 /**
  * Which payment methods this shop takes.
@@ -15,6 +20,10 @@ import type { TenderType } from '@packages/domain-sales';
  * - a value the sales model does not know is dropped rather than rendered: a
  *   button that posts an unknown tender would fail at the server, in front of
  *   the customer.
+ *
+ * The catalogue and the fallback live in the sales domain, because the API that
+ * writes the field validates against the same list. This module is the till's
+ * face on it, so there is one list and not two.
  */
 
 /**
@@ -22,27 +31,10 @@ import type { TenderType } from '@packages/domain-sales';
  * wallets, then the slower ones. Filtering keeps this order, so a shop with
  * everything enabled sees the same grid it saw yesterday.
  */
-export const TENDER_ORDER: readonly TenderType[] = [
-  'cash',
-  'card',
-  'vodafone_cash',
-  'orange_cash',
-  'etisalat_cash',
-  'we_pay',
-  'instapay',
-  'bank_transfer',
-  'customer_credit',
-  'store_credit',
-];
+export const TENDER_ORDER: readonly TenderType[] = SHARED_TENDER_ORDER;
 
 /** What a shop takes when its record says nothing. */
-export const DEFAULT_TENDERS: readonly TenderType[] = ['cash', 'card'];
-
-const KNOWN = new Set<string>(TENDER_ORDER);
-
-function isTenderType(value: unknown): value is TenderType {
-  return typeof value === 'string' && KNOWN.has(value);
-}
+export const DEFAULT_TENDERS: readonly TenderType[] = SHARED_DEFAULT_TENDERS;
 
 /**
  * Reads the list off a company document, whichever spelling it carries.
@@ -52,20 +44,7 @@ function isTenderType(value: unknown): value is TenderType {
  * spellings are accepted and a missing one is simply the default.
  */
 export function enabledTendersFrom(company: unknown): TenderType[] {
-  if (!company || typeof company !== 'object') return [...DEFAULT_TENDERS];
-  const record = company as Record<string, unknown>;
-  const raw = record.enabledTenderTypes ?? record.enabled_tender_types;
-  if (!Array.isArray(raw)) return [...DEFAULT_TENDERS];
-
-  const wanted = new Set<TenderType>();
-  for (const value of raw) if (isTenderType(value)) wanted.add(value);
-
-  // An empty or entirely unknown list would leave the counter unable to take
-  // money at all, which is a dead end for the cashier and the customer: fall
-  // back to the default rather than render an empty grid.
-  if (wanted.size === 0) return [...DEFAULT_TENDERS];
-
-  return TENDER_ORDER.filter((tender) => wanted.has(tender));
+  return readEnabledTenders(company);
 }
 
 /** The tenders this shop takes that this person is also allowed to record. */

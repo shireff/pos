@@ -49,6 +49,10 @@ export const COMPANY_SETTING_FIELDS = [
   'default_language',
   'timezone',
   'eta_enabled',
+  // Which payment methods the shop may offer. The platform sets it per client and
+  // the till reads it from its own copy of this row, so it replicates with the
+  // currency and the language.
+  'enabled_tender_types',
 ] as const;
 
 export type CompanySettingField = (typeof COMPANY_SETTING_FIELDS)[number];

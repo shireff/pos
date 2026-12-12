@@ -122,3 +122,11 @@ td select { min-width: 180px; }
 /* The language switch: one control, the product's two languages. */
 .lang-switch { display: flex; gap: 2px; margin-inline-start: 12px; }
 .lang-switch button { min-width: 0; }
+
+/* One switch per payment method, in a grid so ten of them stay readable. */
+.tender-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}

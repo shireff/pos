@@ -24,7 +24,12 @@ describe('reading the company row locally', () => {
 
     expect(read).toEqual({
       status: 'ok',
-      profile: { companyId: 'company-7', currencyCode: 'SAR', locale: 'en', timezone: 'Asia/Riyadh' },
+      profile: {
+        companyId: 'company-7',
+        currencyCode: 'SAR',
+        locale: 'en',
+        timezone: 'Asia/Riyadh',
+      },
     });
   });
 

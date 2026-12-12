@@ -50,6 +50,10 @@ import { GET as getPrinting, PATCH as setPrinting } from './clients/[companyId]/
 import { GET as getHealth } from './clients/[companyId]/health/route';
 import { GET as listClientUsers, POST as createClientUser } from './clients/[companyId]/users/route';
 import { PATCH as changeClientUserRole } from './clients/[companyId]/users/[userId]/route';
+import {
+  GET as getTenderTypes,
+  PATCH as setTenderTypes,
+} from './clients/[companyId]/tender-types/route';
 
 type Handler = (
   request: NextRequest,
@@ -157,6 +161,19 @@ const ENDPOINTS: Endpoint[] = [
     path: '/api/platform-admin/clients/company-1/users/user-1',
     body: { roleId: 'r', reason: 'x' },
     call: changeClientUserRole as unknown as Handler,
+  },
+  {
+    name: 'get client payment methods',
+    method: 'GET',
+    path: '/api/platform-admin/clients/company-1/tender-types',
+    call: getTenderTypes as unknown as Handler,
+  },
+  {
+    name: 'set client payment methods',
+    method: 'PATCH',
+    path: '/api/platform-admin/clients/company-1/tender-types',
+    body: { tenderTypes: ['cash'], reason: 'x' },
+    call: setTenderTypes as unknown as Handler,
   },
   {
     name: 'get client health',

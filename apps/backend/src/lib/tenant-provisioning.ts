@@ -1,3 +1,4 @@
+import { DEFAULT_TENDERS } from '@packages/domain-sales';
 import { Identifier } from '@packages/shared-kernel';
 import type { TenantProvisioningPorts } from '@packages/application-identity';
 import { Branch, Company, Role, User, UserBranchRole } from '@packages/domain-identity';
@@ -40,6 +41,9 @@ export class MongoTenantProvisioning implements TenantProvisioningPorts {
       default_language: company.defaultLanguage,
       timezone: company.timezone,
       eta_enabled: company.etaEnabled,
+      // A new shop takes cash and card until the platform says otherwise. The
+      // same pair the migration backfilled, from the same constant the till reads.
+      enabled_tender_types: [...DEFAULT_TENDERS],
       // No logo_url: the companies validator (migration 030) refuses properties it
       // does not declare, and nothing in the product reads a stored logo yet.
       is_deleted: false,

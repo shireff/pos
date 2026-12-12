@@ -228,6 +228,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '057_accounting_schema',
     note: 'The books: accounts (the chart of accounts), journal_entries (append-only double entry), vouchers (سندات قبض وصرف), expense_categories, and the counters that hand out entry and voucher numbers.',
   },
+  {
+    name: '058_company_enabled_tender_types',
+    note: "Declares companies.enabled_tender_types, the payment methods the platform lets a client offer, and gives every existing company cash and card so a shop that was taking money before the field existed keeps taking it.",
+  },
 ];
 
 /**

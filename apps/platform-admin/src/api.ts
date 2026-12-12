@@ -187,6 +187,21 @@ export async function setPosLimits(
   return data.data as { posTerminals: ClientView['posTerminals']; changed: boolean };
 }
 
+export interface TenderTypesView {
+  tenderTypes: string[];
+  catalogue: string[];
+}
+
+export async function getTenderTypes(companyId: string): Promise<TenderTypesView> {
+  const { data } = await http.get(`${PREFIX}/clients/${companyId}/tender-types`);
+  return data.data as TenderTypesView;
+}
+
+export async function setTenderTypes(companyId: string, body: { tenderTypes: string[]; reason: string }) {
+  const { data } = await http.patch(`${PREFIX}/clients/${companyId}/tender-types`, body);
+  return data.data as { tenderTypes: string[]; changed: boolean };
+}
+
 export async function getPrinting(companyId: string): Promise<PrintSettingsSection> {
   const { data } = await http.get(`${PREFIX}/clients/${companyId}/printing`);
   return data.data.printing as PrintSettingsSection;

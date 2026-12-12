@@ -9,6 +9,7 @@ import {
   getClientSettings,
   getHealth,
   getPrinting,
+  getTenderTypes,
   setClientSetting,
   listClients,
   listClientUsers,
@@ -17,6 +18,7 @@ import {
   restoreClientBackup,
   revokeLicense,
   setPosLimits,
+  setTenderTypes,
   suspendLicense,
   toApiError,
   triggerClientBackup,
@@ -350,6 +352,14 @@ function ClientDetail({ companyId, onBack }: { companyId: string; onBack: () => 
         <PosLimitsCard client={client} onSaved={(message) => { setNotice(message); void reload(); }} />
 
         <UsersCard companyId={client.companyId} />
+
+        <TenderTypesCard
+          companyId={client.companyId}
+          onSaved={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
 
         <SettingsCard
           companyId={client.companyId}
@@ -689,6 +699,111 @@ function PosLimitsCard({ client, onSaved }: { client: ClientView; onSaved: (mess
  * separation is the whole point: the commercial decision stays with the
  * vendor and the shop's decision stays with the shop.
  */
+/**
+ * Which payment methods this client may offer.
+ *
+ * The platform decides it, the shop cannot widen it for itself, and the till
+ * shows exactly these. Each method is a plain tender: the sale records it as the
+ * way it was paid and nothing else — no provider call, no verification, which is
+ * what the owner asked for.
+ *
+ * Cash and card are on for a client that has never been configured. Turning one
+ * off here removes it from that shop's till the next time it syncs.
+ */
+function TenderTypesCard({
+  companyId,
+  onSaved,
+}: {
+  companyId: string;
+  onSaved: (message: string) => void;
+}) {
+  const { t } = useLocale();
+  const [catalogue, setCatalogue] = useState<string[]>([]);
+  const [enabled, setEnabled] = useState<string[]>([]);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let stopped = false;
+    void (async () => {
+      try {
+        const view = await getTenderTypes(companyId);
+        if (stopped) return;
+        setCatalogue(view.catalogue);
+        setEnabled(view.tenderTypes);
+      } catch (caught) {
+        if (!stopped) setError(toApiError(caught));
+      } finally {
+        if (!stopped) setLoading(false);
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [companyId]);
+
+  const toggle = (tender: string, on: boolean) => {
+    setEnabled((current) =>
+      on ? [...current, tender] : current.filter((candidate) => candidate !== tender),
+    );
+  };
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await setTenderTypes(companyId, { tenderTypes: enabled, reason });
+      setReason('');
+      onSaved(
+        result.changed
+          ? t('admin.tender.saved', { count: result.tenderTypes.length })
+          : t('admin.tender.noChange'),
+      );
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="card" onSubmit={save}>
+      <h3>{t('admin.tender.title')}</h3>
+      <p className="muted small">{t('admin.tender.description')}</p>
+      {loading && <p className="muted small">{t('admin.tender.loading')}</p>}
+      <div className="tender-list">
+        {catalogue.map((tender) => (
+          <label key={tender} className="checkbox">
+            <input
+              type="checkbox"
+              checked={enabled.includes(tender)}
+              onChange={(event) => toggle(tender, event.target.checked)}
+            />
+            {t(`admin.tender.${tender}`)}
+          </label>
+        ))}
+      </div>
+      <label htmlFor="tender-reason">{t('admin.tender.reason')}</label>
+      <input
+        id="tender-reason"
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+      />
+      {error && (
+        <p className="error">
+          {error.message} <code>{error.code}</code>
+        </p>
+      )}
+      <button type="submit" disabled={busy || enabled.length === 0}>
+        {busy ? t('admin.tender.saving') : t('admin.tender.save')}
+      </button>
+    </form>
+  );
+}
+
 function SettingsCard({
   companyId,
   onSaved,

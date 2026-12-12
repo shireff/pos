@@ -30,6 +30,7 @@ export interface LocalCompanyRow {
   default_currency: string;
   default_language: string;
   timezone: string;
+  enabled_tender_types?: string[];
 }
 
 async function preferences(): Promise<typeof import('@capacitor/preferences') | null> {
@@ -104,6 +105,7 @@ export async function rememberCompanyRow(profile: CompanyProfile): Promise<void>
     default_currency: profile.currencyCode,
     default_language: profile.locale,
     timezone: profile.timezone,
+    enabled_tender_types: [...profile.enabledTenderTypes],
   };
   await writeRaw(JSON.stringify(row));
 }

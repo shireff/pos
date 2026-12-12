@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCompanyId } from '../../../../lib/auth';
 import { handleApiError } from '../../../../lib/errors';
 import { getMongoDb } from '../../../../lib/cloud-db';
+import { enabledTendersFrom } from '@packages/domain-sales';
 
 /**
  * GET /api/v1/company-profile — the company's own settings, for the screens.
@@ -29,6 +30,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         currencyCode,
         locale: row.default_language === 'en' ? 'en' : 'ar',
         timezone: typeof row.timezone === 'string' ? row.timezone : null,
+        // The methods this shop may offer. A row without the field reads as cash
+        // and card, the same default the till applies offline.
+        enabledTenderTypes: enabledTendersFrom(row),
       },
     });
   } catch (error) {
