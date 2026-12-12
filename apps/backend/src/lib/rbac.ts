@@ -3,6 +3,7 @@ import { Db } from 'mongodb';
 import { ForbiddenError, UnauthorizedError } from './errors';
 import { getMongoDb } from './cloud-db';
 import { t } from './i18n';
+import { verifyTenantAccessToken } from './token';
 
 export interface AuthenticatedRequest extends NextRequest {
   userId?: string;
@@ -171,16 +172,10 @@ export function parseAccessToken(request: NextRequest): {
   }
 
   const token = authHeader.slice(7);
-  let payload: JwtPayload;
+  const payload = verifyTenantAccessToken(token);
 
-  try {
-    payload = decodeJwtPayload(token);
-  } catch {
+  if (!payload) {
     throw new UnauthorizedError(t('auth.expiredToken', undefined, request));
-  }
-
-  if (!payload.userId || !payload.companyId) {
-    throw new UnauthorizedError(t('auth.tokenPayloadInvalid', undefined, request));
   }
 
   return {

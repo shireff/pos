@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { UnauthorizedError } from './errors';
 import { t } from './i18n';
+import { verifyTenantAccessToken } from './token';
 
 export interface AuthContext {
   userId: string;
@@ -17,19 +18,16 @@ export function getAuthContext(request: NextRequest): AuthContext {
     throw new UnauthorizedError(t('auth.missingToken', undefined, request));
   }
 
-  if (!token.startsWith('ey')) {
+  // Signature, expiry and audience are all verified here. Decoding the payload
+  // without verifying it would accept any token a caller can write by hand.
+  const payload = verifyTenantAccessToken(token);
+  if (!payload) {
     throw new UnauthorizedError(t('auth.invalidToken', undefined, request));
   }
 
-  const parts = token.split('.');
-  if (parts.length !== 3) {
-    throw new UnauthorizedError(t('auth.invalidToken', undefined, request));
-  }
-
-  try {
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as AuthContext;
-    return payload;
-  } catch {
-    throw new UnauthorizedError(t('auth.invalidToken', undefined, request));
-  }
+  return {
+    userId: payload.userId,
+    companyId: payload.companyId,
+    branchRoles: payload.branchRoles,
+  };
 }

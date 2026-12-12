@@ -6,6 +6,51 @@ const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-production-mi
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60; // 15 min
 const REFRESH_TOKEN_BYTES = 32;
 
+/** The audience claim reserved for the Platform Admin realm (Security.md §11.1). */
+const PLATFORM_ADMIN_AUDIENCE = 'platform-admin';
+
+export interface TenantTokenPayload {
+  userId: string;
+  companyId: string;
+  branchRoles: string[];
+  branchId?: string;
+  role?: string;
+}
+
+/**
+ * Verifies a tenant access token and returns its payload, or null.
+ *
+ * A token is only a tenant token when its HS256 signature verifies against the
+ * tenant signing key, it has not expired, and it does not carry the
+ * platform-admin audience. Decoding a JWT without verifying it would let any
+ * caller mint their own session (Security.md §2.3, §11.1).
+ */
+export function verifyTenantAccessToken(token: string): TenantTokenPayload | null {
+  try {
+    const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as Record<
+      string,
+      unknown
+    >;
+
+    // Realm separation: a platform-admin token is never a tenant token.
+    if (payload.aud === PLATFORM_ADMIN_AUDIENCE) return null;
+
+    if (typeof payload.userId !== 'string' || typeof payload.companyId !== 'string') return null;
+
+    return {
+      userId: payload.userId,
+      companyId: payload.companyId,
+      branchRoles: Array.isArray(payload.branchRoles)
+        ? payload.branchRoles.filter((code): code is string => typeof code === 'string')
+        : [],
+      branchId: typeof payload.branchId === 'string' ? payload.branchId : undefined,
+      role: typeof payload.role === 'string' ? payload.role : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * JwtTokenIssuer — production-ready TokenIssuer using jsonwebtoken + Node crypto.
  * ACCESS tokens: HS256 JWT signed with JWT_SECRET env var, 15-min TTL.
@@ -35,16 +80,7 @@ export class JwtTokenIssuer implements TokenIssuer {
   public verifyAccessToken(
     token: string,
   ): { userId: string; companyId: string; branchRoles: string[] } | null {
-    try {
-      const payload = jwt.verify(token, JWT_SECRET) as {
-        userId: string;
-        companyId: string;
-        branchRoles: string[];
-      };
-      return payload;
-    } catch {
-      return null;
-    }
+    return verifyTenantAccessToken(token);
   }
 }
 
@@ -54,7 +90,7 @@ export class JwtTokenIssuer implements TokenIssuer {
  */
 export class PlatformAdminTokenIssuer {
   public issueAdminAccessToken(payload: { adminId: string }): string {
-    return jwt.sign({ ...payload, aud: 'platform-admin' }, JWT_SECRET, {
+    return jwt.sign({ ...payload, aud: PLATFORM_ADMIN_AUDIENCE }, JWT_SECRET, {
       algorithm: 'HS256',
       expiresIn: 60 * 60,
     });
