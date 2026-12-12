@@ -25,9 +25,11 @@ await esbuild.build({
             ? { path: path.resolve('preview/stub-accounting-api.ts') }
             : undefined,
         );
-        build.onResolve({ filter: /api\/client$/ }, () => ({
-          path: path.resolve('preview/stub-api-client.ts'),
-        }));
+        build.onResolve({ filter: /api\/client$/ }, (args) =>
+          args.importer.includes('android/src/lib/store')
+            ? { path: path.resolve('preview/stub-inventory-client.ts') }
+            : { path: path.resolve('preview/stub-api-client.ts') },
+        );
       },
     },
   ],

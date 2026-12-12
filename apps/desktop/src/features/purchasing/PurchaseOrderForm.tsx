@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { isPositiveQuantity, piastersForQuantity } from '@packages/shared-kernel';
-import { useMoney, usePlatform, useT, Icon } from '@packages/ui-components';
+import { useMoney, usePlatform, useT, Icon, parseQuantityText } from '@packages/ui-components';
 import { useAppDispatch } from '../../lib/store/hooks';
 import {
   createPurchaseOrder,
@@ -57,14 +57,16 @@ export function PurchaseOrderForm({
       unitPricePiasters: number;
     }> = [];
     for (const l of lines) {
-      const qty = Number(l.orderedQuantity);
+      // The order carries a quantity to a thousandth, so a butcher's 1.25 kg is
+      // an order and not a mistake to refuse. Same parser as the till.
+      const qty = parseQuantityText(l.orderedQuantity);
       const price = Number(l.unitPricePiasters);
       if (!l.productId || !l.unitId) {
         setError(t('purchasing.errLineNeedsProductUnit'));
         return;
       }
-      if (!Number.isInteger(qty) || qty <= 0) {
-        setError(t('purchasing.errQtyPositive'));
+      if (qty === null) {
+        setError(t('purchasing.errQtyDecimal'));
         return;
       }
       if (!Number.isFinite(price) || price < 0) {

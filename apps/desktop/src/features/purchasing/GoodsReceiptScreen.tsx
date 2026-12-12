@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useT, Icon, WarehouseSelector } from '@packages/ui-components';
+import { useT, Icon, WarehouseSelector, parseQuantityText } from '@packages/ui-components';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import { receivePurchaseOrder, type PurchaseOrder } from '../../lib/store/purchasingSlice';
 import { fetchWarehouses } from '../../lib/store/inventorySlice';
@@ -46,23 +46,26 @@ export function GoodsReceiptScreen({
       setError(t('purchasing.errSelectWarehouse'));
       return;
     }
-    const lines = purchaseOrder.lines.map((l) => {
-      const e = entries[l.id];
-      const qty = Number(e.qty);
-      if (!Number.isInteger(qty) || qty < 0) {
-        throw new Error(t('purchasing.errRcvQty'));
-      }
-      const flag = e.flag || (qty < l.orderedQuantity ? 'quantity_shortage' : null);
-      return {
-        lineId: l.id,
-        warehouseId,
-        receivedQuantity: qty,
-        discrepancyType: flag || null,
-        discrepancyNotes: e.note || null,
-      };
-    });
     setSubmitting(true);
     try {
+      // Zero is a real answer here (the delivery did not come) and so is 1.25 kg.
+      // The reading happens inside the try: a refused quantity has to say which
+      // box is wrong instead of rejecting the promise the button awaits.
+      const lines = purchaseOrder.lines.map((l) => {
+        const e = entries[l.id];
+        const qty = parseQuantityText(e.qty, { allowZero: true });
+        if (qty === null) {
+          throw new Error(t('purchasing.errRcvQtyDecimal'));
+        }
+        const flag = e.flag || (qty < l.orderedQuantity ? 'quantity_shortage' : null);
+        return {
+          lineId: l.id,
+          warehouseId,
+          receivedQuantity: qty,
+          discrepancyType: flag || null,
+          discrepancyNotes: e.note || null,
+        };
+      });
       await dispatch(
         receivePurchaseOrder({ id: purchaseOrder.id, notes: notes || null, lines }),
       ).unwrap();
@@ -98,7 +101,7 @@ export function GoodsReceiptScreen({
                   className="form-input num"
                   value={e.qty}
                   onChange={(ev) => update(l.id, { qty: ev.target.value })}
-                  inputMode="numeric"
+                  inputMode="decimal"
                   aria-label={t('purchasing.receivedQty')}
                 />
                 <label className="receipt-flag">

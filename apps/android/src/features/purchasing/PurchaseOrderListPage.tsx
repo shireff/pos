@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StatusBadge, Modal, Field, Icon } from '@packages/ui-components';
+import { StatusBadge, Modal, Field, Icon, parseQuantityText } from '@packages/ui-components';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
     fetchPurchaseOrders,
@@ -45,14 +45,16 @@ export function PurchaseOrderListPage(): React.ReactElement {
 
     const submit = async () => {
         setError(null);
-        const qty = Number(quantity);
+        // A supplier sells 1.25 kg as readily as 2 kg, so the phone reads the
+        // same decimal the order itself stores, comma separator and all.
+        const qty = parseQuantityText(quantity);
         const price = Number(unitPrice);
         if (!supplierId.trim() || !productId.trim() || !unitId.trim()) {
             setError('Supplier, product and unit are required.');
             return;
         }
-        if (!Number.isInteger(qty) || qty <= 0) {
-            setError('Quantity must be a positive whole number.');
+        if (qty === null) {
+            setError('Enter a quantity above zero. A fraction like 1.25 is fine.');
             return;
         }
         try {
@@ -154,7 +156,7 @@ export function PurchaseOrderListPage(): React.ReactElement {
                         <input className="form-input" value={unitId} onChange={(e) => setUnitId(e.target.value)} placeholder="unit-…" />
                     </Field>
                     <Field label="Quantity">
-                        <input className="form-input num" value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" />
+                        <input className="form-input num" value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="decimal" placeholder="1.25" />
                     </Field>
                     <Field label="Unit price (piasters)">
                         <input className="form-input num" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} inputMode="numeric" />

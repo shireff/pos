@@ -8,7 +8,7 @@ import {
     receiveTransfer,
     cancelTransfer,
 } from '../../lib/store/inventorySlice';
-import { WarehouseSelector } from '@packages/ui-components';
+import { WarehouseSelector, QuantityInput } from '@packages/ui-components';
 
 type WizardStep = 'warehouses' | 'lines' | 'confirm';
 
@@ -24,22 +24,45 @@ export function StockTransferWizard({ onClose }: { onClose: () => void }): React
         notes: '',
     });
     const [transferId, setTransferId] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
-    const handleCreate = async (e: React.FormEvent) => {
-        e.preventDefault();
+    // The order the wizard actually works in: choose the two ends, put the
+    // goods on the lines, then create the transfer with those lines. Creating it
+    // first and typing the lines afterwards would post an empty transfer and
+    // leave the numbers on screen going nowhere.
+    const handleCreate = async () => {
+        setError(null);
+        if (!form.fromWarehouseId || !form.toWarehouseId) {
+            setError('Choose the warehouse the goods leave and the one they arrive at.');
+            return;
+        }
+        if (form.lines.length === 0 || form.lines.some((line) => !line.productId.trim())) {
+            setError('Every line needs a product, and a transfer needs at least one line.');
+            return;
+        }
         const result = await dispatch(createStockTransfer(form));
         if (createStockTransfer.fulfilled.match(result)) {
             setTransferId(result.payload.id);
             setStep('confirm');
+        } else {
+            setError(typeof result.payload === 'string' ? result.payload : 'The transfer was not created.');
         }
     };
 
     const handleSubmit = async () => {
         if (!transferId) return;
-        await dispatch(submitTransfer(transferId));
-        await dispatch(approveTransfer(transferId));
-        await dispatch(shipTransfer(transferId));
-        await dispatch(receiveTransfer(transferId));
+        setError(null);
+        const results = [
+            await dispatch(submitTransfer(transferId)),
+            await dispatch(approveTransfer(transferId)),
+            await dispatch(shipTransfer(transferId)),
+            await dispatch(receiveTransfer(transferId)),
+        ];
+        const failed = results.find((result) => result.meta.requestStatus !== 'fulfilled');
+        if (failed) {
+            setError(typeof failed.payload === 'string' ? failed.payload : 'The transfer stopped part way.');
+            return;
+        }
         onClose();
     };
 
@@ -62,12 +85,28 @@ export function StockTransferWizard({ onClose }: { onClose: () => void }): React
 
     return (
         <div className="modal-overlay" onClick={onClose}>
-            <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640 }}>
+            <div
+                className="modal"
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                    maxWidth: 640,
+                    // Room inside the box: without it the title and the last button
+                    // sit on the modal's own edge on a phone.
+                    padding: 'var(--space-4) var(--space-5) var(--space-5)',
+                    boxSizing: 'border-box',
+                    maxHeight: '90vh',
+                    overflowY: 'auto',
+                }}
+            >
                 <h2 className="modal-title">Stock Transfer</h2>
 
                 {step === 'warehouses' && (
                     <form
-                        onSubmit={handleCreate}
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            setError(null);
+                            setStep('lines');
+                        }}
                         style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
                     >
                         <WarehouseSelector
@@ -100,9 +139,17 @@ export function StockTransferWizard({ onClose }: { onClose: () => void }): React
                         {form.lines.map((line, idx) => (
                             <div
                                 key={idx}
-                                style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-end' }}
+                                // On a phone this row has to wrap: the product box and
+                                // the quantity stay together and the Remove button
+                                // drops below them instead of being cut off the edge.
+                                style={{
+                                    display: 'flex',
+                                    gap: 'var(--space-2)',
+                                    alignItems: 'flex-end',
+                                    flexWrap: 'wrap',
+                                }}
                             >
-                                <div className="form-field" style={{ flex: 2 }}>
+                                <div className="form-field" style={{ flex: '1 1 160px', minWidth: 0 }}>
                                     <label className="form-label">Product ID</label>
                                     <input
                                         className="form-input"
@@ -114,18 +161,14 @@ export function StockTransferWizard({ onClose }: { onClose: () => void }): React
                                         }}
                                     />
                                 </div>
-                                <div className="form-field" style={{ flex: 1 }}>
+                                <div className="form-field" style={{ flex: '0 0 auto', minWidth: 0 }}>
                                     <label className="form-label">Qty</label>
-                                    <input
-                                        className="form-input"
-                                        type="number"
+                                    <QuantityInput
+                                        ariaLabel={`Quantity to move on line ${idx + 1}`}
                                         value={line.quantityRequested}
-                                        onChange={(e) => {
+                                        onChange={(quantityRequested) => {
                                             const next = [...form.lines];
-                                            next[idx] = {
-                                                ...next[idx],
-                                                quantityRequested: Number(e.target.value),
-                                            };
+                                            next[idx] = { ...next[idx], quantityRequested };
                                             setForm({ ...form, lines: next });
                                         }}
                                     />
@@ -153,11 +196,12 @@ export function StockTransferWizard({ onClose }: { onClose: () => void }): React
                             <button
                                 type="button"
                                 className="btn btn-primary"
-                                onClick={() => setStep('confirm')}
+                                onClick={handleCreate}
                             >
                                 Confirm
                             </button>
                         </div>
+                        {error && <div className="error-banner">{error}</div>}
                     </div>
                 )}
 
@@ -167,10 +211,24 @@ export function StockTransferWizard({ onClose }: { onClose: () => void }): React
                             From: {form.fromWarehouseId} → To: {form.toWarehouseId}
                         </p>
                         <p>Lines: {form.lines.length}</p>
+                        {form.lines.map((line, idx) => (
+                            <p key={idx} className="num">
+                                {line.productId} — {line.quantityRequested}
+                            </p>
+                        ))}
                         {transferId && (
                             <p style={{ color: 'var(--color-success)' }}>Transfer created: {transferId}</p>
                         )}
-                        <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end' }}>
+                        <div
+                            style={{
+                                display: 'flex',
+                                gap: 'var(--space-2)',
+                                justifyContent: 'flex-end',
+                                // Three buttons on a phone: wrap rather than run off the
+                                // left edge, where the first one becomes unreadable.
+                                flexWrap: 'wrap',
+                            }}
+                        >
                             <button
                                 type="button"
                                 className="btn btn-secondary"

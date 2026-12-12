@@ -223,3 +223,24 @@ before the next domain: candidates are the two shared slices now being reachable
 through both the package barrel and the package subpath (`./store/*`), or
 `systemSlice` being pulled into the entry by the shared store barrel. Do not
 move another domain until this is settled.
+
+---
+
+## 13. The quantity box the buying screens now share
+
+The purchase order form and the goods receipt read their quantity through the
+shared parser and the stock screens use the shared box, so a decimal quantity is
+one implementation instead of four. Measured with `npm run build:desktop` at the
+tip before this change and at this one.
+
+| Measurement | eb716cd (before) | After |
+| --- | --- | --- |
+| Largest chunk (raw) | 785.55 kB | 787.03 kB |
+| Largest chunk (gzipped) | 242.41 kB | 242.80 kB |
+| Shared package chunk (raw) | 54.41 kB | 54.54 kB |
+
++1.48 kB raw, +0.39 kB gzipped. Accounted for: `SignedQuantityInput` (new, used
+by the stock adjustment) and the two new dictionary strings. `QuantityInput` and
+`parseQuantityText` were already in the bundle for the till, so the four screens
+that now use them add nothing. No new dependency, no route moved out of its lazy
+chunk.

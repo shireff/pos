@@ -81,6 +81,14 @@ export type { CustomerSearchSheetProps, CustomerSearchResult } from './customers
 export { DigitalReceiptModal } from './pos/DigitalReceiptModal';
 export type { DigitalReceiptModalProps } from './pos/DigitalReceiptModal';
 
+export {
+  QuantityInput,
+  SignedQuantityInput,
+  parseQuantityText,
+  quantityInputText,
+} from './pos/QuantityInput';
+export type { QuantityInputProps, SignedQuantityInputProps } from './pos/QuantityInput';
+
 /* Sync (offline multi-device) components */
 export { SyncStatusIndicator } from './sync/SyncStatusIndicator';
 export type { SyncStatusIndicatorProps } from './sync/SyncStatusIndicator';
