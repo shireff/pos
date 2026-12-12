@@ -1,9 +1,15 @@
 import { NextRequest } from 'next/server';
 import { Db } from 'mongodb';
-import { ForbiddenError, UnauthorizedError } from './errors';
+import {
+  ForbiddenError,
+  PlatformAdminTokenInvalidError,
+  PlatformAdminTokenMissingError,
+  TenantTokenOnPlatformRouteError,
+  UnauthorizedError,
+} from './errors';
 import { getMongoDb } from './cloud-db';
 import { t } from './i18n';
-import { verifyPlatformAdminToken, verifyTenantAccessToken } from './token';
+import { isTenantRealmToken, verifyPlatformAdminToken, verifyTenantAccessToken } from './token';
 
 export interface AuthenticatedRequest extends NextRequest {
   userId?: string;
@@ -118,24 +124,50 @@ export async function requirePermission(
   };
 }
 
+/** The verified identity of the platform administrator making the call. */
+export interface PlatformAdminIdentity {
+  adminId: string;
+}
+
+/**
+ * The one gate every platform-admin route runs before it touches storage
+ * (Security.md §11.1, Architecture.md §3.1).
+ *
+ * It returns the acting admin's id so routes can attribute the mutation to the
+ * real actor instead of looking an admin up for themselves. Three failure modes
+ * are kept distinct on purpose:
+ *
+ *   - no bearer credential            -> PLATFORM_ADMIN_TOKEN_MISSING
+ *   - a tenant token was presented    -> TENANT_TOKEN_ON_PLATFORM_ROUTE
+ *   - anything else (forged, expired,
+ *     wrong audience, wrong key)      -> PLATFORM_ADMIN_TOKEN_INVALID
+ *
+ * A tenant token is checked for explicitly rather than left to fall through:
+ * "a tenant session was used here" is the signal worth surfacing, and a generic
+ * 401 would hide it. No tenant identity is ever returned from this function, so
+ * a tenant token cannot become an admin identity by being recognised.
+ */
 export async function requirePlatformAdmin(
   request: AuthenticatedRequest,
-): Promise<{ adminId: string }> {
+): Promise<PlatformAdminIdentity> {
   const authHeader = request.headers.get('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
-    throw new UnauthorizedError(t('auth.missingToken', undefined, request));
+  const match = authHeader?.match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1];
+
+  if (!token) {
+    throw new PlatformAdminTokenMissingError();
   }
 
-  const token = authHeader.slice(7);
   const payload = verifyPlatformAdminToken(token);
-
-  if (!payload) {
-    throw new UnauthorizedError(t('auth.platformTokenRejected', undefined, request));
+  if (payload) {
+    return { adminId: payload.adminId };
   }
 
-  // The verified admin id, so an approval records who actually approved it
-  // rather than a name the caller supplied.
-  return { adminId: payload.adminId };
+  if (isTenantRealmToken(token)) {
+    throw new TenantTokenOnPlatformRouteError();
+  }
+
+  throw new PlatformAdminTokenInvalidError();
 }
 
 export function parseAccessToken(request: NextRequest): {

@@ -97,10 +97,23 @@ describe('tenant token gate (lib/auth.ts getAuthContext)', () => {
 });
 
 describe('platform-admin token gate (lib/rbac.ts requirePlatformAdmin)', () => {
-  it('rejects a tenant token', async () => {
+  /** The API error code a rejection carries, so the realm is identifiable. */
+  async function rejectionCode(promise: Promise<unknown>): Promise<string> {
+    try {
+      await promise;
+    } catch (error) {
+      return (error as { code?: string }).code ?? 'NO_CODE';
+    }
+    throw new Error('expected the gate to reject, but it resolved');
+  }
+
+  it('rejects a tenant token with a realm-specific code, not a generic 401', async () => {
     const tenantToken = new JwtTokenIssuer().issueAccessToken(TENANT_PAYLOAD);
 
     await expect(requirePlatformAdmin(requestWith(tenantToken))).rejects.toThrow();
+    expect(await rejectionCode(requirePlatformAdmin(requestWith(tenantToken)))).toBe(
+      'TENANT_TOKEN_ON_PLATFORM_ROUTE',
+    );
   });
 
   it('rejects a token claiming aud "platform-admin" that was signed with the tenant key', async () => {
@@ -109,18 +122,22 @@ describe('platform-admin token gate (lib/rbac.ts requirePlatformAdmin)', () => {
       TENANT_SIGNING_KEY,
     );
 
-    await expect(requirePlatformAdmin(requestWith(forgedAdminToken))).rejects.toThrow();
+    expect(await rejectionCode(requirePlatformAdmin(requestWith(forgedAdminToken)))).toBe(
+      'PLATFORM_ADMIN_TOKEN_INVALID',
+    );
   });
 
   it('rejects a request with no bearer token', async () => {
-    await expect(requirePlatformAdmin(requestWith())).rejects.toThrow();
+    expect(await rejectionCode(requirePlatformAdmin(requestWith()))).toBe(
+      'PLATFORM_ADMIN_TOKEN_MISSING',
+    );
   });
 
-  it('accepts a platform-admin token issued for this realm', async () => {
+  it('accepts a platform-admin token issued for this realm and names the acting admin', async () => {
     const adminToken = new PlatformAdminTokenIssuer().issueAdminAccessToken({ adminId: 'admin-1' });
 
-    // The gate also hands back the verified admin id, so an approval records who
-    // actually approved it instead of trusting a name in the request body.
-    await expect(requirePlatformAdmin(requestWith(adminToken))).resolves.toEqual({ adminId: 'admin-1' });
+    await expect(requirePlatformAdmin(requestWith(adminToken))).resolves.toEqual({
+      adminId: 'admin-1',
+    });
   });
 });
