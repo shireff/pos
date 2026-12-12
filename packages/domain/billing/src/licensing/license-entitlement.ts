@@ -81,6 +81,30 @@ export function evaluatePosRegistration(ctx: PosRegistrationContext): PosRegistr
   return { allowed: true, status, code: null };
 }
 
+/**
+ * The license's content, as one stable string.
+ *
+ * Two copies of a license are "the same license" when this matches: it covers
+ * everything the platform decides (number, name, status, window, limits,
+ * approval) and nothing about when a copy was signed. The delivery check hashes
+ * it, so re-signing the same license does not look like a new one.
+ */
+export function licenseContentKey(license: License): string {
+  return JSON.stringify([
+    license.id,
+    license.companyId,
+    license.licenseNumber,
+    license.licenseName,
+    license.storedStatus,
+    license.validFrom,
+    license.validTo,
+    license.pointsOfSaleLimit,
+    license.allowMultiplePos,
+    license.approvedAt,
+    license.approvedBy,
+  ]);
+}
+
 /** The product's own name, used only when a tenant has no name of its own. */
 export const DEFAULT_TENANT_NAME = SHARED_DEFAULT_TENANT_NAME;
 

@@ -4,6 +4,8 @@ import { handleApiError } from '../../../lib/errors';
 import { getLicenseDeps } from '../../../lib/license-deps';
 import { serializeLicense } from '../../../lib/license-serializer';
 import { loadInstalledLicense } from '../../../lib/installed-license';
+import { clearInstalledLicense, refreshInstalledLicense } from '../../../lib/license-renewal';
+import { licenseFingerprint } from '../../../lib/license-delivery';
 import { resolveTenantDisplayName } from '@packages/domain-billing';
 
 /**
@@ -27,6 +29,31 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const installed = result.license ? null : await loadInstalledLicense(companyId, asOf);
     const license = result.license ?? installed?.license ?? null;
 
+    // Renewal without a human at the shop: when the row has moved on (a later
+    // validTo, a new name, new limits) the file on disk is re-signed and replaced
+    // before it is served, so the device picks the fresh one up on its next read.
+    let offlineLicense = result.offlineLicense ?? installed?.file ?? null;
+    if (result.license) {
+      if (result.offlineLicense) {
+        offlineLicense = (await refreshInstalledLicense(result.license, asOf)).file;
+      } else {
+        // Not active: an installed file that still says otherwise must go.
+        clearInstalledLicense();
+        offlineLicense = null;
+      }
+    }
+
+    // The master panel's "did the shop pick it up": record that this client took
+    // the license, and which license it took. A narrow write, so a fetch never
+    // races an approval for the rest of the record.
+    if (license && offlineLicense) {
+      await deps.licenses.recordDelivery(license.id, {
+        at: asOf.toISOString(),
+        fingerprint: licenseFingerprint(license),
+        deviceId: request.headers.get('x-device-id') ?? null,
+      });
+    }
+
     return NextResponse.json({
       success: true,
       data: {
@@ -37,7 +64,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         // run reaches the same answer without asking the server again.
         companyName,
         license: license ? serializeLicense(license, asOf) : null,
-        offlineLicense: result.offlineLicense ?? installed?.file ?? null,
+        offlineLicense,
       },
     });
   } catch (error) {

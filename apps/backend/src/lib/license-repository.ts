@@ -83,6 +83,23 @@ export class MongoLicenseRepository implements LicenseRepository {
    * the caller read, so a second approval of the same row matches nothing and is
    * reported as a conflict instead of overwriting the first one.
    */
+  public async recordDelivery(
+    licenseId: string,
+    delivery: { at: string; fingerprint: string; deviceId: string | null },
+  ): Promise<void> {
+    const db = await getMongoDb();
+    await db.collection<Doc>('licenses').updateOne(
+      { _id: licenseId },
+      {
+        $set: {
+          last_delivered_at: new Date(delivery.at),
+          last_delivered_fingerprint: delivery.fingerprint,
+          last_delivered_device_id: delivery.deviceId,
+        },
+      },
+    );
+  }
+
   public async saveIfStatus(license: License, expectedStatus: StoredLicenseStatus): Promise<boolean> {
     const db = await getMongoDb();
     const props = license.toProps();
@@ -114,6 +131,9 @@ function buildWrite(props: ReturnType<License['toProps']>): {
           approved_by: props.approvedBy,
           notes: props.notes,
           updated_at: new Date(props.updatedAt),
+          last_delivered_at: props.lastDeliveredAt ? new Date(props.lastDeliveredAt) : null,
+          last_delivered_fingerprint: props.lastDeliveredFingerprint,
+          last_delivered_device_id: props.lastDeliveredDeviceId,
       },
       $setOnInsert: { created_at: new Date(props.createdAt) },
   };
@@ -171,6 +191,9 @@ export function reconstitute(doc: Doc): License {
     notes: doc.notes ?? null,
     createdAt: toIso(doc.created_at),
     updatedAt: toIso(doc.updated_at),
+    lastDeliveredAt: doc.last_delivered_at ? toIso(doc.last_delivered_at) : null,
+    lastDeliveredFingerprint: doc.last_delivered_fingerprint ?? null,
+    lastDeliveredDeviceId: doc.last_delivered_device_id ?? null,
   });
 }
 

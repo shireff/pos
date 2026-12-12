@@ -140,6 +140,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '028_sales_cash_change',
     note: 'A cash sale can be tendered above the total, so orders record what was tendered and the change given.',
   },
+  {
+    name: '029_license_delivery_fields',
+    note: 'Licensing: records the last time a client fetched its license and which license it got.',
+  },
 ];
 
 /**

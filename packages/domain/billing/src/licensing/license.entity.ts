@@ -34,6 +34,14 @@ export interface LicenseProps {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The last time a client actually fetched its license, and which license it
+   * got. This is the "did the shop pick it up" fact the master panel shows;
+   * it is never part of the license contract itself.
+   */
+  lastDeliveredAt?: string | null;
+  lastDeliveredFingerprint?: string | null;
+  lastDeliveredDeviceId?: string | null;
 }
 
 /** What a tenant may influence when it asks for a license. Nothing else. */
@@ -109,6 +117,9 @@ export class License {
   private _notes: string | null;
   public readonly createdAt: string;
   private _updatedAt: string;
+  private _lastDeliveredAt: string | null;
+  private _lastDeliveredFingerprint: string | null;
+  private _lastDeliveredDeviceId: string | null;
 
   private constructor(props: LicenseProps) {
     this.id = props.id;
@@ -127,6 +138,9 @@ export class License {
     this._notes = props.notes;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
+    this._lastDeliveredAt = props.lastDeliveredAt ?? null;
+    this._lastDeliveredFingerprint = props.lastDeliveredFingerprint ?? null;
+    this._lastDeliveredDeviceId = props.lastDeliveredDeviceId ?? null;
   }
 
   /**
@@ -231,6 +245,29 @@ export class License {
   }
   public get updatedAt(): string {
     return this._updatedAt;
+  }
+  public get lastDeliveredAt(): string | null {
+    return this._lastDeliveredAt;
+  }
+  public get lastDeliveredFingerprint(): string | null {
+    return this._lastDeliveredFingerprint;
+  }
+  public get lastDeliveredDeviceId(): string | null {
+    return this._lastDeliveredDeviceId;
+  }
+
+  /**
+   * Records that a client took this license. Kept out of the state machine: it
+   * says nothing about the license, only that the shop has it.
+   */
+  public recordDelivery(params: {
+    at: Date;
+    fingerprint: string;
+    deviceId?: string | null;
+  }): void {
+    this._lastDeliveredAt = params.at.toISOString();
+    this._lastDeliveredFingerprint = params.fingerprint;
+    this._lastDeliveredDeviceId = params.deviceId ?? null;
   }
 
   /**
@@ -343,6 +380,9 @@ export class License {
       notes: this._notes,
       createdAt: this.createdAt,
       updatedAt: this._updatedAt,
+      lastDeliveredAt: this._lastDeliveredAt,
+      lastDeliveredFingerprint: this._lastDeliveredFingerprint,
+      lastDeliveredDeviceId: this._lastDeliveredDeviceId,
     };
   }
 }

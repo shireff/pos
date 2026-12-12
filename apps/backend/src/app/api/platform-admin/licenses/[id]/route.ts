@@ -4,6 +4,7 @@ import { handleApiError, NotFoundError, ValidationError } from '../../../../../l
 import { requirePlatformAdmin } from '../../../../../lib/rbac';
 import { getLicenseDeps } from '../../../../../lib/license-deps';
 import { serializeLicense } from '../../../../../lib/license-serializer';
+import { describeLicenseDelivery } from '../../../../../lib/license-delivery';
 
 /** GET /api/platform-admin/licenses/:id — one license. */
 export async function GET(
@@ -20,7 +21,10 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      data: { license: serializeLicense(license, deps.clock.now()) },
+      data: {
+        license: serializeLicense(license, deps.clock.now()),
+        delivery: describeLicenseDelivery(license),
+      },
     });
   } catch (error) {
     return handleApiError(error, request);

@@ -24,6 +24,14 @@ export interface LicenseRepository {
    * matched, which the caller reports as the license no longer being approvable.
    */
   saveIfStatus(license: License, expectedStatus: StoredLicenseStatus): Promise<boolean>;
+  /**
+   * Records that a client fetched its license. A narrow write of three fields, so
+   * a fetch never races an approval for the rest of the record.
+   */
+  recordDelivery(
+    licenseId: string,
+    delivery: { at: string; fingerprint: string; deviceId: string | null },
+  ): Promise<void>;
 }
 
 export interface LicenseListFilter {

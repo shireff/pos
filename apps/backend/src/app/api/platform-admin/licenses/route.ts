@@ -4,6 +4,7 @@ import { handleApiError, ValidationError } from '../../../../lib/errors';
 import { requirePlatformAdmin } from '../../../../lib/rbac';
 import { getLicenseDeps } from '../../../../lib/license-deps';
 import { serializeLicense } from '../../../../lib/license-serializer';
+import { describeLicenseDelivery } from '../../../../lib/license-delivery';
 
 /**
  * GET /api/platform-admin/licenses — every license, newest first.
@@ -26,7 +27,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({
       success: true,
-      data: { licenses: licenses.map((license) => serializeLicense(license, asOf)) },
+      data: {
+        licenses: licenses.map((license) => ({
+          ...serializeLicense(license, asOf),
+          delivery: describeLicenseDelivery(license),
+        })),
+      },
     });
   } catch (error) {
     return handleApiError(error, request);
