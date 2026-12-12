@@ -1,4 +1,5 @@
 import { getMongoDb } from '@packages/infrastructure-mongodb';
+import type { SalesTotals } from '../rollups/sales-totals';
 
 export interface DailySalesRollup {
   id: string;
@@ -23,6 +24,33 @@ export interface MonthlySalesRollup {
   taxAmountPiasters: number;
   discountAmountPiasters: number;
   transactionCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * One shift's takings, keyed by the shift that earned them.
+ *
+ * Written as tenders land and settled when the shift closes, so the reports
+ * layer answers a shift question from a row instead of re-summing the orders in
+ * the POS flow.
+ */
+export interface ShiftSummaryRollup {
+  id: string;
+  companyId: string;
+  branchId: string;
+  shiftSessionId: string;
+  cashierId: string;
+  status: 'open' | 'closed';
+  openedAt: string;
+  closedAt: string | null;
+  /** The float the cashier started with, in piasters. */
+  openingCashPiasters: number;
+  /** What the cashier counted at close, in piasters; null until the drawer is counted. */
+  closingCashPiasters: number | null;
+  totals: SalesTotals;
+  returnsCount: number;
+  returnsTotalPiasters: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -72,6 +100,7 @@ export interface CustomerLoyaltySnapshot {
 
 export interface ReportsRepos {
   dailySalesRollupRepo: MongoDailySalesRollupRepository;
+  shiftSummaryRepo: MongoShiftSummaryRollupRepository;
   monthlySalesRollupRepo: MongoMonthlySalesRollupRepository;
   inventoryValuationRepo: MongoInventoryValuationSnapshotRepository;
   employeePerformanceRepo: EmployeePerformanceSnapshotRepository;
@@ -81,6 +110,7 @@ export interface ReportsRepos {
 export function getReportsRepos(): ReportsRepos {
   return {
     dailySalesRollupRepo: new MongoDailySalesRollupRepository(),
+    shiftSummaryRepo: new MongoShiftSummaryRollupRepository(),
     monthlySalesRollupRepo: new MongoMonthlySalesRollupRepository(),
     inventoryValuationRepo: new MongoInventoryValuationSnapshotRepository(),
     employeePerformanceRepo: new EmployeePerformanceSnapshotRepository(),
@@ -514,6 +544,21 @@ export class MongoReportOrderRepository {
         created_at: { $gte: new Date(from), $lte: new Date(to) },
       })
       .toArray();
+
+    // The tender rows are what the payment split is built from. Without them the
+    // split can only guess, and a card sale gets reported as cash.
+    const orderIds = docs.map((d) => d._id);
+    const paymentDocs = orderIds.length
+      ? await db.collection<any>('payments').find({ order_id: { $in: orderIds } }).toArray()
+      : [];
+    const paymentsByOrder = new Map<string, { tenderType: string; amountPiasters: number }[]>();
+    for (const payment of paymentDocs) {
+      const orderId = payment.order_id.toString();
+      const rows = paymentsByOrder.get(orderId) ?? [];
+      rows.push({ tenderType: payment.tender_type, amountPiasters: payment.amount_piasters });
+      paymentsByOrder.set(orderId, rows);
+    }
+
     return docs.map((d) => ({
       id: d._id.toString(),
       companyId: d.company_id.toString(),
@@ -524,13 +569,88 @@ export class MongoReportOrderRepository {
       subtotalPiasters: d.subtotal,
       taxTotalPiasters: d.tax_total,
       discountTotalPiasters: d.discount_total,
+      payments: paymentsByOrder.get(d._id.toString()) ?? [],
       createdAt: d.created_at?.toISOString() || new Date().toISOString(),
     }));
   }
 }
 
+/** The shift columns the reports layer needs from shift_sessions. */
+export interface ShiftSessionRow {
+  id: string;
+  companyId: string;
+  branchId: string;
+  cashierId: string;
+  status: string;
+  openingCashPiasters: number;
+  closingCashPiasters: number | null;
+  openedAt: string;
+  closedAt: string | null;
+}
+
 export class MongoReportShiftRepository {
-  async findByCompanyBranchDateRange(companyId: string, branchId: string, from: string, to: string): Promise<any[]> {
+  private mapShift(d: any): ShiftSessionRow {
+    return {
+      id: d._id.toString(),
+      companyId: d.company_id.toString(),
+      branchId: d.branch_id.toString(),
+      cashierId: d.cashier_id.toString(),
+      status: d.status,
+      openingCashPiasters: d.opening_cash_piasters ?? 0,
+      closingCashPiasters: d.closing_cash_piasters ?? null,
+      openedAt: d.opened_at?.toISOString() || new Date().toISOString(),
+      closedAt: d.closed_at?.toISOString() || null,
+    };
+  }
+
+  async findById(companyId: string, shiftSessionId: string): Promise<ShiftSessionRow | null> {
+    const db = await getMongoDb();
+    const doc = await db
+      .collection<any>('shift_sessions')
+      .findOne({ _id: shiftSessionId, company_id: companyId });
+    return doc ? this.mapShift(doc) : null;
+  }
+
+  /**
+   * The cashier's open shift, optionally narrowed to one branch. A caller that
+   * has no branch in hand still gets their own open session rather than nothing.
+   */
+  async findOpenForCashier(
+    companyId: string,
+    cashierId: string,
+    branchId?: string | null,
+  ): Promise<ShiftSessionRow | null> {
+    const db = await getMongoDb();
+    const query: Record<string, unknown> = {
+      company_id: companyId,
+      cashier_id: cashierId,
+      status: 'open',
+    };
+    if (branchId) query.branch_id = branchId;
+    const doc = await db.collection<any>('shift_sessions').findOne(query);
+    return doc ? this.mapShift(doc) : null;
+  }
+
+  /** Shifts that opened on one day, in open order: how "shift 3" is numbered. */
+  async findOpenedOn(
+    companyId: string,
+    branchId: string,
+    date: string,
+  ): Promise<ShiftSessionRow[]> {
+    return this.findByCompanyBranchDateRange(
+      companyId,
+      branchId,
+      `${date}T00:00:00.000Z`,
+      `${date}T23:59:59.999Z`,
+    );
+  }
+
+  async findByCompanyBranchDateRange(
+    companyId: string,
+    branchId: string,
+    from: string,
+    to: string,
+  ): Promise<ShiftSessionRow[]> {
     const db = await getMongoDb();
     const docs = await db
       .collection<any>('shift_sessions')
@@ -539,18 +659,107 @@ export class MongoReportShiftRepository {
         branch_id: branchId,
         opened_at: { $gte: new Date(from), $lte: new Date(to) },
       })
+      .sort({ opened_at: 1 })
       .toArray();
-    return docs.map((d) => ({
-      id: d._id.toString(),
-      companyId: d.company_id.toString(),
-      branchId: d.branch_id.toString(),
-      cashierId: d.cashier_id.toString(),
-      status: d.status,
-      openingCashPiasters: d.opening_cash_piasters,
-      closingCashPiasters: d.closing_cash_piasters,
-      openedAt: d.opened_at?.toISOString() || new Date().toISOString(),
-      closedAt: d.closed_at?.toISOString() || null,
-    }));
+    return docs.map((d) => this.mapShift(d));
+  }
+}
+
+/**
+ * The shift summary read model.
+ *
+ * A full-row write rather than $inc: a shift's figures are one document built by
+ * the pure functions in `rollups/shift-rollup`, and folding them in memory keeps
+ * that the only implementation. The projection worker is the only writer, and it
+ * already skips events it has seen.
+ */
+export class MongoShiftSummaryRollupRepository {
+  async findByShift(shift: {
+    companyId: string;
+    branchId: string;
+    shiftSessionId: string;
+    cashierId: string;
+  }): Promise<ShiftSummaryRollup | null> {
+    const db = await getMongoDb();
+    const doc = await db.collection<any>('shift_summary_rollup').findOne({
+      company_id: shift.companyId,
+      branch_id: shift.branchId,
+      shift_session_id: shift.shiftSessionId,
+      cashier_id: shift.cashierId,
+    });
+    return doc ? this.toDomain(doc) : null;
+  }
+
+  async save(rollup: ShiftSummaryRollup): Promise<void> {
+    const db = await getMongoDb();
+    await db.collection<any>('shift_summary_rollup').updateOne(
+      {
+        company_id: rollup.companyId,
+        branch_id: rollup.branchId,
+        shift_session_id: rollup.shiftSessionId,
+        cashier_id: rollup.cashierId,
+      },
+      {
+        $set: {
+          status: rollup.status,
+          opened_at: new Date(rollup.openedAt),
+          closed_at: rollup.closedAt ? new Date(rollup.closedAt) : null,
+          opening_cash_piasters: rollup.openingCashPiasters,
+          closing_cash_piasters: rollup.closingCashPiasters,
+          order_count: rollup.totals.orders,
+          gross_revenue_piasters: rollup.totals.revenuePiasters,
+          tax_amount_piasters: rollup.totals.taxPiasters,
+          discount_amount_piasters: rollup.totals.discountPiasters,
+          tender_lines: rollup.totals.tenderLines.map((line) => ({
+            tender_type: line.tenderType,
+            count: line.count,
+            amount_piasters: line.amountPiasters,
+          })),
+          returns_count: rollup.returnsCount,
+          returns_total_piasters: rollup.returnsTotalPiasters,
+          updated_at: rollup.updatedAt,
+        },
+        $setOnInsert: {
+          _id: rollup.id,
+          company_id: rollup.companyId,
+          branch_id: rollup.branchId,
+          shift_session_id: rollup.shiftSessionId,
+          cashier_id: rollup.cashierId,
+          created_at: rollup.createdAt,
+        },
+      },
+      { upsert: true },
+    );
+  }
+
+  private toDomain(doc: any): ShiftSummaryRollup {
+    return {
+      id: doc._id.toString(),
+      companyId: doc.company_id.toString(),
+      branchId: doc.branch_id.toString(),
+      shiftSessionId: doc.shift_session_id.toString(),
+      cashierId: doc.cashier_id.toString(),
+      status: doc.status === 'closed' ? 'closed' : 'open',
+      openedAt: doc.opened_at?.toISOString() || new Date().toISOString(),
+      closedAt: doc.closed_at?.toISOString() ?? null,
+      openingCashPiasters: doc.opening_cash_piasters ?? 0,
+      closingCashPiasters: doc.closing_cash_piasters ?? null,
+      totals: {
+        orders: doc.order_count ?? 0,
+        revenuePiasters: doc.gross_revenue_piasters ?? 0,
+        taxPiasters: doc.tax_amount_piasters ?? 0,
+        discountPiasters: doc.discount_amount_piasters ?? 0,
+        tenderLines: (doc.tender_lines ?? []).map((line: any) => ({
+          tenderType: line.tender_type,
+          count: line.count ?? 0,
+          amountPiasters: line.amount_piasters ?? 0,
+        })),
+      },
+      returnsCount: doc.returns_count ?? 0,
+      returnsTotalPiasters: doc.returns_total_piasters ?? 0,
+      createdAt: doc.created_at ?? new Date(),
+      updatedAt: doc.updated_at ?? new Date(),
+    };
   }
 }
 

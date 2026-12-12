@@ -116,6 +116,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '022_stock_movement_occurred_at_property',
     note: 'Declares occurred_at in the stock_movement_events validator; 005 required it but forbade it, so no sale could be recorded on a fresh database.',
   },
+  {
+    name: '023_shift_summary_rollup',
+    note: 'Shift-scoped reporting: the shift summary read model, keyed by company, branch, shift session and cashier.',
+  },
 ];
 
 /**

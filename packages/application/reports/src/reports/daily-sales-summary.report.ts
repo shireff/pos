@@ -2,6 +2,13 @@ import {
   MongoDailySalesRollupRepository,
   MongoReportOrderRepository,
 } from '../ports';
+import {
+  addTotals,
+  aggregateOrders,
+  emptySalesTotals,
+  tenderSplit,
+  totalsFromDailyRollup,
+} from '../rollups/sales-totals';
 
 export interface DailySalesSummaryInput {
   companyId: string;
@@ -58,47 +65,38 @@ export class DailySalesSummaryReport {
       `${to}T23:59:59.999Z`,
     );
 
-    const productMap = new Map<string, { name: string; quantity: number; revenue: number }>();
-    const paymentMap = new Map<string, number>();
+    // The order rows folded by the same functions the shift report and the
+    // projection use, so a figure quoted here and the same figure quoted for a
+    // shift are one implementation rather than two that agree by luck.
+    const orderTotals = aggregateOrders(orders);
 
-    for (const order of orders) {
-      paymentMap.set('cash', (paymentMap.get('cash') ?? 0) + order.grandTotalPiasters);
-      productMap.set(`order-${order.id}`, { name: `Order ${order.id.slice(0, 8)}`, quantity: 1, revenue: order.grandTotalPiasters });
-    }
-
-    const topProducts = Array.from(productMap.values())
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 5)
-      .map((p) => ({ productId: '', name: p.name, quantity: p.quantity, revenue: p.revenue }));
+    const topProducts = orders
+      .map((order: { id: string; grandTotalPiasters: number }) => ({
+        productId: '',
+        name: `Order ${order.id.slice(0, 8)}`,
+        quantity: 1,
+        revenue: order.grandTotalPiasters,
+      }))
+      .sort((a: { revenue: number }, b: { revenue: number }) => b.revenue - a.revenue)
+      .slice(0, 5);
 
     const rollupTotals = rollups.reduce(
-      (totals, rollup) => ({
-        totalOrders: totals.totalOrders + rollup.transactionCount,
-        totalRevenue: totals.totalRevenue + rollup.grossRevenuePiasters,
-        totalTax: totals.totalTax + rollup.taxAmountPiasters,
-        totalDiscount: totals.totalDiscount + rollup.discountAmountPiasters,
-      }),
-      { totalOrders: 0, totalRevenue: 0, totalTax: 0, totalDiscount: 0 },
+      (totals, rollup) => addTotals(totals, totalsFromDailyRollup(rollup)),
+      emptySalesTotals(),
     );
+    const figures = rollups.length > 0 ? rollupTotals : orderTotals;
 
     return {
       date: to,
       from,
       to,
       branchId: input.branchId,
-      totalOrders: rollups.length > 0 ? rollupTotals.totalOrders : orders.length,
-      totalRevenue:
-        rollups.length > 0
-          ? rollupTotals.totalRevenue
-          : orders.reduce((sum, order) => sum + order.grandTotalPiasters, 0),
-      totalTax:
-        rollups.length > 0 ? rollupTotals.totalTax : orders.reduce((sum, order) => sum + order.taxTotalPiasters, 0),
-      totalDiscount:
-        rollups.length > 0
-          ? rollupTotals.totalDiscount
-          : orders.reduce((sum, order) => sum + order.discountTotalPiasters, 0),
+      totalOrders: figures.orders,
+      totalRevenue: figures.revenuePiasters,
+      totalTax: figures.taxPiasters,
+      totalDiscount: figures.discountPiasters,
       topProducts,
-      paymentMethodSplit: Object.fromEntries(paymentMap),
+      paymentMethodSplit: tenderSplit(orderTotals),
     };
   }
 }
