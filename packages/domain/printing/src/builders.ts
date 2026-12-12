@@ -13,8 +13,12 @@
  */
 import {
   buildFooter,
-  assertTotalsReconcile,
   buildTotals,
+  checkInvoiceTotals,
+  taxableBasePiasters,
+  TotalsDoNotReconcileError,
+  type TotalsInput,
+  type TotalsProblem,
   directionForLocale,
   paperForKind,
   type CompanyIdentity,
@@ -108,6 +112,12 @@ export interface ReceiptSourceLine {
   readonly unitPricePiasters: number;
   readonly lineTotalPiasters: number;
   readonly sku?: string;
+  /**
+   * True when the line is exempt from tax. An exempt line is legitimate inside a
+   * taxed invoice, but it must not sit inside the amount the rate is applied to
+   * (Printing.md §1.4).
+   */
+  readonly taxExempt?: boolean;
 }
 
 /** The sale data a receipt needs. Mapped from the sales Order by the caller. */
@@ -132,6 +142,12 @@ export interface DocumentContext {
   readonly timeZone: string;
   /** Overrides the default labels (used by tests and by custom footers). */
   readonly labels?: PrintLabels;
+  /**
+   * The tenant's configured VAT rate. When present the totals check can name a
+   * wrong tax figure instead of reporting that the total does not add up. It is
+   * a setting, never a value read off a screen.
+   */
+  readonly vatRatePercent?: number;
 }
 
 function documentId(kind: DocumentKind, reference: string, issuedAt: string): string {
@@ -153,16 +169,8 @@ function footerNotes(context: DocumentContext): string[] {
  * Builds the 80mm thermal receipt. The receipt carries only what fits 48
  * monospace columns: shop, branch, order, items, totals, and the closing line.
  */
-export function buildReceiptDocument(source: ReceiptSource, context: DocumentContext): PrintDocument {
+function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContext): PrintDocument {
   const labels = context.labels ?? labelsFor(context.locale);
-  // A tax invoice that does not add up is worse than a refused one: check the
-  // four figures against each other before anything is laid out.
-  assertTotalsReconcile({
-    subtotalPiasters: source.subtotalPiasters,
-    discountPiasters: source.discountPiasters,
-    taxPiasters: source.taxPiasters,
-    grandTotalPiasters: source.grandTotalPiasters,
-  });
   const items: PrintLineItem[] = source.lines.map((line) => ({
     name: line.name,
     qty: line.qty,
@@ -196,7 +204,7 @@ export function buildReceiptDocument(source: ReceiptSource, context: DocumentCon
       totals: buildTotals({
         subtotalPiasters: source.subtotalPiasters,
         discountPiasters: source.discountPiasters,
-        taxableBasePiasters: source.subtotalPiasters - (source.discountPiasters ?? 0),
+        taxableBasePiasters: taxableBasePiasters({ ...totalsInput(source, context) }),
         taxPiasters: source.taxPiasters,
         grandTotalPiasters: source.grandTotalPiasters,
         labels,
@@ -215,20 +223,12 @@ export function buildReceiptDocument(source: ReceiptSource, context: DocumentCon
  * room for the customer's details and the tax registration block, so the two
  * documents cannot drift apart.
  */
-export function buildInvoiceDocument(
+function invoiceDocumentUnchecked(
   source: ReceiptSource,
   context: DocumentContext,
-  paper: 'A4' | 'A5' = 'A4',
+  paper: 'A4' | 'A5',
 ): PrintDocument {
   const labels = context.labels ?? labelsFor(context.locale);
-  // A tax invoice that does not add up is worse than a refused one: check the
-  // four figures against each other before anything is laid out.
-  assertTotalsReconcile({
-    subtotalPiasters: source.subtotalPiasters,
-    discountPiasters: source.discountPiasters,
-    taxPiasters: source.taxPiasters,
-    grandTotalPiasters: source.grandTotalPiasters,
-  });
   const kind: DocumentKind = paper === 'A4' ? 'invoice-a4' : 'invoice-a5';
   const meta: PrintMetaField[] = [{ label: labels.order, value: source.orderId }, { label: labels.date, value: '' }];
   if (source.cashierId) meta.push({ label: labels.cashier, value: source.cashierId });
@@ -259,7 +259,7 @@ export function buildInvoiceDocument(
       totals: buildTotals({
         subtotalPiasters: source.subtotalPiasters,
         discountPiasters: source.discountPiasters,
-        taxableBasePiasters: source.subtotalPiasters - (source.discountPiasters ?? 0),
+        taxableBasePiasters: taxableBasePiasters({ ...totalsInput(source, context) }),
         taxPiasters: source.taxPiasters,
         grandTotalPiasters: source.grandTotalPiasters,
         labels,
@@ -324,4 +324,72 @@ export function buildReportDocument(source: ReportSource, context: DocumentConte
     },
     footer: buildFooter({ company: context.company, notes: footerNotes(context) }),
   };
+}
+
+/**
+ * What a builder returns when the sale's figures cannot produce a document.
+ *
+ * The print lane needs this shape rather than an exception: a sale whose totals
+ * disagree is an ordinary state at the counter, and the register has to keep the
+ * sale open, show the cashier what is wrong and let them fix it. Building a
+ * document is pure, so a failed check leaves the sale and the basket exactly as
+ * they were, and nothing has been rendered, sent or printed.
+ */
+export type DocumentBuildResult =
+  | { readonly ok: true; readonly document: PrintDocument }
+  | { readonly ok: false; readonly problem: TotalsProblem };
+
+/** The figures and the tenant's rate, in the shape the check takes. */
+function totalsInput(source: ReceiptSource, context: DocumentContext): TotalsInput {
+  const exemptLineTotalPiasters = source.lines
+    .filter((line) => line.taxExempt === true)
+    .reduce((total, line) => total + line.lineTotalPiasters, 0);
+  return {
+    subtotalPiasters: source.subtotalPiasters,
+    discountPiasters: source.discountPiasters,
+    taxPiasters: source.taxPiasters,
+    grandTotalPiasters: source.grandTotalPiasters,
+    vatRatePercent: context.vatRatePercent,
+    exemptLineTotalPiasters,
+  };
+}
+
+/** Builds a receipt, or reports why it cannot be issued. Never throws. */
+export function tryBuildReceiptDocument(source: ReceiptSource, context: DocumentContext): DocumentBuildResult {
+  const check = checkInvoiceTotals(totalsInput(source, context));
+  if (!check.ok) return { ok: false, problem: check.problem };
+  return { ok: true, document: receiptDocumentUnchecked(source, context) };
+}
+
+/** Builds an A4/A5 invoice, or reports why it cannot be issued. Never throws. */
+export function tryBuildInvoiceDocument(
+  source: ReceiptSource,
+  context: DocumentContext,
+  paper: 'A4' | 'A5' = 'A4',
+): DocumentBuildResult {
+  const check = checkInvoiceTotals(totalsInput(source, context));
+  if (!check.ok) return { ok: false, problem: check.problem };
+  return { ok: true, document: invoiceDocumentUnchecked(source, context, paper) };
+}
+
+/**
+ * The fail-fast forms, for callers that cannot continue without a document. They
+ * throw a structured error carrying the same problem the check would have
+ * returned, so a caller that catches it still gets the code, the figures and both
+ * languages.
+ */
+export function buildReceiptDocument(source: ReceiptSource, context: DocumentContext): PrintDocument {
+  const result = tryBuildReceiptDocument(source, context);
+  if (!result.ok) throw new TotalsDoNotReconcileError(result.problem);
+  return result.document;
+}
+
+export function buildInvoiceDocument(
+  source: ReceiptSource,
+  context: DocumentContext,
+  paper: 'A4' | 'A5' = 'A4',
+): PrintDocument {
+  const result = tryBuildInvoiceDocument(source, context, paper);
+  if (!result.ok) throw new TotalsDoNotReconcileError(result.problem);
+  return result.document;
 }

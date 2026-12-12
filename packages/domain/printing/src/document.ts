@@ -277,61 +277,6 @@ export function formatDocumentDateTime(
  * tax invoice whose own arithmetic is wrong, which is the one defect a customer
  * checks with a pen.
  */
-export const TOTALS_RECONCILE_TOLERANCE_PIASTERS = 0;
-
-export class TotalsDoNotReconcileError extends Error {
-  constructor(
-    readonly figures: {
-      subtotalPiasters: number;
-      discountPiasters: number;
-      taxPiasters: number;
-      grandTotalPiasters: number;
-      expectedGrandTotalPiasters: number;
-    },
-  ) {
-    super(
-      `Invoice totals do not reconcile: subtotal ${figures.subtotalPiasters} - discount ` +
-        `${figures.discountPiasters} + tax ${figures.taxPiasters} = ` +
-        `${figures.expectedGrandTotalPiasters} piasters, but the grand total is ` +
-        `${figures.grandTotalPiasters} piasters.`,
-    );
-    this.name = 'TotalsDoNotReconcileError';
-  }
-}
-
-/**
- * Grand total implied by the other three figures, in piasters. Exported so a
- * caller that wants to compute rather than validate uses the same order.
- */
-export function expectedGrandTotalPiasters(input: {
-  subtotalPiasters: number;
-  discountPiasters?: number;
-  taxPiasters?: number;
-}): number {
-  const discount = input.discountPiasters ?? 0;
-  const tax = input.taxPiasters ?? 0;
-  return input.subtotalPiasters - discount + tax;
-}
-
-/** Throws unless subtotal - discount + tax equals the stated grand total. */
-export function assertTotalsReconcile(input: {
-  subtotalPiasters: number;
-  discountPiasters?: number;
-  taxPiasters?: number;
-  grandTotalPiasters: number;
-}): void {
-  const expected = expectedGrandTotalPiasters(input);
-  if (Math.abs(expected - input.grandTotalPiasters) > TOTALS_RECONCILE_TOLERANCE_PIASTERS) {
-    throw new TotalsDoNotReconcileError({
-      subtotalPiasters: input.subtotalPiasters,
-      discountPiasters: input.discountPiasters ?? 0,
-      taxPiasters: input.taxPiasters ?? 0,
-      grandTotalPiasters: input.grandTotalPiasters,
-      expectedGrandTotalPiasters: expected,
-    });
-  }
-}
-
 /**
  * Builds the totals block in print order: subtotal, deductions, additions, then
  * the grand total. Rows with a zero value are dropped so a receipt without a
@@ -383,3 +328,7 @@ export function buildFooter(input: {
     licenseLine,
   };
 }
+
+// The totals check lives in totals.ts (§1.4) and is re-exported here so callers
+// that import the document model keep one import for the model and its rules.
+export * from './totals';

@@ -209,7 +209,17 @@ describe('totals reconcile', () => {
     // The exact shape a wrong discount produces: 7750 - 500 + 750 = 8000, but the
     // sale says 8250.
     expect(() => assertTotalsReconcile({ ...reference, discountPiasters: 500 })).toThrow(TotalsDoNotReconcileError);
-    expect(() => assertTotalsReconcile({ ...reference, discountPiasters: 500 })).toThrow(/7750 - discount 500 \+ tax 750 = 8000/);
+    // The error carries the structured problem, so a caller reads a code rather
+    // than matching on a message.
+    try {
+      assertTotalsReconcile({ ...reference, discountPiasters: 500 });
+      expect.unreachable('expected a structured totals error');
+    } catch (error) {
+      const structured = error as TotalsDoNotReconcileError;
+      expect(structured.code).toBe('figures-do-not-reconcile');
+      expect(structured.problem.impliedGrandTotalPiasters).toBe(8000);
+      expect(structured.problem.differencePiasters).toBe(250);
+    }
   });
 
   it('refuses to build a document from a sale that does not reconcile', () => {

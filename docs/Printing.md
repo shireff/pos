@@ -45,6 +45,50 @@ Money is piasters (integer), never a float EGP. `formatAmount` groups thousands 
 
 No screen builds receipt markup. `DigitalReceiptModal` renders the flow; the POS screens build a `PrintDocument` and hand it to the print service.
 
+### 1.4 When the totals do not reconcile
+
+The print layer prints the four figures the sale states; it does not recompute the
+money. That is only safe if the four agree, so `checkInvoiceTotals` (in
+`totals.ts`) checks them before anything is laid out. The order of operations it
+encodes is the order the printed rows follow:
+
+1. the discount comes off the items total,
+2. tax is charged on the discounted taxable amount, not on the subtotal,
+3. an exempt line is not in the taxable amount, though it is still paid for,
+4. the grand total is the items total minus the discount plus the tax.
+
+**A check that only throws is not enough for the person at the counter.** The
+check returns a result instead: either a pass, with the rounding it absorbed, or a
+problem that says which figure is wrong, what the right value would be, the size
+of the difference, and what to do next, in Arabic and English. A caller branches
+on `problem.code` and shows `problem.message[locale]`; nobody parses a string.
+
+Published codes, for the sale-completion lane and the register alike:
+
+| Code | Meaning |
+| --- | --- |
+| `discount-exceeds-subtotal` | The discount is larger than the items total |
+| `negative-total` | The grand total is below zero |
+| `exempt-line-in-taxed-invoice` | Tax was worked out on a total that includes an exempt line |
+| `tax-rate-mismatch` | The tax does not match the configured rate on the taxable amount |
+| `figures-do-not-reconcile` | The four figures disagree by more than the rounding allowance |
+
+**Rounding.** A difference of up to one piaster (`TOTALS_ROUNDING_TOLERANCE_PIASTERS`)
+is absorbed deliberately rather than reported: 14% of a basket lands on fractions
+of a piaster and the line-level rounding that produces a one-piaster gap is
+correct behaviour. The absorbed amount comes back on the result so it can be
+logged. Two piasters or more is a real disagreement and is reported.
+
+**Nothing is destroyed.** Building a document is pure, and the check runs before
+any layout, so a sale whose totals disagree produces no document, no bytes and no
+paper, and the sale and basket are exactly as they were. `tryBuildReceiptDocument`
+and `tryBuildInvoiceDocument` return the problem; `buildReceiptDocument` and
+`buildInvoiceDocument` keep their fail-fast signature and throw a
+`TotalsDoNotReconcileError` that carries the same structured problem.
+
+A zero-total sale is legitimate, a giveaway is a sale, and no minimum-value rule
+blocks it.
+
 ## 2. The four output paths and the Arabic decision on each
 
 ### 2.1 The font
