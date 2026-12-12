@@ -55,6 +55,35 @@ export interface ShiftSessionRepository {
  * controls the person making the request (a refund approval threshold) belongs
  * here, never in the request body.
  */
+/**
+ * Where a sale's totals reconciliation is recorded. Every attempt, blocked or
+ * not, is written with the sale's identity and the four figures, so a dispute
+ * can be investigated instead of vanishing into a console.
+ */
+export interface SaleReconciliationEntry {
+  companyId: string;
+  branchId: string;
+  cashierId: string;
+  clientTxnId: string;
+  outcome: 'proceeded' | 'blocked';
+  subtotalPiasters: number;
+  discountTotalPiasters: number;
+  taxTotalPiasters: number;
+  grandTotalPiasters: number;
+  issues: Array<{
+    code: string;
+    severity: 'blocking' | 'note';
+    field: string;
+    message: string;
+    detail: Record<string, number | string>;
+  }>;
+  recordedAt: string;
+}
+
+export interface SaleReconciliationPort {
+  record(entry: SaleReconciliationEntry): Promise<void>;
+}
+
 export interface SalesSettingsPort {
   getRefundApprovalThresholdPiasters(companyId: string): Promise<number>;
 }

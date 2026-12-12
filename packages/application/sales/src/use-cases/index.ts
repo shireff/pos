@@ -12,6 +12,7 @@ import {
 import {
   TenderValidator,
   ReturnIntegrityPolicy,
+  SaleTotalsReconciler,
   IdempotencyService,
   ExpiredBatchGuard,
   ReturnApprovalPolicy,
@@ -39,6 +40,8 @@ import {
   CouponRepository,
   TaxRuleRepository,
   SalesSettingsPort,
+  SaleReconciliationPort,
+  SaleReconciliationEntry,
 } from '../ports';
 import { DiscountEngine, CartContext } from '@packages/domain-promotions';
 import { TaxRuleSet, TaxCalculationService } from '@packages/domain-tax';
@@ -152,6 +155,23 @@ function computeLoyaltyPoints(refundAmountPiasters: number): number {
   return Math.floor(refundAmountPiasters / 100);
 }
 
+/**
+ * A sale whose totals do not add up. Carries the code, the field and a sentence
+ * the cashier can act on, so the register can say which figure is wrong and the
+ * caller can log it rather than showing a raw failure.
+ */
+export class SaleTotalsError extends Error {
+  public constructor(
+    public readonly code: string,
+    public readonly field: string,
+    message: string,
+    public readonly detail: Record<string, number | string>,
+  ) {
+    super(message);
+    this.name = 'SaleTotalsError';
+  }
+}
+
 // ─── CreateSaleCommand ───────────────────────────────────────────────────────
 
 export interface CreateSaleLineInput {
@@ -202,11 +222,11 @@ export class CreateSaleCommand {
     private readonly discountRepo: DiscountRepository | null = null,
     private readonly couponRepo: CouponRepository | null = null,
     private readonly taxRuleRepo: TaxRuleRepository | null = null,
+    private readonly reconciliation: SaleReconciliationPort | null = null,
   ) {}
 
   async execute(input: CreateSaleInput): Promise<CreateSaleResult> {
     if (input.lines.length === 0) throw new Error('Sale must contain at least one line');
-    if (input.payments.length === 0) throw new Error('Sale must contain at least one payment');
 
     // 1. Idempotency check (BR-SAL-001)
     const existing = await this.orderRepo.findByClientTxnId(input.clientTxnId, input.companyId);
@@ -217,6 +237,9 @@ export class CreateSaleCommand {
 
     let lineDiscounts: number[] = input.lines.map((l) => l.discountAmountPiasters ?? 0);
     let lineTaxes: number[] = input.lines.map((l) => l.taxAmountPiasters ?? 0);
+    // True once the configured tax rules produced the tax: only then is there a
+    // rate for the invoice's own tax figure to disagree with.
+    let taxFromRules = false;
 
     if (this.discountRepo || this.couponRepo || this.taxRuleRepo) {
       if (this.discountRepo && input.discountRuleIds && input.discountRuleIds.length > 0) {
@@ -269,6 +292,7 @@ export class CreateSaleCommand {
         const ruleSet = new TaxRuleSet(activeTaxRules);
         const taxService = new TaxCalculationService(ruleSet, 'additive');
 
+        taxFromRules = true;
         lineTaxes = input.lines.map((l) => {
           const lineSubtotal = l.unitPricePiasters * l.quantity;
           const discountedSubtotal = Math.max(0, lineSubtotal - (lineDiscounts[input.lines.indexOf(l)] || 0));
@@ -283,11 +307,49 @@ export class CreateSaleCommand {
 
     const discountTotal = lineDiscounts.reduce((s, d) => s + d, 0);
     const taxTotal = lineTaxes.reduce((s, t) => s + t, 0);
-    const grandTotal = Math.max(0, subtotal - discountTotal + taxTotal);
+    // Deliberately not clamped at zero: a total that would go negative is a
+    // reconciliation failure with a message, not a silently corrected bill.
+    const computedTotal = subtotal - discountTotal + taxTotal;
 
-    // 3. Split-tender validation (BR-SAL-003)
-    const tenderResult = TenderValidator.validate(input.payments, grandTotal);
-    if (tenderResult.isFail()) throw new Error(tenderResult.getError());
+    // 3. Totals reconciliation. Runs before anything is written: a sale cannot
+    // complete with figures that do not add up, and a cashier never reaches a
+    // state where the paper is refused after the customer has paid.
+    const verdict = SaleTotalsReconciler.reconcile({
+      lines: input.lines.map((l, idx) => ({
+        productVariantId: l.productVariantId,
+        quantity: l.quantity,
+        unitPricePiasters: l.unitPricePiasters,
+        discountAmountPiasters: lineDiscounts[idx] ?? 0,
+        taxAmountPiasters: lineTaxes[idx] ?? 0,
+        costSnapshotPiasters: l.costSnapshotPiasters ?? 0,
+      })),
+      subtotalPiasters: subtotal,
+      discountTotalPiasters: discountTotal,
+      taxTotalPiasters: taxTotal,
+      grandTotalPiasters: computedTotal,
+      expectedTaxPiasters: taxFromRules ? taxTotal : undefined,
+    });
+
+    await this.recordReconciliation(input, verdict, verdict.ok ? 'proceeded' : 'blocked');
+
+    if (!verdict.ok) {
+      const blocking = verdict.issues.find((i) => i.severity === 'blocking');
+      if (blocking) {
+        throw new SaleTotalsError(blocking.code, blocking.field, blocking.message, blocking.detail);
+      }
+    }
+
+    // A one-piaster rounding difference is absorbed deliberately.
+    const amountDue = verdict.grandTotalPiasters;
+
+    // 4. Split-tender validation (BR-SAL-003). Nothing to tender only when there
+    // is nothing to pay: a giveaway takes no payment.
+    if (input.payments.length === 0) {
+      if (amountDue > 0) throw new Error('Sale must contain at least one payment');
+    } else {
+      const tenderResult = TenderValidator.validate(input.payments, amountDue);
+      if (tenderResult.isFail()) throw new Error(tenderResult.getError());
+    }
 
     // 4. Expired batch guard (BR-INV-008)
     for (const line of input.lines) {
@@ -365,7 +427,7 @@ export class CreateSaleCommand {
       subtotalPiasters: subtotal,
       discountTotalPiasters: discountTotal,
       taxTotalPiasters: taxTotal,
-      grandTotalPiasters: grandTotal,
+      grandTotalPiasters: amountDue,
       lines: orderLines,
       payments: input.payments.map((p) => ({
         tenderType: p.tenderType as TenderType,
@@ -401,6 +463,37 @@ export class CreateSaleCommand {
     }
 
     return { order, events };
+  }
+
+  /**
+   * Layer three: the reconciliation is recorded, not printed. A blocked attempt
+   * carries the sale's identity and the four figures so it can be investigated;
+   * a proceeded sale carries its notes (rounding absorbed, exempt lines, unknown
+   * cost) so the books explain themselves later.
+   */
+  private async recordReconciliation(
+    input: CreateSaleInput,
+    verdict: { issues: SaleReconciliationEntry['issues']; grandTotalPiasters: number },
+    outcome: 'proceeded' | 'blocked',
+  ): Promise<void> {
+    if (!this.reconciliation) return;
+    try {
+      await this.reconciliation.record({
+        companyId: input.companyId,
+        branchId: input.branchId,
+        cashierId: input.cashierId,
+        clientTxnId: input.clientTxnId,
+        outcome,
+        subtotalPiasters: input.lines.reduce((s, l) => s + l.unitPricePiasters * l.quantity, 0),
+        discountTotalPiasters: input.lines.reduce((s, l) => s + (l.discountAmountPiasters ?? 0), 0),
+        taxTotalPiasters: input.lines.reduce((s, l) => s + (l.taxAmountPiasters ?? 0), 0),
+        grandTotalPiasters: verdict.grandTotalPiasters,
+        issues: verdict.issues,
+        recordedAt: new Date().toISOString(),
+      });
+    } catch {
+      // Diagnostics must never be the reason a sale fails.
+    }
   }
 }
 

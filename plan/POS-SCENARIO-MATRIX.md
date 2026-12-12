@@ -22,7 +22,7 @@ Evidence was read, not assumed: every `Today` cell names a file that exists on t
 | --- | --- | --- | --- | --- |
 | Store types | 14 | 3 | 4 | 7 |
 | Sale paths | 9 | 2 | 1 | 6 |
-| Payment | 12 | 5 | 2 | 5 |
+| Payment | 12 | 6 | 2 | 4 |
 | Post-sale | 11 | 5 | 1 | 5 |
 | Cash and shift | 11 | 3 | 2 | 6 |
 | Inventory | 13 | 5 | 4 | 4 |
@@ -30,9 +30,9 @@ Evidence was read, not assumed: every `Today` cell names a file that exists on t
 | Customers | 9 | 3 | 2 | 4 |
 | Egypt tax and compliance | 8 | 2 | 2 | 4 |
 | Devices and offline | 11 | 7 | 0 | 4 |
-| **Total** | **108** | **42** | **20** | **46** |
+| **Total** | **108** | **43** | **20** | **45** |
 
-Three gaps stop a shop from trading on day one: cash over-tender with change (§3, now built), weighed goods (§1), and zero-total sales after a full discount (§3). The order for the rest is in §12.
+One gap stops a shop from trading on day one: weighed goods (§1). Cash over-tender with change and zero-total sales are built, and every sale now reconciles its totals before anything is written (§11). The order for the rest is in §12.
 
 ---
 
@@ -89,7 +89,7 @@ What changes between store types is not the sale, it is the flow.
 | Change fund given to the cashier at open | `openingCashPiasters` on the shift (`POST /v1/shifts`) | Implemented | — |
 | Store credit as a refund and as a tender | `store_credit` exists as a tender and as a refund method, but no store-credit balance is ever created or drawn down | Partial | A store-credit refund creates a promise the system cannot track, so the same credit can be spent twice. |
 | Refund to a card (provider refund) | `POST /v1/payments/:id/refund` + `RefundPaymentCommand` | Implemented | — |
-| Zero-total sale (100% discount, free sample, warranty replacement) | `orders.grand_total` is `bsonType: 'int', minimum: 1` and `Payment.amountPiasters` must be positive | Partial | A fully discounted sale cannot be completed at all. The cashier either charges 1 piaster or gives the item away outside the system. |
+| Zero-total sale (100% discount, free sample, warranty replacement) | `SaleTotalsReconciler` treats it as a legitimate giveaway with a note; `Order.complete` accepts no tender when the total is zero; migration `025_zero_total_sale` relaxes `grand_total` to a minimum of 0; `sales.reconciliation.test.ts` | Implemented | — |
 
 ## 4. Post-sale
 
@@ -210,6 +210,7 @@ What changes between store types is not the sale, it is the flow.
 - **Idempotency** is enforced (`orders` unique index on `(company_id, client_txn_id)`, `IdempotencyService.assertUnique`) but it *throws* on a replay instead of returning the original order, which is what API.md §4.2 promises a retrying client. A retry after a timeout shows the cashier an error for a sale that succeeded.
 - **Approval thresholds arrive from the client** on returns (`refundApprovalThresholdPiasters`) and adjustments (`approvalThreshold`). A control that the controlled party can set is not a control.
 - **Bundle and loyalty are wired off at the route** (`bundlePort = null`, `loyaltyPort = null` in `orders/route.ts`, `returns/route.ts`, `approve/route.ts`), so two documented rules (BR-INV-003, BR-SAL-007) do not run in production even though their unit tests pass.
+- **Totals reconciliation** runs before any write (`SaleTotalsReconciler`): a sale that does not add up is refused with a code, a field and a sentence the cashier can act on, the basket stays open, and every attempt is recorded with the sale's identity and the four figures in `sale_reconciliation_log`. A one-piaster rounding difference is absorbed, not reported.
 - **Money is integer piasters everywhere** (`packages/shared-kernel/src/money.ts`), which is right, and it is what makes change and rounding cheap to add correctly.
 - **Audit entries** are written for void, return approval, adjustments, discounts, merges and backups; not for return creation, shift close or drawer opens.
 

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   CreateSaleCommand,
+  SaleTotalsError,
 } from '@packages/application-sales';
+import { MongoSaleReconciliationLog } from '@packages/infrastructure-mongodb';
 import { assertSalesPermission, getActorId, getCompanyId } from '../../../../lib/sales-permissions';
-import { handleApiError, ValidationError } from '../../../../lib/errors';
+import { handleApiError, ValidationError, DomainError } from '../../../../lib/errors';
 import { getSalesRepos, resolveWarehouseId } from '../sales/sales.deps';
 import { CreateSaleSchema } from '../sales/sales.schemas';
 import { serializeOrder } from '../sales/serialize';
@@ -70,6 +72,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       repos.discountRepo,
       repos.couponRepo,
       repos.taxRuleRepo,
+      new MongoSaleReconciliationLog(),
     );
     const { order } = await command.execute({
       companyId,
@@ -101,6 +104,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({ success: true, data: serializeOrder(order) }, { status: 201 });
   } catch (error) {
+    // A sale whose totals do not add up is a coded refusal the register can
+    // explain ("the discount is larger than the items"), not a raw 500.
+    if (error instanceof SaleTotalsError) {
+      return handleApiError(new DomainError(error.code, error.message, 422), request);
+    }
     return handleApiError(error as unknown, request);
   }
 }

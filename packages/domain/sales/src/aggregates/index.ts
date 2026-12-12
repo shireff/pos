@@ -80,13 +80,17 @@ export class Order {
     // the excess is change the cashier hands back (BR-SAL-003, integer piasters).
     // SplitTender owns the rule, so the register, the API and this aggregate
     // cannot disagree about what a valid tender set is.
-    const split = SplitTender.create({
-      tenders: props.payments.map((p) => ({
-        tenderType: p.tenderType as TenderType,
-        amountPiasters: p.amountPiasters,
-      })),
-      totalAmountPiasters: props.grandTotalPiasters,
-    });
+    // A giveaway has nothing to tender: no payment rows, no change, a real sale.
+    const split =
+      props.payments.length === 0 && props.grandTotalPiasters === 0
+        ? null
+        : SplitTender.create({
+            tenders: props.payments.map((p) => ({
+              tenderType: p.tenderType as TenderType,
+              amountPiasters: p.amountPiasters,
+            })),
+            totalAmountPiasters: props.grandTotalPiasters,
+          });
 
     const order = new Order({
       id: orderId,
@@ -103,8 +107,8 @@ export class Order {
       discountTotalPiasters: props.discountTotalPiasters,
       taxTotalPiasters: props.taxTotalPiasters,
       grandTotalPiasters: props.grandTotalPiasters,
-      tenderedPiasters: split.tenderedPiasters,
-      changePiasters: split.changePiasters,
+      tenderedPiasters: split?.tenderedPiasters ?? 0,
+      changePiasters: split?.changePiasters ?? 0,
     });
 
     order._lines = props.lines.map((l) => OrderLine.create({ ...l, orderId }));

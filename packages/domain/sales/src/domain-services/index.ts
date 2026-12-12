@@ -252,3 +252,5 @@ export class LoyaltyReversalService {
     });
   }
 }
+
+export * from './sale-totals';
