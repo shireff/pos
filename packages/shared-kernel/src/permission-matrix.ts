@@ -145,6 +145,40 @@ export const ALL_PERMISSION_CODES = [
   'security.roles.manage',
   'security.permissions.view',
   'company.settings.manage',
+  // Cashier actions at the till. One code per tender type rather than one
+  // for "take payment", because the risk is not the same: cash leaves the
+  // drawer, customer credit gives goods away on account. A test asserts every
+  // TenderType in the domain union has a code here, so a new tender type
+  // cannot ship unguarded.
+  'sales.tender.cash',
+  'sales.tender.card',
+  'sales.tender.vodafone_cash',
+  'sales.tender.orange_cash',
+  'sales.tender.etisalat_cash',
+  'sales.tender.we_pay',
+  'sales.tender.instapay',
+  'sales.tender.bank_transfer',
+  'sales.tender.customer_credit',
+  'sales.tender.store_credit',
+  'sales.line.remove',
+  'sales.stock_count.perform',
+  // Capabilities the platform gates: sold features and compliance exposures.
+  'sales.price.override',
+  'sales.quantity.override',
+  'sales.quotation.create',
+  'printing.quotation.issue',
+  'sales.expired_batch.override',
+  // Documents that leave the printer, plus the menu a customer reads. The names
+  // are the print service's, so the register, the server and the print service
+  // check one spelling of one act. A reprint of an already-issued tax invoice is
+  // its own code: producing a second copy of a fiscal document is the act an
+  // auditor asks about, and it is not the same authority as issuing the first.
+  'printing.receipt.print',
+  'printing.invoice.print',
+  'printing.invoice.reprint',
+  'printing.return.print',
+  'printing.report.print',
+  'catalog.menu.publish',
 ] as const;
 
 type PermissionMatrixValue = readonly PermissionCode[];
@@ -202,6 +236,26 @@ export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue
     'sales.discount.apply',
     'sales.shift.open_close',
     'payments.tender.record',
+    // Every till code the Cashier holds, so the administrator can still stand at
+    // the register and is a superset of the Cashier, which tenant-roles.test.ts
+    // enforces.
+    'sales.tender.cash',
+    'sales.tender.card',
+    'sales.tender.vodafone_cash',
+    'sales.tender.orange_cash',
+    'sales.tender.etisalat_cash',
+    'sales.tender.we_pay',
+    'sales.tender.instapay',
+    'sales.tender.bank_transfer',
+    'sales.tender.store_credit',
+    'sales.line.remove',
+    'sales.stock_count.perform',
+    'printing.receipt.print',
+    'printing.invoice.print',
+    'printing.invoice.reprint',
+    'printing.return.print',
+    'printing.report.print',
+    'catalog.menu.publish',
     'purchasing.po.create',
     'purchasing.po.approve',
     'customers.view',
@@ -226,6 +280,11 @@ export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue
     'sales.create',
     'sales.view',
     'sales.discount.apply',
+    'printing.receipt.print',
+    'printing.invoice.print',
+    'printing.invoice.reprint',
+    'printing.return.print',
+    'printing.report.print',
     'users.view',
     'roles.view',
     'catalog.view',
@@ -258,6 +317,22 @@ export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue
     'customers.view',
     'customers.create',
     'payments.tender.record',
+    // Every till action the cashier is expected to perform, one code each, so
+    // the register can render exactly what this person may do.
+    'sales.tender.cash',
+    'sales.tender.card',
+    'sales.tender.vodafone_cash',
+    'sales.tender.orange_cash',
+    'sales.tender.etisalat_cash',
+    'sales.tender.we_pay',
+    'sales.tender.instapay',
+    'sales.tender.bank_transfer',
+    'sales.tender.store_credit',
+    'sales.line.remove',
+    'sales.stock_count.perform',
+    'printing.receipt.print',
+    'printing.invoice.print',
+    'printing.return.print',
     'catalog.view',
     'catalog.create',
     'catalog.edit',
@@ -293,6 +368,7 @@ export const SYSTEM_ROLE_PERMISSION_MATRIX: Record<string, PermissionMatrixValue
   'Financial Manager': [
     'reports.view.financial',
     'reports.export',
+    'printing.report.print',
     'subscription.view',
     'sales.view',
     'customers.view',

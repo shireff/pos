@@ -94,9 +94,49 @@ _`catalog.delete`\* and `catalog.price.edit`\* for Branch Manager, and `inventor
 | `sales.return.create`             | ✔   | ✔   | ✔   | ✔   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `sales.cash_drawer.open_no_sale`  | ✔   | ✔   | ✔   | ✔\* | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
 | `sales.shift.open_close`          | ✔   | ✔   | ✔   | ✔   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.cash`              | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.card`              | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.vodafone_cash`     | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.orange_cash`       | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.etisalat_cash`     | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.we_pay`            | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.instapay`          | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.bank_transfer`     | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.customer_credit`   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.tender.store_credit`      | ✔   | —   | —   | —   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.line.remove`              | ✔   | ✔   | ✔   | ✔   | ✔   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.stock_count.perform`      | ✔   | ✔   | ✔   | —   | ✔   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.price.override`           | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.quantity.override`        | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.quotation.create`         | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `sales.expired_batch.override`   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+
+_The `sales.tender.*` rows exist so the register can render exactly the tender types a person may take. They are one code per `TenderType` in the domain union rather than a single `payments.tender.record`, because the risk differs: cash leaves the drawer, while customer credit gives goods away on account. A test in `packages/application/sales` fails if a tender type is added to the union without a matching code here._
+
+_`sales.price.override`, `sales.quantity.override`, `sales.quotation.create`, `printing.quotation.issue`, `sales.tender.customer_credit` and `sales.expired_batch.override` are **platform-gated**: the platform grants the capability to the tenant first, and only then can the tenant's Owner hand it to an employee. In the registry they are ordinary tenant codes, so the Owner holds them, and no other system role lists them. The tenant-side switch for the two overrides is the setting `pos.saleOverride.enabled`; the permission code is what an employee needs on top of it, and the sale path refuses an override while the setting is off. `sales.expired_batch.override` replaces the `override_expired_sale` name that docs/Configuration_System.md used before this row existed; the two names described one capability._
 | `sales.shift.reconciliation.view` | ✔   | ✔   | ✔   | ✔   | ✔\* | —   | —   | —   | ✔\* | ✔   | ✔   | ✔   | —   | —   | —   | —   | —   |
 
 _`sales.view`\*/`sales.shift.reconciliation.view`\* for Cashier/Sales Employee is limited to their own transactions/shift (Reports.md §4 Cashier Shift Summary role-scoping rule). `sales.discount.apply`\*, `sales.void`\* for Cashier/Sales Employee are capped at the configured non-approval threshold (PRD FR-2.6); above it, `sales.discount.approve`/escalation to Assistant Manager or above is required._
+
+## 5A. Documents & Printing (receipts, invoices, quotations, returns, reports, menu)
+
+| Permission Code                   | OW  | CA  | BM  | AM  | CS  | IM  | WE  | PO  | SE  | AC  | FM  | AU  | CX  | MK  | DE  | TS  | RO  |
+| --------------------------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `printing.receipt.print`         | ✔   | ✔   | ✔   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `printing.invoice.print`         | ✔   | ✔   | ✔   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `printing.invoice.reprint`       | ✔   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `printing.quotation.issue`       | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `printing.return.print`          | ✔   | ✔   | ✔   | —   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+| `printing.report.print`          | ✔   | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | ✔   | —   | —   | —   | —   | —   | —   |
+| `catalog.menu.publish`           | ✔   | ✔   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   | —   |
+
+_These codes are named by the print service, not by this document, so the register, the server and the print service check one spelling of one act. They are `printing.*` rather than `sales.*` because printing is not a sales-only act: a report copy and a menu come out of the same printer._
+
+_`printing.invoice.reprint` is separate from `printing.invoice.print` on purpose. Issuing a tax invoice for the first time is part of selling; producing a second copy of one that was already issued is the act an auditor asks about, and a shop can use it to quietly manufacture a duplicate fiscal document. It is granted to no cashier, and the print service should record who reprinted which invoice and why._
+
+_`printing.quotation.issue` sits with `sales.quotation.create` in the platform-gated set: a tenant that cannot create a quotation has nothing to issue, so both halves are granted by the platform first and by the Owner to an employee second._
+
+_`catalog.menu.publish` covers generating the HTML menu and the QR that points to it, because the generator produces both together and they make the same prices public. It is not platform-gated today; if the menu and QR are sold as a feature rather than shipped with the product, it joins the gated set and the code stays as it is._
 
 ## 6. Purchasing & Suppliers
 

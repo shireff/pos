@@ -102,6 +102,16 @@ describe('role assignment ceiling', () => {
     expect(canAssignRole(TENANT_ROLES.cashier, TENANT_ROLES.admin)).toBe(false);
   });
 
+  it('declares every permission code once', () => {
+    const seen = new Set<string>();
+    const duplicates = ALL_PERMISSION_CODES.filter((code) => {
+      if (seen.has(code)) return true;
+      seen.add(code);
+      return false;
+    });
+    expect(duplicates).toEqual([]);
+  });
+
   it('keeps every system role in the matrix', () => {
     for (const roleName of Object.keys(SYSTEM_ROLE_PERMISSION_MATRIX)) {
       expect(tenantRolePermissions(roleName).length).toBeGreaterThan(0);
