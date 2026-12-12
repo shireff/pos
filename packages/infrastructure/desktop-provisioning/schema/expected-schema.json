@@ -37,7 +37,8 @@
     "032_zero_total_sale",
     "040_product_image_url",
     "041_tax_exemption_schema",
-    "042_sales_line_item_snapshot"
+    "042_sales_line_item_snapshot",
+    "043_print_template"
   ],
   "collections": [
     {
@@ -470,6 +471,7 @@
         "eta_enabled",
         "is_deleted",
         "name",
+        "print_template",
         "slug",
         "sync_version",
         "timezone",
