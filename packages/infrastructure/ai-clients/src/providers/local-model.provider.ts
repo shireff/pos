@@ -1,4 +1,5 @@
 import type { IAIProvider, CompletionRequest, CompletionResult, ClassificationRequest, ClassificationResult, EmbeddingResult } from '@packages/application-ai';
+import type { AIProviderCapabilities } from '../types/provider.types';
 
 function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI__' in (window as unknown as Record<string, unknown>);
@@ -10,6 +11,15 @@ async function tauriInvoke<T>(command: string, args?: Record<string, unknown>): 
   }
   const { invoke } = await import('@tauri-apps/api/tauri');
   return invoke<T>(command, args);
+}
+
+/**
+ * True when the current runtime can host the on-device model (Tauri desktop
+ * shell or Capacitor Android shell). Outside those shells the gateway uses the
+ * in-process provider instead.
+ */
+export function hasNativeLocalModel(): boolean {
+  return isTauri() || isCapacitor();
 }
 
 function isCapacitor(): boolean {
@@ -45,6 +55,14 @@ async function getCapacitorLocalModel(): Promise<{
  * for short prompts.
  */
 export class LocalModelProvider implements IAIProvider {
+  public readonly capabilities: AIProviderCapabilities = {
+    generative: true,
+    extractive: true,
+    embeddings: true,
+    classification: true,
+    vision: false,
+  };
+
   public async complete(request: CompletionRequest): Promise<CompletionResult> {
     if (isTauri()) {
       const result = await tauriInvoke<{ text: string; tokensUsed: number }>('llama_complete', {
