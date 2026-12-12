@@ -291,12 +291,6 @@ export function blockText(block: FlowBlock): string {
       return block.rows.map((total) => `${total.label} ${total.valuePiasters / 100}`).join('\n');
     case 'qr':
       return block.caption ?? '';
-    case 'section':
-      return [block.title, ...(block.lines ?? []), ...(block.rows ?? []).map((row) => `${row.label} ${row.value}`)]
-        .filter((line) => line !== '')
-        .join('\n');
-    case 'thanks':
-      return block.text;
     case 'table':
       return block.rows.map((row) => block.columns.map((column) => row[column.key] ?? '').join('\t')).join('\n');
     case 'section': {
