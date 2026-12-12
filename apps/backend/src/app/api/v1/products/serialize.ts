@@ -15,6 +15,7 @@ export function serializeProduct(product: Product) {
     categoryId: product.categoryId,
     name: product.name,
     description: product.description,
+    imageUrl: product.imageUrl,
     baseUnitId: product.baseUnitId,
     productType: product.productType,
     isBundle: product.isBundle,

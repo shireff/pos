@@ -166,7 +166,14 @@ export const fetchProductById = createAsyncThunk<ProductDetail, string, { reject
 
 export const updateProduct = createAsyncThunk<
   Product,
-  { id: string; name?: string; description?: string; categoryId?: string | null },
+  {
+    id: string;
+    name?: string;
+    description?: string;
+    categoryId?: string | null;
+    /** The item's picture as a data URI; null removes it. */
+    imageUrl?: string | null;
+  },
   { rejectValue: string }
 >('catalog/updateProduct', async ({ id, ...updates }, thunkAPI) => {
   try {
@@ -196,7 +203,14 @@ export const updateProduct = createAsyncThunk<
 
 export const createProduct = createAsyncThunk<
   Product,
-  { name: string; description: string; categoryId?: string; companyId?: string },
+  {
+    name: string;
+    description: string;
+    categoryId?: string;
+    companyId?: string;
+    /** The item's picture, captured on the device and stored with the record. */
+    imageUrl?: string | null;
+  },
   { rejectValue: string }
 >('catalog/createProduct', async (payload, thunkAPI) => {
   try {
@@ -205,6 +219,7 @@ export const createProduct = createAsyncThunk<
       description: payload.description,
       categoryId: payload.categoryId ?? null,
       companyId: payload.companyId ?? 'company-1',
+      imageUrl: payload.imageUrl ?? null,
     });
     const item = response.data.data;
     return {

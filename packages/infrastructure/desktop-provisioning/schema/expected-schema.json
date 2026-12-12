@@ -32,7 +32,8 @@
     "027_platform_admin_clients_schema",
     "028_sales_cash_change",
     "029_license_delivery_fields",
-    "030_tenant_identity_schema"
+    "030_tenant_identity_schema",
+    "040_product_image_url"
   ],
   "collections": [
     {
@@ -1595,6 +1596,7 @@
         "created_at",
         "created_by_device_id",
         "description",
+        "image_url",
         "is_bundle",
         "is_deleted",
         "is_serialized",

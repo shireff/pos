@@ -148,6 +148,10 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '030_tenant_identity_schema',
     note: 'Tenant identity: a unique slug on companies with a backfill for existing tenants, and the receipt settings row the Owner edits.',
   },
+  {
+    name: '040_product_image_url',
+    note: 'An item picture: declares products.image_url, which the products validator would otherwise refuse. Numbered from 040 by agreement, above the block of numbers already taken by lanes in flight.',
+  },
 ];
 
 /**

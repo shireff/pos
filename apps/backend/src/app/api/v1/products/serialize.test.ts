@@ -16,6 +16,7 @@ function productWithVariant(): Product {
     categoryId: null,
     name: 'Espresso Beans',
     description: 'dark roast',
+    imageUrl: null,
     baseUnitId: null,
     productType: 'simple',
     isBundle: false,

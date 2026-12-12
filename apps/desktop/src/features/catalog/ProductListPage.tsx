@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarcodeDisplay, UnitSelector, VariantBadge } from '@packages/ui-components';
+import { readProductImage } from '../../lib/catalog/product-image';
 import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
   fetchProducts,
@@ -42,6 +43,10 @@ export function ProductListPage(): React.ReactElement {
   const [page, setPage] = useState(1);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
+  // The picture is captured on this device and travels with the product record, so
+  // adding an item with its image works with the network down.
+  const [productImage, setProductImage] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [newVariantLabel, setNewVariantLabel] = useState('');
@@ -108,8 +113,11 @@ export function ProductListPage(): React.ReactElement {
     if (!name) return;
     setActionError(null);
     try {
-      await dispatch(createProduct({ name, description, categoryId, companyId })).unwrap();
+      await dispatch(
+        createProduct({ name, description, categoryId, companyId, imageUrl: productImage }),
+      ).unwrap();
       form.reset();
+      setProductImage(null);
       setIsFormOpen(false);
     } catch (err) {
       setActionError(String(err));
@@ -256,6 +264,41 @@ export function ProductListPage(): React.ReactElement {
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="form-field">
+              <label className="form-label" htmlFor="prod-image">
+                Picture
+              </label>
+              <input
+                id="prod-image"
+                name="image"
+                type="file"
+                accept="image/*"
+                className="form-input"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  setImageError(null);
+                  const result = await readProductImage(file);
+                  if (result.ok) setProductImage(result.imageUrl);
+                  else {
+                    setProductImage(null);
+                    setImageError(result.reason);
+                  }
+                }}
+              />
+              {imageError && (
+                <p className="form-hint" role="alert">
+                  {imageError}
+                </p>
+              )}
+              {productImage && (
+                <img
+                  src={productImage}
+                  alt=""
+                  style={{ maxWidth: '120px', maxHeight: '120px', borderRadius: 'var(--radius-sm)' }}
+                />
+              )}
             </div>
             <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
               <button type="submit" className="btn btn-primary">

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serializeProduct } from './serialize';
 import { CreateProductUseCase, ListProductsQueryUseCase } from '@packages/application-catalog';
+import { ProductImage } from '@packages/domain-catalog';
 import { assertCatalogPermission } from '../../../../lib/catalog-permissions';
-import { handleApiError } from '../../../../lib/errors';
+import { handleApiError, ValidationError } from '../../../../lib/errors';
 import {
   MongoCategoryRepository,
   MongoProductRepository,
@@ -57,11 +58,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const categoryRepo = new MongoCategoryRepository();
     const useCase = new CreateProductUseCase(productRepo, categoryRepo);
 
+    // The picture is validated here, at the boundary: an item's image is rendered
+    // by every till and every catalog screen, so the shape it may take is decided
+    // once rather than trusted from the client (ProductImage).
+    const image = ProductImage.parse(payload.imageUrl);
+    if (!image.ok) {
+      throw new ValidationError(`imageUrl: ${image.reason}`);
+    }
+
     const product = await useCase.execute({
       companyId: payload.companyId ?? companyId,
       name: payload.name,
       description: payload.description,
       categoryId: payload.categoryId ?? null,
+      imageUrl: image.image.value,
     });
 
     return NextResponse.json({ success: true, data: serializeProduct(product) }, { status: 201 });

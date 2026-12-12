@@ -1,44 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { serializeProduct } from '../serialize';
 import { GetProductQueryUseCase, UpdateProductUseCase } from '@packages/application-catalog';
+import { ProductImage } from '@packages/domain-catalog';
 import { assertCatalogPermission } from '../../../../../lib/catalog-permissions';
-import { handleApiError } from '../../../../../lib/errors';
+import { handleApiError, ValidationError } from '../../../../../lib/errors';
 import {
   MongoCategoryRepository,
   MongoProductRepository,
 } from '../../../../../lib/mongo-catalog-repository';
 import { getCompanyId } from '../../../../../lib/auth';
 
-function serializeProduct(product: {
-  id: string;
-  companyId: string;
-  categoryId: string | null;
-  name: string;
-  description: string;
-  baseUnitId: string | null;
-  productType: string;
-  isBundle: boolean;
-  isSerialized: boolean;
-  requiresBatchTracking: boolean;
-  isDeleted: boolean;
-  createdAt: string;
-  updatedAt: string;
-}) {
-  return {
-    id: product.id,
-    companyId: product.companyId,
-    categoryId: product.categoryId,
-    name: product.name,
-    description: product.description,
-    baseUnitId: product.baseUnitId,
-    productType: product.productType,
-    isBundle: product.isBundle,
-    isSerialized: product.isSerialized,
-    requiresBatchTracking: product.requiresBatchTracking,
-    isDeleted: product.isDeleted,
-    createdAt: product.createdAt,
-    updatedAt: product.updatedAt,
-  };
-}
 
 function resolveCompanyId(request: NextRequest): string {
   // 401 when there is no verified tenant token; never a default company.
@@ -79,12 +50,23 @@ export async function PATCH(
     const categoryRepo = new MongoCategoryRepository();
     const useCase = new UpdateProductUseCase(productRepo, categoryRepo);
 
+    // `imageUrl: null` removes the picture; leaving the field out keeps it.
+    let imageUrl: string | null | undefined;
+    if (Object.prototype.hasOwnProperty.call(payload, 'imageUrl')) {
+      const image = ProductImage.parse(payload.imageUrl);
+      if (!image.ok) {
+        throw new ValidationError(`imageUrl: ${image.reason}`);
+      }
+      imageUrl = image.image.value;
+    }
+
     const product = await useCase.execute({
       companyId,
       productId: id,
       name: payload.name,
       description: payload.description,
       categoryId: payload.categoryId ?? undefined,
+      imageUrl,
     });
 
     return NextResponse.json({ success: true, data: serializeProduct(product) }, { status: 200 });

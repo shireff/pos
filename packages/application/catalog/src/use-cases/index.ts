@@ -30,6 +30,8 @@ export interface CreateProductInput {
   isBundle?: boolean;
   isSerialized?: boolean;
   requiresBatchTracking?: boolean;
+  /** The item's picture: an https URL or an image data URI. */
+  imageUrl?: string | null;
 }
 
 export class CreateProductUseCase {
@@ -51,6 +53,7 @@ export class CreateProductUseCase {
       categoryId: input.categoryId ?? null,
       name: input.name,
       description: input.description ?? '',
+      imageUrl: input.imageUrl ?? null,
       baseUnitId: input.baseUnitId ?? null,
       productType: input.productType ?? 'simple',
       isBundle: input.isBundle ?? false,
@@ -69,6 +72,8 @@ export interface UpdateProductInput {
   name?: string;
   description?: string;
   categoryId?: string | null;
+  /** Replaces the picture; null removes it. */
+  imageUrl?: string | null;
 }
 
 export class UpdateProductUseCase {
@@ -94,6 +99,7 @@ export class UpdateProductUseCase {
       name: input.name,
       description: input.description,
       categoryId: input.categoryId,
+      imageUrl: input.imageUrl,
     });
 
     await this.productRepository.save(product);
