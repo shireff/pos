@@ -10,7 +10,7 @@ import {
     type TenderType,
     type Order,
 } from '../../lib/store/salesSlice';
-import { useT, DigitalReceiptModal } from '@packages/ui-components';
+import { useT, DigitalReceiptModal, useTenantDisplayName } from '@packages/ui-components';
 import { getCashDrawer } from '../../lib/hardware';
 import { buildReceiptDocument, resolvePrintSettings, type PrintDocument } from '@packages/domain-printing';
 import { printService } from '../../lib/printing';
@@ -53,6 +53,9 @@ function formatEgp(piasters: number): string {
 }
 
 export function PosRegisterPage() {
+    // The receipt prints the tenant's resolved name, not a literal: once the
+    // license is active that is the licensed name.
+    const tenantDisplayName = useTenantDisplayName();
     const dispatch = useAppDispatch();
     const currentShift = useAppSelector((s) => s.sales.currentShift);
     const salesStatus = useAppSelector((s) => s.sales.status);
@@ -187,7 +190,7 @@ export function PosRegisterPage() {
             },
             {
                 company: {
-                    companyName: 'Smart Retail OS',
+                    companyName: tenantDisplayName,
                     branchName: currentShift?.id ?? 'Branch',
                 },
                 locale: 'ar',

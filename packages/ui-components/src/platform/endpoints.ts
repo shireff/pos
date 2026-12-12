@@ -20,6 +20,10 @@ export enum ApiEndpoints {
   PlatformAdminAccountTrialExtend = '/api/platform-admin/accounts/:companyId/trial/extend',
   PlatformAdminAudit = '/api/platform-admin/audit',
 
+  // ── Licensing ────────────────────────────────────────────────
+  License = '/api/license',
+  LicenseRequests = '/api/license/requests',
+
   // ── Devices & Subscription ───────────────────────────────────
   DevicesRegister = '/api/devices/register',
   Subscription = '/api/subscription',

@@ -14,6 +14,7 @@ import syncReducer from './syncSlice';
 import promotionsReducer from './promotionsSlice';
 import taxRulesReducer from './taxRulesSlice';
 import priceChangesReducer from './priceChangesSlice';
+import licenseReducer from './licenseSlice';
 
 export const store = configureStore({
   reducer: {
@@ -32,6 +33,7 @@ export const store = configureStore({
     promotions: promotionsReducer,
     taxRules: taxRulesReducer,
     priceChanges: priceChangesReducer,
+    license: licenseReducer,
   },
 });
 

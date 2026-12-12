@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import type { PrintDocument, PrintSettings } from '@packages/domain-printing';
 import { buildFlow, totalCellText, type FlowBlock } from '@packages/infrastructure-printing';
 import type { PrintOutcome } from '@packages/infrastructure-printing';
+import { useTenantDisplayName } from '../tenant/TenantBrandProvider';
 
 export interface DigitalReceiptModalProps {
   open: boolean;
@@ -36,11 +37,18 @@ export function DigitalReceiptModal({
 }: DigitalReceiptModalProps): React.ReactElement | null {
   const t = useT();
   const { push } = useToast();
+  const tenantName = useTenantDisplayName();
   const [busy, setBusy] = useState(false);
 
   if (!document) return null;
 
-  const blocks = buildFlow(document, {
+  // The licensed name is the shop's name. A caller that built the document
+  // without one still prints the tenant, never the product name.
+  const shown: PrintDocument = document.company.companyName
+    ? document
+    : { ...document, company: { ...document.company, companyName: tenantName } };
+
+  const blocks = buildFlow(shown, {
     showSku: settings.showSku,
     showTaxRegistration: settings.showTaxRegistration,
     footerLines: settings.footerLines,

@@ -1,7 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { AuthShell, Paywall, getTrialCountdownState, useT, Icon, StatusBadge } from '@packages/ui-components';
+import {
+  AuthShell,
+  Paywall,
+  getTrialCountdownState,
+  useT,
+  Icon,
+  StatusBadge,
+  TenantBrandProvider,
+  TenantHeader,
+} from '@packages/ui-components';
 import { CapacitorHealthBridge } from '../bootstrap/capacitor-health.bridge';
 import type { AppHealth } from '../bootstrap/capacitor-health.bridge';
 import { useAppDispatch, useAppSelector } from '../lib/store/hooks';
@@ -33,6 +42,7 @@ import { BackupRestoreScreen } from '../features/backup/BackupRestoreScreen';
 import { notificationsApi } from '../lib/api/notifications';
 import { NotificationBell } from '@packages/ui-components';
 import { ApiEndpoints } from '../lib/api/endpoints';
+import { fetchLicense } from '../lib/store/licenseSlice';
 import { client } from '../lib/api/client';
 
 const bridge = new CapacitorHealthBridge();
@@ -45,6 +55,7 @@ export default function AndroidPage() {
   const dispatch = useAppDispatch();
   const auth = useAppSelector((s) => s.auth);
   const system = useAppSelector((s) => s.system);
+  const license = useAppSelector((s) => s.license);
 
   const [health, setHealth] = useState<AppHealth | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -73,6 +84,8 @@ export default function AndroidPage() {
     if (isAuthenticated && !isPlatformAdminView) {
       void dispatch(fetchSubscription());
       void dispatch(fetchHealth());
+      // The license carries the tenant's display name for the header.
+      void dispatch(fetchLicense());
     }
   }, [dispatch, isAuthenticated, isPlatformAdminView]);
 
@@ -245,12 +258,14 @@ export default function AndroidPage() {
   ];
 
   return (
+    <TenantBrandProvider brand={{ companyName: license.companyName, license: license.license }}>
     <div style={{ minHeight: '100dvh', background: 'var(--color-bg-base)', display: 'flex', flexDirection: 'column' }}>
       <header className="app-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', padding: 'var(--space-3) var(--space-4)', borderBottom: '1px solid var(--color-border)', position: 'sticky', top: 0, zIndex: 10, background: 'var(--color-bg-base)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }}>
-          <Icon name="smartphone" size={20} />
-          <span className="app-header__title" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{t('app.name')}</span>
-          {system.subscription?.status && <StatusBadge status={system.subscription.status} />}
+          <TenantHeader
+            icon={<Icon name="smartphone" size={20} />}
+            badge={system.subscription?.status ? <StatusBadge status={system.subscription.status} /> : null}
+          />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
           <NotificationBell
@@ -340,5 +355,6 @@ export default function AndroidPage() {
         </div>
       )}
     </div>
+    </TenantBrandProvider>
   );
 }

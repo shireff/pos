@@ -14,7 +14,7 @@ import {
   fetchStoreHealth,
   fetchCashFlow,
 } from '../../lib/store/reportsSlice';
-import { Icon, useT, type IconName } from '@packages/ui-components';
+import { Icon, useT, useTenantDisplayName, type IconName } from '@packages/ui-components';
 import { buildReportDocument, resolvePrintSettings } from '@packages/domain-printing';
 import { printService } from '../../lib/printing';
 
@@ -22,6 +22,8 @@ type ReportTab = 'daily-sales' | 'shift-summary' | 'pnl' | 'inventory-valuation'
 
 export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): React.ReactElement {
   const t = useT();
+  // Reports are the tenant's: the licensed name heads them, resolved once.
+  const tenantName = useTenantDisplayName();
   const dispatch = useAppDispatch();
   const [tab, setTab] = useState<ReportTab>('daily-sales');
   const companyId = useAppSelector((state: any) => state.auth.user?.companyId ?? 'company-1');
@@ -154,7 +156,7 @@ export function ReportsPage({ isOffline = false }: { isOffline?: boolean }): Rea
       )}
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t('reports.title')}</h1>
+          <h1 className="page-title">{tenantName} — {t('reports.title')}</h1>
           <p className="page-subtitle">{t('reports.viewAndExportBusinessReports')}</p>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)' }}>

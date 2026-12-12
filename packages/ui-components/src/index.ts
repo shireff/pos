@@ -1,6 +1,14 @@
 /* Smart Retail OS — UI Components public API.
    Token-driven, RTL-aware, Arabic-first shared component library. */
 
+export {
+  TenantBrandProvider,
+  TenantHeader,
+  useTenantBrand,
+  useTenantDisplayName,
+} from './tenant';
+export type { TenantBrand, TenantBrandProviderProps, TenantLicenseInfo, TenantHeaderProps } from './tenant';
+
 export { HealthScreen } from './health-screen/HealthScreen';
 export type { HealthStatus } from './health-screen/HealthScreen';
 export { getTrialCountdownState } from './auth/trial-countdown';

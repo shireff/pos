@@ -10,6 +10,8 @@ import {
   Modal,
   Field,
   NotificationBell,
+  TenantBrandProvider,
+  TenantHeader,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 // The POS register is the cashier's whole job: it stays in the initial bundle so a
@@ -91,6 +93,7 @@ import {
   logout,
 } from '../lib/store/authSlice';
 import { fetchSubscription } from '../lib/store/systemSlice';
+import { fetchLicense } from '../lib/store/licenseSlice';
 
 const APP_VERSION = __APP_VERSION__;
 
@@ -117,6 +120,7 @@ export default function App() {
   const auth = useAppSelector((state: RootState) => state.auth);
   const system = useAppSelector((state: RootState) => state.system);
   const subscription = system.subscription;
+  const license = useAppSelector((state: RootState) => state.license);
 
   const isAuthenticated = Boolean(auth.token && auth.user);
   const isLoading = auth.status === 'loading';
@@ -151,6 +155,9 @@ export default function App() {
   useEffect(() => {
     if (isAuthenticated && !isPlatformAdminView) {
       void dispatch(fetchSubscription());
+      // The license carries the tenant's display name, so it is loaded with the
+      // session rather than per screen.
+      void dispatch(fetchLicense());
     }
   }, [dispatch, isAuthenticated, isPlatformAdminView]);
 
@@ -378,8 +385,9 @@ export default function App() {
           </button>
         </AuthShell>
       ) : (
-        <>
+        <TenantBrandProvider brand={{ companyName: license.companyName, license: license.license }}>
           <nav className="top-nav" aria-label="Main">
+            <TenantHeader icon={<Icon name="store" size={16} />} />
             <button
               type="button"
               className={`top-nav__item${activeView === 'catalog' ? ' active' : ''}`}
@@ -498,7 +506,7 @@ export default function App() {
           </Suspense>
 
           <HealthScreen {...status} />
-        </>
+        </TenantBrandProvider>
       )}
 
       {/* MFA enrollment (QR) — exposes the server-generated enrollment QR */}
