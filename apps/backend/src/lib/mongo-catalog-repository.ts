@@ -1,11 +1,7 @@
 import { Category, Product, UnitOfMeasure } from '@packages/domain-catalog';
 import { HybridLogicalClock } from '@packages/shared-kernel';
 import { getMongoDb } from './cloud-db';
-import {
-  writeOutboxEvent,
-  categoryOutboxEvent,
-  unitOutboxEvent,
-} from './outbox';
+import { appendFieldLevelSyncEvent } from './sync-outbox';
 
 export class MongoCategoryRepository {
   async findById(id: string, companyId: string): Promise<Category | null> {
@@ -136,18 +132,25 @@ export class MongoCategoryRepository {
         ? 'CategoryCreated'
         : 'CategoryUpdated';
 
-    await writeOutboxEvent(
-      categoryOutboxEvent(eventType as any, snap.id, {
-        companyId: snap.companyId,
+    // The event names the document the client keeps, field by field, and shares the
+    // clock the write above advanced. It goes through the one outbox shape, so the
+    // client's inbox can apply it.
+    await appendFieldLevelSyncEvent({
+      db,
+      companyId: snap.companyId,
+      entityType: 'categories',
+      entityId: snap.id,
+      eventType,
+      fields: {
         name: snap.name,
-        parentId: snap.parentId,
-        sortOrder: snap.sortOrder,
+        parent_id: snap.parentId,
+        sort_order: snap.sortOrder,
         level: snap.level,
         path: snap.path,
-        isDeleted: snap.isDeleted ?? false,
-      }),
-      db,
-    );
+        is_deleted: snap.isDeleted ?? false,
+      },
+      hlc,
+    });
   }
 
   async saveAll(categories: Category[]): Promise<void> {
@@ -555,14 +558,20 @@ export class MongoUnitRepository {
 
     const eventType = result.upsertedCount > 0 ? 'UnitCreated' : 'UnitUpdated';
 
-    await writeOutboxEvent(
-      unitOutboxEvent(eventType, snap.id, {
-        companyId: snap.productId,
-        abbreviation: snap.unitName,
-        isBaseUnit: snap.isBaseUnit,
-        conversionFactorToBase: snap.conversionFactorToBase,
-      }),
+    await appendFieldLevelSyncEvent({
       db,
-    );
+      companyId: snap.productId,
+      entityType: 'units',
+      entityId: snap.id,
+      eventType,
+      fields: {
+        name: snap.unitName,
+        abbreviation: snap.unitName,
+        is_base_unit: snap.isBaseUnit,
+        conversion_factor_to_base: snap.conversionFactorToBase,
+        is_deleted: false,
+      },
+      hlc,
+    });
   }
 }
