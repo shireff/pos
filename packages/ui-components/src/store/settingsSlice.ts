@@ -1,15 +1,15 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import axios from 'axios';
-import { client } from '../api/client';
-import { ApiEndpoints } from '../api/endpoints';
+import { client } from '../platform/api-client';
+import { ApiEndpoints } from '../platform/endpoints';
 
 /**
- * The shop's own settings.
+ * The shop's own settings, resolved by the server.
  *
- * A setting arrives resolved from the server: the value, the layer that decided
- * it, and — for a feature the platform has to allow — whether the grant is
- * missing. A missing grant is shown as such and the control is disabled, rather
- * than a switch that looks live and does nothing.
+ * A setting arrives with the value, the layer that decided it, and — for a
+ * feature the platform has to allow — whether the grant is missing. A missing
+ * grant is shown as such and the control is disabled, rather than a switch that
+ * looks live and does nothing.
  */
 export interface TenantSetting {
   key: string;

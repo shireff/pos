@@ -21,7 +21,6 @@
     "desktop:pricing",
     "desktop:purchasing",
     "desktop:reports",
-    "desktop:settings",
     "desktop:suppliers"
   ],
   "fileCounts": {
@@ -47,12 +46,10 @@
     "desktop:pricing": 4,
     "desktop:purchasing": 6,
     "desktop:reports": 5,
-    "desktop:settings": 1,
     "desktop:suppliers": 2
   },
   "missingIn": [
     "android:discounts",
-    "android:settings",
     "desktop:backup",
     "desktop:promotions"
   ]

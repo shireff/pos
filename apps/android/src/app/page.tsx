@@ -42,6 +42,8 @@ import { PriceChangesPage } from '../features/pricing/PriceChangesPage';
 import { ReportsScreen } from '../features/reports/ReportsScreen';
 import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
 import { BackupRestoreScreen } from '../features/backup/BackupRestoreScreen';
+import { UsersScreen } from '@packages/ui-components/screens/users/UsersScreen';
+import { SettingsScreen } from '@packages/ui-components/screens/settings/SettingsScreen';
 import { notificationsApi } from '../lib/api/notifications';
 import { NotificationBell } from '@packages/ui-components';
 import { ApiEndpoints } from '../lib/api/endpoints';
@@ -50,7 +52,7 @@ import { client } from '../lib/api/client';
 
 const bridge = new CapacitorHealthBridge();
 
-type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license';
+type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license' | 'settings' | 'users';
 
 
 export default function AndroidPage() {
@@ -243,6 +245,10 @@ export default function AndroidPage() {
     { id: 'backup', label: t('backup.title'), icon: 'archive' },
     // A tablet-only shop has to be able to ask for a license too.
     { id: 'license', label: t('license.title'), icon: 'shield' },
+    // The same two screens the desktop has. A person without the right does not
+    // see the tab at all, and the API refuses the call behind it either way.
+    { id: 'users', label: t('nav.users'), icon: 'users' },
+    { id: 'settings', label: t('nav.settings'), icon: 'settings' },
   ] as { id: ActiveTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[]).filter(
     // Reports are not everybody's, and "may see reports" is several codes, not
     // one. The desktop asks the same question, so the two shells offer the same
@@ -251,6 +257,10 @@ export default function AndroidPage() {
   ).filter(
     // A return needs one of the two return rights; without either the tab would
     // only lead to a screen the API refuses.
+    (tab) => tab.id !== 'users' || permissions.can('users.view'),
+  ).filter(
+    (tab) => tab.id !== 'settings' || permissions.can('company.settings.manage'),
+  ).filter(
     (tab) =>
       tab.id !== 'returns' ||
       permissions.can('sales.return.create') ||
@@ -302,6 +312,8 @@ export default function AndroidPage() {
          {activeTab === 'tax-rules' && <TaxRulesPage />}
           {activeTab === 'notifications' && <NotificationsScreen />}
           {activeTab === 'backup' && <BackupRestoreScreen />}
+          {activeTab === 'users' && <UsersScreen />}
+          {activeTab === 'settings' && <SettingsScreen />}
           {activeTab === 'license' && (
             <div style={{ padding: 'var(--space-4)' }}>
               <LicenseStatusPanel

@@ -1,20 +1,20 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import axios from 'axios';
-import { client } from '../api/client';
-import { ApiEndpoints } from '../api/endpoints';
+import { client } from '../platform/api-client';
+import { ApiEndpoints } from '../platform/endpoints';
 
 /**
- * The shop's own users, and what each of them is.
+ * The shop's users, and what each of them is.
  *
- * The role catalogue is the tenant's, read from `/api/v1/roles`: the product's
+ * The catalogue is the tenant's own, read from /api/v1/roles: the product's
  * three levels (Owner, Admin, Cashier) plus any role the client built. Nothing
- * here invents a role, and a user is never created without one.
+ * here invents a role, and a user never exists without one.
  */
 export interface ShopUser {
   id: string;
   name: string;
   email: string;
-  phone: string;
+  phone?: string;
   isActive: boolean;
   roleIds: string[];
   roleNames: string[];
@@ -70,6 +70,18 @@ export const fetchUsers = createAsyncThunk<
   }
 });
 
+export const createUser = createAsyncThunk<
+  void,
+  { name: string; email: string; password: string; roleId: string },
+  { rejectValue: string }
+>('users/create', async (input, thunkAPI) => {
+  try {
+    await client.post(ApiEndpoints.Users, input);
+  } catch (error) {
+    return thunkAPI.rejectWithValue(messageOf(error));
+  }
+});
+
 export const changeUserRole = createAsyncThunk<
   void,
   { userId: string; roleId: string },
@@ -111,6 +123,17 @@ const usersSlice = createSlice({
       .addCase(changeUserRole.rejected, (state, action) => {
         state.saving = false;
         state.error = action.payload ?? 'Could not change the role';
+      })
+      .addCase(createUser.pending, (state) => {
+        state.saving = true;
+        state.error = null;
+      })
+      .addCase(createUser.fulfilled, (state) => {
+        state.saving = false;
+      })
+      .addCase(createUser.rejected, (state, action) => {
+        state.saving = false;
+        state.error = action.payload ?? 'Could not add the user';
       });
   },
 });

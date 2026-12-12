@@ -6,6 +6,8 @@ export interface SharedRootState {
   sales: ReturnType<typeof import('./salesSlice').default>;
   catalog: ReturnType<typeof import('./catalogSlice').default>;
   system: ReturnType<typeof import('./systemSlice').default>;
+  users: ReturnType<typeof import('./usersSlice').default>;
+  settings: ReturnType<typeof import('./settingsSlice').default>;
   /**
    * The session slice stays shell-owned because it reads the platform's secure
    * storage. A shared screen may read the company id and nothing else.

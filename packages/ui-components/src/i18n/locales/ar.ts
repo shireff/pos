@@ -127,6 +127,7 @@ export const ar: Dict = {
   'nav.group.operations': 'العمليات',
   'nav.group.reports': 'التقارير والتحليلات',
   'nav.pricing': 'التسعير',
+  'nav.users': 'المستخدمون',
 
   'dash.title': 'لوحة التحكم',
   'dash.subtitle': 'نظرة عامة على أداء متجرك اليوم',
@@ -1295,6 +1296,7 @@ export const en: Dict = {
   'nav.group.operations': 'Operations',
   'nav.group.reports': 'Reports & Analytics',
   'nav.pricing': 'Pricing',
+  'nav.users': 'Users',
 
   'dash.title': 'Dashboard',
   'dash.subtitle': 'Overview of your store performance today',

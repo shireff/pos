@@ -15,6 +15,7 @@ import {
   usePlatformSession,
   useSessionPermissions,
   canOpenReports,
+  LicenseStatusPanel,
   ReturnsScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
@@ -76,18 +77,18 @@ const NotificationPreferencesPage = lazy(() =>
   })),
 );
 const SettingsPage = lazy(() =>
-  import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-);
-const UsersPage = lazy(() =>
-  import('../features/settings/UsersPage').then((m) => ({ default: m.UsersPage })),
-);
-const LicenseSettingsPage = lazy(() =>
-  import('../features/settings/LicenseSettingsPage').then((m) => ({
-    default: m.LicenseSettingsPage,
+  import('@packages/ui-components/screens/settings/SettingsScreen').then((m) => ({
+    default: m.SettingsScreen,
   })),
 );
+const UsersPage = lazy(() =>
+  import('@packages/ui-components/screens/users/UsersScreen').then((m) => ({
+    default: m.UsersScreen,
+  })),
+);
+
 const BackupRestorePage = lazy(() =>
-  import('../features/settings/BackupRestorePage').then((m) => ({
+  import('../features/backup/BackupRestorePage').then((m) => ({
     default: m.BackupRestorePage,
   })),
 );
@@ -102,7 +103,7 @@ import {
   logout,
 } from '../lib/store/authSlice';
 import { fetchSubscription } from '@packages/ui-components/store/systemSlice';
-import { fetchLicense } from '../lib/store/licenseSlice';
+import { fetchLicense, requestLicense } from '../lib/store/licenseSlice';
 
 const APP_VERSION = __APP_VERSION__;
 
@@ -428,13 +429,15 @@ export default function App() {
               >
                 <Icon name="archive" size={16} /> Backup
               </button>
-              <button
-                type="button"
-                className={`top-nav__item${activeView === 'users' ? ' active' : ''}`}
-              onClick={() => setActiveView('users')}
-            >
-              <Icon name="users" size={16} /> Users
-            </button>
+              {permissions.can('users.view') && (
+                <button
+                  type="button"
+                  className={`top-nav__item${activeView === 'users' ? ' active' : ''}`}
+                  onClick={() => setActiveView('users')}
+                >
+                  <Icon name="users" size={16} /> Users
+                </button>
+              )}
             <button
               type="button"
               className={`top-nav__item${activeView === 'settings' ? ' active' : ''}`}
@@ -460,7 +463,23 @@ export default function App() {
               </div>
           </nav>
           <Suspense fallback={<RouteSkeleton />}>
-          {activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? <LicenseSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
+          {activeView === 'returns' ? <ReturnsScreen /> : activeView === 'catalog' ? <CatalogPage /> : activeView === 'purchasing' ? <PurchasingPage /> : activeView === 'customers' ? <CustomerListPage /> : activeView === 'suppliers' ? <SupplierListPage /> : activeView === 'discounts' ? <DiscountsPage /> : activeView === 'discount-rules' ? <DiscountRuleBuilderPage /> : activeView === 'coupons' ? <CouponManagementPage /> : activeView === 'pricing' ? <PricingPage /> : activeView === 'tax-rules' ? <TaxRuleEditorPage /> : activeView === 'price-changes' ? <PriceChangePage /> : activeView === 'notifications' ? <NotificationsPage /> : activeView === 'notification-preferences' ? <NotificationPreferencesPage /> : activeView === 'backup' ? <BackupRestorePage /> : activeView === 'license' ? (
+            <div className="page">
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">{license.displayName}</h1>
+                </div>
+              </div>
+              <LicenseStatusPanel
+                licenseNumber={license.license?.licenseNumber}
+                validFrom={license.license?.validFrom}
+                validTo={license.license?.validTo}
+                busy={license.status === 'loading'}
+                onRequest={() => void dispatch(requestLicense())}
+                error={license.error}
+              />
+            </div>
+          ) : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
             // The dashboard is the most a person may see, decided by the same
             // codes the API enforces rather than by a role list nothing filled.
             permissions.can('reports.all_branches')

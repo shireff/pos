@@ -1,42 +1,17 @@
-import React, { useEffect } from 'react';
-import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
-import { fetchSettings, updateSetting, type TenantSetting } from '../../lib/store/settingsSlice';
+import { useEffect } from 'react';
+import { useSharedDispatch, useSharedSelector } from '../../store/hooks';
+import { fetchSettings, updateSetting, type TenantSetting } from '../../store/settingsSlice';
+import { presentSetting } from './presentSetting';
 
 /**
- * What a feature looks like from the shop's side.
+ * What this shop may use.
  *
- * A gated feature is not the shop's to allow. When the platform has not granted
- * it, this page says so in the feature's own words and disables the control —
- * the owner sees the option exists and why it is not usable, instead of a switch
- * that appears to work. Once the grant is there, turning it on is theirs.
+ * A feature the platform has not granted is listed and explained, not hidden and
+ * not switchable: the owner sees it exists, why it is not usable, and who to ask.
  */
-export interface SettingPresentation {
-  /** The switch is usable. */
-  canToggle: boolean;
-  /** What to say under the label when it is not. */
-  hint: string | null;
-  /** The switch position: a grant is not a value, so a blocked feature is off. */
-  checked: boolean;
-}
-
-export function presentSetting(setting: TenantSetting): SettingPresentation {
-  if (setting.platformGate && setting.blockedByPlatform) {
-    return {
-      canToggle: false,
-      hint: 'Not enabled for your account. Contact your provider to add it.',
-      checked: false,
-    };
-  }
-  if (setting.platformGate && setting.source === 'default') {
-    // Granted, but the owner has not turned it on yet.
-    return { canToggle: true, hint: 'Allowed for your account — switch it on to use it.', checked: setting.value === true };
-  }
-  return { canToggle: true, hint: null, checked: setting.value === true };
-}
-
 function SettingRow({ setting }: { setting: TenantSetting }): React.ReactElement {
-  const dispatch = useAppDispatch();
-  const savingKey = useAppSelector((state) => state.settings.savingKey);
+  const dispatch = useSharedDispatch();
+  const savingKey = useSharedSelector((state) => state.settings.savingKey);
   const presentation = presentSetting(setting);
 
   return (
@@ -53,7 +28,7 @@ function SettingRow({ setting }: { setting: TenantSetting }): React.ReactElement
             </p>
           )}
         </div>
-        <label className="switch" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
           <input
             type="checkbox"
             checked={presentation.checked}
@@ -69,9 +44,9 @@ function SettingRow({ setting }: { setting: TenantSetting }): React.ReactElement
   );
 }
 
-export function SettingsPage(): React.ReactElement {
-  const dispatch = useAppDispatch();
-  const { settings, status, error } = useAppSelector((state) => state.settings);
+export function SettingsScreen(): React.ReactElement {
+  const dispatch = useSharedDispatch();
+  const { settings, status, error } = useSharedSelector((state) => state.settings);
 
   useEffect(() => {
     void dispatch(fetchSettings());
