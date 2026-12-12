@@ -5,3 +5,4 @@ export * from './template-file';
 export * from './builders';
 export * from './settings';
 export * from './zatca';
+export * from './voucher';

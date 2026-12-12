@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@packages/shared-kernel": "*",
+    "@packages/domain-accounting": "*",
     "@packages/domain-tax": "*"
   },
   "devDependencies": {

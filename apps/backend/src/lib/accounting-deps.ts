@@ -10,6 +10,7 @@ import {
   GetCashBook,
   GetChartOfAccounts,
   GetExpenseReport,
+  GetShiftCashPosition,
   GetTrialBalance,
   IssuePaymentVoucher,
   IssueReceiptVoucher,
@@ -73,6 +74,7 @@ export interface AccountingDeps {
   trialBalance: GetTrialBalance;
   cashBook: GetCashBook;
   expenseReport: GetExpenseReport;
+  shiftCash: GetShiftCashPosition;
   listVouchers: ListVouchers;
 }
 
@@ -98,6 +100,7 @@ function build(): AccountingDeps {
     trialBalance: new GetTrialBalance(accounts, entries),
     cashBook: new GetCashBook(accounts, entries),
     expenseReport: new GetExpenseReport(accounts, categories, entries),
+    shiftCash: new GetShiftCashPosition(accounts, entries),
     listVouchers: new ListVouchers(vouchers),
   };
 }

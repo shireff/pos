@@ -186,6 +186,20 @@
 - **BR-XCT-007:** All timestamps are stored in UTC and rendered in branch-local timezone, defaulting to Africa/Cairo (PRD A3).
 - **BR-XCT-008:** Currency is always stored as integer minor units (piasters) to avoid floating-point financial errors, and always formatted through the shared `Money` value object — never raw `Number` (PRD A2, Coding_Standards.md §11).
 
+## Accounting (BR-ACC)
+
+- **BR-ACC-001:** Every money movement is a journal entry that balances: the sum of debits equals the sum of credits, in integer piasters. An entry that does not balance is refused at construction and is never rounded into place.
+- **BR-ACC-002:** Change handed back on a sale is not a ledger line. A 150 sale paid with 200 debits cash by 150 and credits revenue by 150; the 50 exists only on the receipt, as paid 200 and change 50, so the cashier's count agrees with the book.
+- **BR-ACC-003:** Postings go to leaf accounts only. A parent account in the chart of accounts is a heading and takes no entries.
+- **BR-ACC-004:** The cash account belongs to a branch. Two branches never post to the same drawer, and the sale posting resolves the drawer by role and branch, never by code.
+- **BR-ACC-005:** A posted journal entry is never edited or deleted. It is reversed by a contra entry that names it, and the reversal carries a reason.
+- **BR-ACC-006:** A posted voucher (سند قبض / سند صرف) is never edited or deleted. It is reversed by a contra voucher of the opposite kind, with its own number from the branch series, naming the voucher it undoes and recording why.
+- **BR-ACC-007:** Every voucher records the person who issued it and the person who approved it. A voucher without an approver is refused.
+- **BR-ACC-008:** A sale is posted in the same write path as the order, before the order is written. A sale that the books refuse does not complete, so a completed sale always has its ledger entry.
+- **BR-ACC-009:** An advance to an employee (سلفة) posts to an asset account, never to an expense, and the spending report shows advances on their own line. Recovering the advance later does not create revenue.
+- **BR-ACC-010:** Expected cash at the end of a shift is the opening float plus cash sales plus receipt vouchers, less payment vouchers and refunds paid out of the drawer, computed from the ledger, with the voucher totals as their own lines.
+- **BR-ACC-011:** The trial balance states its own check: period debits equal period credits and closing balances sum to zero. A report that cannot say it balances says it does not.
+
 ---
 
 _Business_Rules.md — every rule ID here traces to a source document section; new rules are appended with the next sequential ID in their category and are never renumbered once referenced by a test or PR._
