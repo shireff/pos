@@ -3,7 +3,12 @@ import axios from 'axios';
 import { client } from '../api/client';
 import { ApiEndpoints } from '../api/endpoints';
 import type { OfflineLicenseFile } from '@packages/domain-billing';
-import { loadOfflineLicense, saveOfflineLicense, checkStoredLicense } from './offline-license-store';
+import {
+  clearOfflineLicense,
+  loadOfflineLicense,
+  saveOfflineLicense,
+  checkStoredLicense,
+} from './offline-license-store';
 
 /** The license exactly as the API defines it. */
 export interface LicenseInfo {
@@ -68,7 +73,10 @@ export const fetchLicense = createAsyncThunk<
       displayName: string;
       offlineLicense: OfflineLicenseFile | null;
     };
+    // A renewed license replaces the stored file; no file at all means the
+    // license no longer permits selling offline, so the stored copy goes too.
     if (data.offlineLicense) saveOfflineLicense(data.offlineLicense);
+    else clearOfflineLicense();
     return { ...data, source: 'server' as const };
   } catch (error) {
     const stored = loadOfflineLicense();
@@ -91,6 +99,27 @@ export const fetchLicense = createAsyncThunk<
       return thunkAPI.rejectWithValue(message ?? error.message);
     }
     return thunkAPI.rejectWithValue('Failed to load the license');
+  }
+});
+
+/** The tenant's request: creates a pending license that unlocks nothing yet. */
+export const requestLicense = createAsyncThunk<
+  { license: LicenseInfo | null; displayName: string },
+  { notes?: string } | void,
+  { rejectValue: string }
+>('license/request', async (arg, thunkAPI) => {
+  try {
+    await client.post(ApiEndpoints.LicenseRequests, { notes: (arg ?? {})?.notes });
+    // Read it back so the panel shows the pending record the platform will act on.
+    const response = await client.get(ApiEndpoints.License);
+    return response.data.data as { license: LicenseInfo | null; displayName: string };
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const message = (error.response as { data?: { error?: { message?: string } } })?.data?.error
+        ?.message;
+      return thunkAPI.rejectWithValue(message ?? error.message);
+    }
+    return thunkAPI.rejectWithValue('Failed to request a license');
   }
 });
 
@@ -121,6 +150,16 @@ const licenseSlice = createSlice({
         state.displayName = action.payload.displayName;
         state.offlineLicense = action.payload.offlineLicense;
         state.source = action.payload.source;
+      })
+      .addCase(requestLicense.fulfilled, (state, action) => {
+        state.status = 'succeeded';
+        state.license = action.payload.license;
+        state.displayName = action.payload.displayName;
+        state.error = null;
+      })
+      .addCase(requestLicense.rejected, (state, action) => {
+        state.status = 'failed';
+        state.error = action.payload ?? 'Failed to request a license';
       })
       .addCase(fetchLicense.rejected, (state, action) => {
         state.status = 'failed';
