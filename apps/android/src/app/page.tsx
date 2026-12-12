@@ -45,14 +45,14 @@ import { BackupRestoreScreen } from '../features/backup/BackupRestoreScreen';
 import { UsersScreen } from '@packages/ui-components/screens/users/UsersScreen';
 import { SettingsScreen } from '@packages/ui-components/screens/settings/SettingsScreen';
 import { notificationsApi } from '../lib/api/notifications';
-import { EInvoicingSettingsPage, NotificationBell } from '@packages/ui-components';
+import { AccountingPage, EInvoicingSettingsPage, NotificationBell } from '@packages/ui-components';
 import { ApiEndpoints } from '../lib/api/endpoints';
 import { fetchLicense, requestLicense } from '../lib/store/licenseSlice';
 import { client } from '../lib/api/client';
 
 const bridge = new CapacitorHealthBridge();
 
-type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license' | 'settings' | 'users' | 'e-invoicing';
+type ActiveTab = 'catalog' | 'categories' | 'purchasing' | 'pos' | 'returns' | 'customers' | 'suppliers' | 'discounts' | 'pricing' | 'reports' | 'coupons' | 'tax-rules' | 'notifications' | 'backup' | 'license' | 'settings' | 'users' | 'e-invoicing' | 'accounting';
 
 
 export default function AndroidPage() {
@@ -250,6 +250,7 @@ export default function AndroidPage() {
     { id: 'users', label: t('nav.users'), icon: 'users' },
     { id: 'settings', label: t('nav.settings'), icon: 'settings' },
     { id: 'e-invoicing', label: 'E-invoicing', icon: 'receipt' },
+    { id: 'accounting', label: 'الحسابات', icon: 'receipt' },
   ] as { id: ActiveTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[]).filter(
     // Reports are not everybody's, and "may see reports" is several codes, not
     // one. The desktop asks the same question, so the two shells offer the same
@@ -316,6 +317,7 @@ export default function AndroidPage() {
           {activeTab === 'users' && <UsersScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
           {activeTab === 'e-invoicing' && <EInvoicingSettingsPage />}
+          {activeTab === 'accounting' && <AccountingPage />}
           {activeTab === 'license' && (
             <div style={{ padding: 'var(--space-4)' }}>
               <LicenseStatusPanel

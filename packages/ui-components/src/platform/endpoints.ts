@@ -166,6 +166,18 @@ export enum ApiEndpoints {
   // The tenant's side of the integration. The platform's own endpoints (the
   // enable switch, the per-branch list) are the master panel's and are not
   // called from a shop's install.
+  // ── Accounting: the books behind the till ────────────────────
+  AccountingChart = '/api/v1/accounting/chart',
+  AccountingChartSeed = '/api/v1/accounting/chart/seed',
+  AccountingVouchers = '/api/v1/accounting/vouchers',
+  AccountingVoucherReceipt = '/api/v1/accounting/vouchers/receipt',
+  AccountingVoucherPayment = '/api/v1/accounting/vouchers/payment',
+  AccountingVoucherReverse = '/api/v1/accounting/vouchers/:id/reverse',
+  AccountingExpenseCategories = '/api/v1/accounting/expense-categories',
+  AccountingTrialBalance = '/api/v1/accounting/reports/trial-balance',
+  AccountingCashBook = '/api/v1/accounting/reports/cash-book',
+  AccountingExpenses = '/api/v1/accounting/reports/expenses',
+
   EInvoicingSettings = '/api/v1/e-invoicing/settings',
   EInvoicingOnboardingStep = '/api/v1/e-invoicing/onboarding/:step',
   EInvoicingInvoices = '/api/v1/e-invoicing/invoices',

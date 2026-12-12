@@ -11,6 +11,7 @@ import { getAuthContext } from '../../../../../lib/auth';
 import { DomainError, handleApiError, ValidationError } from '../../../../../lib/errors';
 import { assertAnyReportsPermission } from '../../../../../lib/reports-permissions';
 import { getReportsRepos } from '../reports.deps';
+import { getAccountingDeps } from '../../../../../lib/accounting-deps';
 
 /**
  * GET /v1/reports/shift-summary?ref=current|3|<shiftSessionId>&branchId=&date=
@@ -60,7 +61,34 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       shiftNumber: resolved.shiftNumber,
     });
 
-    return NextResponse.json({ success: true, data: result });
+    // The drawer's figures come from the ledger, once, and are shown inside the
+    // shift summary rather than computed a second time beside it: float, cash
+    // sales, receipt vouchers, payment vouchers and refunds, then the expected
+    // cash the cashier counts against. A shop with no chart yet gets null and the
+    // reason, not a silently empty drawer.
+    let cashPosition: unknown = null;
+    let cashPositionNote: string | null = null;
+    try {
+      const session = await repos.shiftRepo.findById(ctx.companyId, resolved.id);
+      if (session) {
+        cashPosition = await getAccountingDeps().shiftCash.execute({
+          companyId: ctx.companyId,
+          branchId: resolved.branchId,
+          from: session.openedAt,
+          to: session.closedAt ?? new Date().toISOString(),
+          openingFloatPiasters: session.openingCashPiasters,
+        });
+      } else {
+        cashPositionNote = 'shift session not found, so the ledger figures cannot be placed in time';
+      }
+    } catch (error) {
+      cashPositionNote = error instanceof Error ? error.message : 'the books could not be read';
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: { ...result, cashPosition, cashPositionNote },
+    });
   } catch (error) {
     return handleApiError(toApiError(error), request);
   }

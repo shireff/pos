@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { EInvoicingSettingsPage } from '@packages/ui-components';
+import { AccountingPage, EInvoicingSettingsPage } from '@packages/ui-components';
 import {
   AuthShell,
   HealthScreen,
@@ -124,7 +124,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'e-invoicing'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'e-invoicing' | 'accounting'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -456,6 +456,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              className={`top-nav__item${activeView === 'accounting' ? ' active' : ''}`}
+              onClick={() => setActiveView('accounting')}
+            >
+              <Icon name="receipt" size={16} /> الحسابات
+            </button>
+            <button
+              type="button"
               className={`top-nav__item${activeView === 'license' ? ' active' : ''}`}
                 onClick={() => setActiveView('license')}
               >
@@ -488,7 +495,7 @@ export default function App() {
                 error={license.error}
               />
             </div>
-          ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
+          ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'accounting' ? <AccountingPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
             // The dashboard is the most a person may see, decided by the same
             // codes the API enforces rather than by a role list nothing filled.
             permissions.can('reports.all_branches')
