@@ -9,6 +9,12 @@ import {
   DailySalesSummaryReport,
   EmployeePerformanceReport,
   InventoryValuationReport,
+  ShiftNotRecordedError,
+  ShiftResolutionError,
+  ShiftResolver,
+  ShiftSummaryReport,
+  parseShiftRef,
+  shiftViewScope,
 } from '@packages/application-reports';
 import {
   Assistant,
@@ -29,6 +35,8 @@ function createDataPorts(): DataQuestionPorts {
   const dailySalesReport = new DailySalesSummaryReport(repos.dailySalesRollupRepo, repos.orderRepo);
   const employeeReport = new EmployeePerformanceReport(repos.employeePerformanceRepo);
   const valuationReport = new InventoryValuationReport(repos.inventoryValuationRepo);
+  const shiftResolver = new ShiftResolver(repos.shiftRepo);
+  const shiftReport = new ShiftSummaryReport(repos.shiftSummaryRepo);
 
   return {
     async dailySales(input) {
@@ -45,6 +53,7 @@ function createDataPorts(): DataQuestionPorts {
           quantity: product.quantity,
           revenuePiasters: product.revenue,
         })),
+        paymentMethodSplit: result.paymentMethodSplit,
       };
     },
     async employeePerformance(input) {
@@ -68,6 +77,58 @@ function createDataPorts(): DataQuestionPorts {
         warehouseId: result.warehouseId,
         totalValuePiasters: result.totalPortfolioValue,
       };
+    },
+    async shiftSummary(input) {
+      const ref =
+        input.shiftRef.kind === 'number'
+          ? parseShiftRef(String(input.shiftRef.shiftNumber))
+          : input.shiftRef.kind === 'session'
+            ? parseShiftRef(input.shiftRef.shiftSessionId ?? '')
+            : parseShiftRef('current');
+
+      try {
+        // Resolution and scoping happen in the reports layer, so the assistant
+        // reads the same shift the report endpoint would for the same caller.
+        const resolved = await shiftResolver.resolve(
+          {
+            companyId: input.companyId,
+            branchId: input.branchId,
+            cashierId: input.cashierId,
+            scope: shiftViewScope(input.permissions),
+            date: input.date,
+          },
+          ref,
+        );
+
+        const result = await shiftReport.execute({
+          companyId: input.companyId,
+          branchId: resolved.branchId,
+          shiftSessionId: resolved.id,
+          cashierId: resolved.cashierId,
+          shiftNumber: resolved.shiftNumber,
+        });
+
+        return {
+          shiftSessionId: result.shiftSessionId,
+          shiftNumber: result.shiftNumber,
+          status: result.status,
+          openedAt: result.openedAt,
+          totalOrders: result.totalOrders,
+          totalRevenuePiasters: result.totalRevenue,
+          paymentMethodSplit: result.paymentMethodSplit,
+          returnsCount: result.returnsCount,
+          returnsTotalPiasters: result.returnsTotalPiasters,
+          openingFloatPiasters: result.openingFloatPiasters,
+          expectedCashPiasters: result.expectedCashPiasters,
+          countedCashPiasters: result.countedCashPiasters,
+          variancePiasters: result.variancePiasters,
+        };
+      } catch (error) {
+        // No such shift, or one this caller may not see: the assistant refuses
+        // with the reason instead of guessing which shift was meant.
+        if (error instanceof ShiftResolutionError || error instanceof ShiftNotRecordedError) return null;
+        throw error;
+      }
     },
   };
 }
@@ -95,10 +156,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const language = /[\u0600-\u06FF]/.test(data.question) ? 'ar' : 'en';
 
     const assistant = new Assistant(knowledgeBase, new DataQuestionService(createDataPorts()));
+    const ctx = getAuthContext(request);
     const reply = await assistant.answer(data.question, {
       companyId: getCompanyId(request),
       branchId: data.branchId ?? null,
-      permissions: getAuthContext(request).branchRoles ?? [],
+      permissions: ctx.branchRoles ?? [],
+      cashierId: ctx.userId,
       language,
     });
 
