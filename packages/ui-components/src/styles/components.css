@@ -841,3 +841,104 @@
   font-weight: 600;
   color: var(--color-text-secondary);
 }
+/* ─── The till: the register layout and the invoices still open ─────────────
+   Added with the open-invoice work. The register used to lay itself out with
+   inline styles, which is why a second screen could not reuse any of it; these
+   are the same decisions, named. Touch targets here are the control-lg size
+   (48px) rather than the default: this screen is used with one hand, often with
+   a glove, on a shop counter. */
+.pos-register { display: flex; flex-direction: column; gap: 0; height: 100%; min-height: 0; }
+.pos-header {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+.pos-body { display: grid; grid-template-columns: 1fr 380px; flex: 1; min-height: 0; }
+.pos-main { padding: var(--space-4); overflow: auto; min-width: 0; }
+.pos-cart {
+  border-inline-start: 1px solid var(--color-border);
+  padding: var(--space-4); overflow: auto;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.pos-cart__title { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; }
+.pos-scan-input { min-height: var(--control-lg); font-size: var(--font-size-lg); }
+.pos-step { min-width: var(--touch-target); min-height: var(--touch-target); font-size: var(--font-size-lg); }
+.pos-step__value { min-width: 32px; text-align: center; font-size: var(--font-size-lg); font-variant-numeric: tabular-nums; }
+.pos-total-row { font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); }
+.pos-complete { min-height: 56px; font-size: var(--font-size-lg); }
+.pos-customer-bar {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+/* The one control for everything still open. It only exists when something is. */
+.pos-open-invoices {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--touch-target); padding-inline: var(--space-4);
+  border: 1px solid var(--color-warning); border-radius: var(--radius-md);
+  background: var(--color-warning-soft); color: var(--color-warning-on);
+  font-weight: var(--font-weight-semibold); font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.pos-open-invoices:hover { filter: brightness(0.97); }
+.pos-open-invoices__count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; padding-inline: 6px;
+  border-radius: var(--radius-full); background: var(--color-warning); color: #fff;
+  font-size: var(--font-size-xs); font-variant-numeric: tabular-nums;
+}
+
+/* Navigation between the invoices that are open at the same time. */
+.pos-invoice-bar {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-surface-2);
+}
+.pos-invoice-tabs { display: flex; gap: var(--space-2); overflow-x: auto; flex: 1; min-width: 0; }
+.pos-invoice-tab {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
+  min-height: var(--touch-target); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-bg-surface); color: var(--color-text-secondary);
+  cursor: pointer; text-align: start; white-space: nowrap;
+}
+.pos-invoice-tab.is-active {
+  border-color: var(--color-primary); background: var(--color-primary-soft);
+  color: var(--color-primary-active);
+}
+.pos-invoice-tab__name { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.pos-invoice-tab__meta { font-size: var(--font-size-xs); }
+.pos-invoice-new { flex: none; }
+
+/* The list of what is still open, and the shift-close decisions. */
+.pos-open-invoices-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.pos-open-invoices-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  flex-wrap: wrap;
+}
+.pos-open-invoices-row__main { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
+.pos-open-invoices-row__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.pos-open-invoices-confirm {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  color: var(--color-danger-on); font-weight: var(--font-weight-medium);
+}
+
+/* A till is often a tablet held in one hand: one column, basket underneath. */
+@media (max-width: 900px) {
+  .pos-body { grid-template-columns: 1fr; }
+  .pos-cart { border-inline-start: 0; border-top: 1px solid var(--color-border); }
+}
+
+/* Searching for an item, and the result you press to put it in the basket.
+   The result is one row: the name and its price on one side, the button that
+   adds it on the other, so the button is never a line away from what it adds. */
+.pos-search-row { display: flex; align-items: center; gap: var(--space-2); margin-block: var(--space-3); flex-wrap: wrap; }
+.pos-search-row .form-input { flex: 1; min-width: 180px; }
+.pos-result {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider);
+}
+.pos-result:last-child { border-bottom: 0; }

@@ -22,24 +22,29 @@ import {
     type TotalsProblem,
 } from '@packages/domain-printing';
 import { findEntryByCode } from '@packages/domain-tax';
-import { useHardware, usePlatform } from '../../platform';
+import { summarize, totalsOf, type OpenInvoice } from '@packages/domain-sales';
 import { useMoney } from '../../money';
+import { decimalInput } from '../../pos/format';
+import { useHardware, usePlatform } from '../../platform';
 import { useSessionPermissions } from '../../permissions/session-permissions';
-
-interface CartItem {
-    key: string;
-    productVariantId: string;
-    productId: string;
-    name: string;
-    unitPricePiasters: number;
-    quantity: number;
-    discountPiasters: number;
-}
+import { useOpenInvoices } from '../../pos/useOpenInvoices';
+import { OpenInvoiceTabs, OpenInvoicesButton } from '../../pos/OpenInvoicesNav';
+import { OpenInvoicesPanel } from '../../pos/OpenInvoicesPanel';
+import { ShiftCloseDialog } from '../../pos/ShiftCloseDialog';
 
 interface SplitPayment {
     tenderType: TenderType;
     amountPiasters: number;
 }
+
+/**
+ * The branch this till sells for.
+ *
+ * The shift, the sale and the invoices the till holds all name the same branch,
+ * because an invoice must be able to become a sale on the branch it was started
+ * for. It is one constant rather than three literals so they cannot drift apart.
+ */
+const TILL_BRANCH_ID = 'branch-1';
 
 /** The till speaks the shop's language: a tender is never shown as its enum. */
 const TENDER_LABEL_KEY: Record<TenderType, string> = {
@@ -81,14 +86,39 @@ export function PosScreen() {
     const currentShift = useSharedSelector((s) => s.sales.currentShift);
     const salesStatus = useSharedSelector((s) => s.sales.status);
     const salesError = useSharedSelector((s) => s.sales.error);
+    // Who is holding the invoices, and for which shop: both are on the token the
+    // API already verified, so the till never asks the person to identify
+    // themselves again.
+    const cashierId = useSharedSelector((s) => s.auth?.user?.id ?? '');
+    const companyId = useSharedSelector((s) => s.auth?.user?.companyId ?? null);
+    // The money is the company's, never the screen's: the shell loaded the
+    // company profile, and one formatter turns piasters into what the shop
+    // writes on paper.
+    const { currencyCode } = usePlatform();
+    const money = useMoney(currencyCode);
+
+    // Every invoice the till has open, and the one on screen. The screen no
+    // longer owns a cart of its own: a basket belongs to an invoice, an invoice
+    // survives a reload, and closing one puts a fresh one in its place.
+    const till = useOpenInvoices({
+        branchId: TILL_BRANCH_ID,
+        cashierId,
+        companyId,
+        shiftSessionId: currentShift?.id ?? null,
+    });
+    const invoice = till.current;
+    const cart = invoice.lines;
+    const payments = invoice.payments;
+    const totals = till.totals;
 
     const [scanned, setScanned] = useState('');
     const [search, setSearch] = useState('');
     const [searchResults, setSearchResults] = useState<Array<Record<string, unknown>>>([]);
-    const [cart, setCart] = useState<CartItem[]>([]);
-    const [payments, setPayments] = useState<SplitPayment[]>([]);
     const [showShiftClose, setShowShiftClose] = useState(false);
     const [closingCash, setClosingCash] = useState('');
+    const [showOpenInvoices, setShowOpenInvoices] = useState(false);
+    const [completingInvoiceId, setCompletingInvoiceId] = useState<string | null>(null);
+    const [shiftError, setShiftError] = useState<string | null>(null);
     const [showDigitalReceipt, setShowDigitalReceipt] = useState(false);
     const [receiptDocument, setReceiptDocument] = useState<PrintDocument | null>(null);
     const [drawerPrompt, setDrawerPrompt] = useState(false);
@@ -96,18 +126,13 @@ export function PosScreen() {
     const [totalsProblem, setTotalsProblem] = useState<TotalsProblem | null>(null);
     const [customerSearch, setCustomerSearch] = useState('');
     const [customerResults, setCustomerResults] = useState<Array<{ id: string; name: string; phone: string }>>([]);
-    const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
-    const [selectedCustomerName, setSelectedCustomerName] = useState('');
 
     const barcodeRef = useRef<HTMLInputElement>(null);
     const t = useT();
-    const money = useMoney(usePlatform().currencyCode);
     const { locale } = useLocale();
     const hardware = useHardware();
-    // One print service for the whole app, composed by the shell's bootstrap.
     // The shell composes the print service; the screen only picks the document.
-    const platform = usePlatform();
-    const printService = platform.print;
+    const printService = usePlatform().print;
 
     // What this person may do at the till. The server refuses an action the
     // token does not carry, so the register must not offer one: every gate below
@@ -129,27 +154,33 @@ export function PosScreen() {
         return () => window.removeEventListener('click', onFocus);
     }, []);
 
-    const subtotalPiasters = cart.reduce((s, i) => s + i.unitPricePiasters * i.quantity, 0);
-    const discountPiasters = cart.reduce((s, i) => s + i.discountPiasters, 0);
-    const grandTotalPiasters = Math.max(0, subtotalPiasters - discountPiasters);
-    const paidPiasters = payments.reduce((s, p) => s + p.amountPiasters, 0);
-    const changePiasters = paidPiasters - grandTotalPiasters;
+    const subtotalPiasters = totals.subtotalPiasters;
+    const discountPiasters = totals.discountPiasters;
+    const grandTotalPiasters = totals.grandTotalPiasters;
+    const paidPiasters = totals.paidPiasters;
+    const changePiasters = totals.changePiasters;
 
-    const addToCart = useCallback((item: Omit<CartItem, 'key' | 'quantity' | 'discountPiasters'>) => {
-        setCart((prev) => {
-            const existing = prev.find((c) => c.productVariantId === item.productVariantId);
-            if (existing) {
-                return prev.map((c) =>
-                    c.productVariantId === item.productVariantId
-                        ? { ...c, quantity: c.quantity + 1 }
-                        : c,
-                );
-            }
-            return [
-                ...prev,
-                { ...item, key: `${item.productVariantId}-${Date.now()}`, quantity: 1, discountPiasters: 0 },
-            ];
-        });
+    const addToCart = useCallback(
+        (item: {
+            productVariantId: string;
+            productId: string;
+            name: string;
+            unitPricePiasters: number;
+        }) => {
+            till.addLine(item);
+        },
+        [till],
+    );
+
+    const runSearch = useCallback(async (q: string) => {
+        if (!q.trim()) {
+            setSearchResults([]);
+            return [];
+        }
+        const resp = await client.get(ApiEndpoints.Products, { params: { search: q, limit: 20 } });
+        const items = resp?.data?.data ?? [];
+        setSearchResults(items);
+        return items;
     }, []);
 
     const handleScan = useCallback(
@@ -183,7 +214,7 @@ export function PosScreen() {
                 return;
             }
         },
-        [addToCart],
+        [addToCart, runSearch],
     );
 
     // Camera scanning where the platform has one. It reuses handleScan, so a
@@ -201,17 +232,6 @@ export function PosScreen() {
         }
     }, [hardware, handleScan]);
 
-    const runSearch = useCallback(async (q: string) => {
-        if (!q.trim()) {
-            setSearchResults([]);
-            return [];
-        }
-        const resp = await client.get(ApiEndpoints.Products, { params: { search: q, limit: 20 } });
-        const items = resp?.data?.data ?? [];
-        setSearchResults(items);
-        return items;
-    }, []);
-
     const runCustomerSearch = useCallback(async (q: string) => {
         if (!q.trim()) {
             setCustomerResults([]);
@@ -226,42 +246,24 @@ export function PosScreen() {
     }, []);
 
     /**
-     * Prints the sale through the print service (Printing.md §1.3).
+     * Prints the invoice that has just become a sale (Printing.md §1.3).
      *
      * The screen builds the document — what the receipt says — and the service
      * decides how it reaches paper. A printer failure never blocks the sale: the
      * service falls back to a PDF and reports why, and the digital receipt stays
      * on screen.
+     *
+     * Every figure comes from the sale the API recorded, not from the basket the
+     * till was holding: the tax, the exemption on a line and the four totals are
+     * the sale's, and the number is the shop's series. A receipt built from the
+     * basket printed zero tax on every sale, and a receipt that recomputed the
+     * money could disagree with the ledger.
      */
-    /**
-     * The figures this screen is about to print. One function, so the check, the
-     * document and the paper cannot disagree about what the sale is.
-     */
-    // What the last completed sale recorded, until the next one replaces it.
-    const [recordedTaxPiasters, setRecordedTaxPiasters] = useState(0);
-    const [recordedGrandTotalPiasters, setRecordedGrandTotalPiasters] = useState(0);
-
-    const saleFigures = {
-        subtotalPiasters,
-        discountPiasters,
-        // The basket carries no tax figure of its own: the tax is what the sale
-        // recorded, so the pre-flight check reads the same figures the document
-        // does rather than a zero that would make every invoice look wrong.
-        taxPiasters: recordedTaxPiasters,
-        grandTotalPiasters: recordedGrandTotalPiasters,
-    };
-
-    const printReceipt = async (order: Order) => {
-        // The receipt states what the sale recorded, not what the till computed:
-        // the tax and each line's exemption come from the order the API returned.
-        // A receipt built from the basket printed zero tax on every sale, which
-        // is the one figure a tax invoice may not get wrong.
-        setRecordedTaxPiasters(order.taxTotalPiasters);
-        setRecordedGrandTotalPiasters(order.grandTotalPiasters);
+    const printReceipt = async (order: Order, invoice: OpenInvoice) => {
         const recordedByVariant = new Map(
             order.lines.map((line) => [line.productVariantId, line] as const),
         );
-        const lines = cart.map((i) => {
+        const lines = invoice.lines.map((i) => {
             const recorded = recordedByVariant.get(i.productVariantId);
             const entry = recorded?.taxExemptionCode
                 ? findEntryByCode(recorded.taxExemptionCode)
@@ -270,9 +272,9 @@ export function PosScreen() {
                 recorded?.taxTreatment === 'exempt' || recorded?.taxTreatment === 'zero_rated';
             return {
                 name: i.name,
-                qty: i.quantity,
-                unitPricePiasters: i.unitPricePiasters,
-                lineTotalPiasters: i.unitPricePiasters * i.quantity - i.discountPiasters,
+                qty: recorded?.quantity ?? i.quantity,
+                unitPricePiasters: recorded?.unitPricePiasters ?? i.unitPricePiasters,
+                lineTotalPiasters: recorded?.lineTotalPiasters ?? i.unitPricePiasters * i.quantity - i.discountPiasters,
                 taxExempt: exempt,
                 ...(exempt && recorded
                     ? {
@@ -289,9 +291,13 @@ export function PosScreen() {
         const built = tryBuildReceiptDocument(
             {
                 orderId: order.id,
+                // The number the customer reads, taken by the sale at completion.
+                // Nobody at the counter has to know when it was assigned.
+                invoiceNumber: order.invoiceNumber ?? null,
                 lines,
-                subtotalPiasters,
-                discountPiasters,
+                // The sale's own four figures, in the order the paper prints them.
+                subtotalPiasters: order.subtotalPiasters,
+                discountPiasters: order.discountTotalPiasters,
                 taxPiasters: order.taxTotalPiasters,
                 grandTotalPiasters: order.grandTotalPiasters,
                 cashierId: currentShift?.cashierId,
@@ -304,7 +310,8 @@ export function PosScreen() {
                 },
                 locale: 'ar',
                 numerals: 'arabic-indic',
-                currencyCode: platform.currencyCode,
+                // The shop's money, from the company's country.
+                currencyCode,
                 timeZone: 'Africa/Cairo',
             },
         );
@@ -340,56 +347,126 @@ export function PosScreen() {
         }
     };
 
-    const handleCompleteSale = async () => {
-        if (cart.length === 0) return;
-        // Pre-flight before anything is written: a sale whose figures do not agree
-        // must never reach the point where the paper is refused, so the check runs
-        // here as well as in the builder (Printing.md §1.4).
+    /**
+     * Closes one invoice: records the sale, prints it, and puts a fresh invoice
+     * in its place.
+     *
+     * Returns the reason it did not happen, or null when it did, so the shift
+     * close can say what is wrong on the row the cashier pressed instead of
+     * somewhere else on the screen. An invoice that fails to complete stays
+     * exactly as it was: nothing is lost by trying.
+     */
+    const completeInvoice = async (invoiceId: string): Promise<string | null> => {
+        const target = till.invoices.find((candidate) => candidate.id === invoiceId);
+        if (!target) return t('pos.invoiceGone');
+        if (target.lines.length === 0) return t('pos.emptyInvoice');
+
         setTotalsProblem(null);
-        const preflight = checkInvoiceTotals(saleFigures);
+        const targetTotals = totalsOf(target);
+        // Pre-flight before anything is written, on the invoice's own figures.
+        // The tax is the server's to compute, so it is zero here and the total is
+        // the basket's: a check that compared the basket with the last sale's
+        // recorded tax refused every sale the till ever attempted.
+        const preflight = checkInvoiceTotals({
+            subtotalPiasters: targetTotals.subtotalPiasters,
+            discountPiasters: targetTotals.discountPiasters,
+            taxPiasters: 0,
+            grandTotalPiasters: targetTotals.grandTotalPiasters,
+        });
         if (!preflight.ok) {
             setTotalsProblem(preflight.problem);
-            return;
+            return preflight.problem.message[locale as PrintLocale];
         }
-        const effectivePayments = payments.length
-            ? payments
-            : [{ tenderType: 'cash' as TenderType, amountPiasters: grandTotalPiasters }];
+
+        const effectivePayments: SplitPayment[] = target.payments.length
+            ? target.payments.map((payment) => ({ ...payment }))
+            : [{ tenderType: 'cash' as TenderType, amountPiasters: targetTotals.grandTotalPiasters }];
 
         const result = await dispatch(
             createOrder({
-                branchId: 'branch-1',
+                branchId: TILL_BRANCH_ID,
                 clientTxnId: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
                 shiftSessionId: currentShift?.id ?? null,
-                customerId: selectedCustomerId,
-                lines: cart.map((i) => ({
-                    productVariantId: i.productVariantId,
-                    productId: i.productId,
-                    quantity: i.quantity,
-                    unitPricePiasters: i.unitPricePiasters,
-                    discountAmountPiasters: i.discountPiasters,
+                customerId: target.customerId,
+                lines: target.lines.map((line) => ({
+                    productVariantId: line.productVariantId,
+                    productId: line.productId,
+                    quantity: line.quantity,
+                    unitPricePiasters: line.unitPricePiasters,
+                    discountAmountPiasters: line.discountPiasters,
                 })),
                 payments: effectivePayments,
             }),
         );
-        if (createOrder.fulfilled.match(result)) {
-            const order = result.payload;
-            // A sale that completes without a receipt is recoverable; a receipt
-            // printed by someone who may not print one is not.
-            if (permissions.can('printing.receipt.print')) {
-                await printReceipt(order);
-            }
-            if (effectivePayments.some((p) => p.tenderType === 'cash')) {
-                void pulseDrawer();
-            }
-            setCart([]);
-            setPayments([]);
-            setScanned('');
-            setSearch('');
-            setSearchResults([]);
-            setSelectedCustomerId(null);
-            setSelectedCustomerName('');
+        if (!createOrder.fulfilled.match(result)) {
+            const reason = typeof result.payload === 'string' ? result.payload : t('pos.completeUnknown');
+            return t('pos.completeFailed', { message: reason });
+        }
+
+        const order = result.payload;
+        // A sale that completes without a receipt is recoverable; a receipt
+        // printed by someone who may not print one is not.
+        if (permissions.can('printing.receipt.print')) {
+            await printReceipt(order, target);
+        }
+        if (effectivePayments.some((p) => p.tenderType === 'cash')) {
+            void pulseDrawer();
+        }
+        // The invoice is a sale now: it leaves the list and a fresh empty one
+        // takes its place, so the next customer needs no second click.
+        till.closeInvoice(target.id);
+        setScanned('');
+        setSearch('');
+        setSearchResults([]);
+        setCustomerSearch('');
+        setCustomerResults([]);
+        return null;
+    };
+
+    const handleCompleteSale = async () => {
+        if (cart.length === 0 || salesStatus === 'loading') return;
+        setCompletingInvoiceId(invoice.id);
+        await completeInvoice(invoice.id);
+        setCompletingInvoiceId(null);
+    };
+
+    /** Completes an invoice chosen from the shift-close list. */
+    const handleCompleteFromShift = async (invoiceId: string) => {
+        setShiftError(null);
+        setCompletingInvoiceId(invoiceId);
+        const reason = await completeInvoice(invoiceId);
+        setCompletingInvoiceId(null);
+        if (reason) setShiftError(reason);
+    };
+
+    const handleCloseShift = async () => {
+        if (!currentShift) return;
+        // Belt and braces: the button is already off while an invoice is open.
+        if (till.workHolding.length > 0) return;
+        setShiftError(null);
+        const result = await dispatch(
+            closeShift({
+                shiftSessionId: currentShift.id,
+                closingCashPiasters: toPiasters(closingCash),
+            }),
+        );
+        if (closeShift.fulfilled.match(result)) {
+            setShowShiftClose(false);
+            setClosingCash('');
+            // The empty invoice the till was showing belongs to the shift that
+            // has just ended; the next one starts clean.
+            till.settleClosedShift();
+        } else {
+            setShiftError(
+                typeof result.payload === 'string' ? result.payload : t('pos.shiftClose.failed'),
+            );
         }
     };
+
+    // One summary shape for the tabs, the list and the shift-close guard, built
+    // by the domain so the three cannot disagree about what an invoice holds.
+    const summaries = till.invoices.map(summarize);
+    const currentIndex = Math.max(0, summaries.findIndex((summary) => summary.id === invoice.id));
 
     return (
         <div className="pos-till">
@@ -398,18 +475,25 @@ export function PosScreen() {
             <header className="pos-till__band">
                 <div className="pos-till__identity">
                     <span className="pos-till__brand">{tenantDisplayName}</span>
-                    <span className="pos-till__sub">{t('pos.register')}</span>
+                    <span className="pos-till__sub">
+                        {t('pos.register')} · {t('pos.openInvoices.current', { number: currentIndex + 1 })}
+                    </span>
                 </div>
                 <div className="pos-till__actions">
                     <span className="pos-till__chip">
-                        {currentShift ? t('pos.shift') : t('pos.shiftNone')}
+                        {currentShift
+                            ? t(currentShift.status === 'open' ? 'pos.shiftOpen' : 'pos.shiftClosed')
+                            : t('pos.shiftNone')}
                     </span>
+                    {/* One control for everything still open, and it appears only
+                        when something is. */}
+                    <OpenInvoicesButton count={till.openCount} onOpen={() => setShowOpenInvoices(true)} />
                     {permissions.can('sales.shift.open_close') && (
                         <>
                             <button
                                 type="button"
                                 className="btn btn-sm pos-till__ghost"
-                                onClick={() => void dispatch(openShift({ branchId: 'branch-1', openingCashPiasters: 0 }))}
+                                onClick={() => void dispatch(openShift({ branchId: TILL_BRANCH_ID, openingCashPiasters: 0 }))}
                                 disabled={Boolean(currentShift)}
                             >
                                 {t('pos.openShift')}
@@ -417,7 +501,10 @@ export function PosScreen() {
                             <button
                                 type="button"
                                 className="btn btn-sm pos-till__ghost"
-                                onClick={() => setShowShiftClose(true)}
+                                onClick={() => {
+                                    setShiftError(null);
+                                    setShowShiftClose(true);
+                                }}
                                 disabled={!currentShift || currentShift.status !== 'open'}
                             >
                                 {t('pos.closeShift')}
@@ -427,13 +514,21 @@ export function PosScreen() {
                 </div>
             </header>
 
+            <OpenInvoiceTabs
+                summaries={summaries}
+                currentId={invoice.id}
+                onSelect={till.selectInvoice}
+                onNew={till.startInvoice}
+                money={money}
+            />
+
             <div className="pos-till__body">
                 <section className="pos-till__main">
                     <input
                         id="pos-barcode"
                         ref={barcodeRef}
                         autoFocus
-                        className="form-input"
+                        className="form-input pos-scan-input"
                         placeholder={t('pos.scanBarcode')}
                         value={scanned}
                         onChange={(e) => setScanned(e.target.value)}
@@ -444,20 +539,20 @@ export function PosScreen() {
                             }
                         }}
                     />
-                    <div className="row" style={{ gap: 'var(--space-2)', marginBlock: 'var(--space-3)' }}>
+                    <div className="pos-search-row">
                         <input
                             className="form-input"
                             placeholder={t('pos.searchProduct')}
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => runSearch(search)}>
+                        <button type="button" className="btn btn-secondary" onClick={() => runSearch(search)}>
                             {t('pos.search')}
                         </button>
                         {canCameraScan && (
                             <button
                                 type="button"
-                                className="btn btn-secondary btn-sm"
+                                className="btn btn-secondary"
                                 onClick={() => void handleCameraScan()}
                                 aria-label={t('pos.scanBarcode')}
                             >
@@ -469,13 +564,13 @@ export function PosScreen() {
                     {searchResults.length > 0 && (
                         <ul className="list" style={{ marginBlockEnd: 'var(--space-4)' }}>
                             {searchResults.map((p: any) => (
-                                <li key={p.id} className="row" style={{ justifyContent: 'space-between' }}>
+                                <li key={p.id} className="pos-result">
                                     <span>
                                         {p.name} — {money(p.pricePiasters ?? 0)}
                                     </span>
                                     <button
                                         type="button"
-                                        className="btn btn-sm"
+                                        className="btn btn-primary"
                                         onClick={() =>
                                             addToCart({
                                                 productVariantId: p.variantId ?? p.id,
@@ -512,32 +607,51 @@ export function PosScreen() {
                         <div key={item.key} className="card" style={{ padding: 'var(--space-3)' }}>
                             <div className="row" style={{ justifyContent: 'space-between' }}>
                                 <strong>{item.name}</strong>
-                                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCart((c) => c.filter((x) => x.key !== item.key))}>
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => till.removeLine(item.key)}
+                                >
                                     {t('common.remove')}
                                 </button>
                             </div>
                             <div className="row" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-                                <button type="button" className="btn btn-sm" onClick={() => setCart((c) => c.map((x) => (x.key === item.key ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x)))}>−</button>
-                                <span className="num">{item.quantity}</span>
-                                <button type="button" className="btn btn-sm" onClick={() => setCart((c) => c.map((x) => (x.key === item.key ? { ...x, quantity: x.quantity + 1 } : x)))}>+</button>
-                                <span className="section-label">{money(item.unitPricePiasters)}</span>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary pos-step"
+                                    aria-label={t('pos.decrease')}
+                                    onClick={() => till.setLineQuantity(item.key, item.quantity - 1)}
+                                >
+                                    −
+                                </button>
+                                <span className="num pos-step__value">{item.quantity}</span>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary pos-step"
+                                    aria-label={t('pos.increase')}
+                                    onClick={() => till.setLineQuantity(item.key, item.quantity + 1)}
+                                >
+                                    +
+                                </button>
+                                <span className="section-label">
+                                    {money(item.unitPricePiasters)}
+                                </span>
                             </div>
                             <div className="row" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
                                 <input
                                     className="form-input num"
-                                    style={{ width: 90 }}
+                                    style={{ width: 110 }}
+                                    inputMode="decimal"
+                                    aria-label={t('pos.lineDiscount')}
                                     placeholder={t('pos.amount')}
-                                    onChange={(e) =>
-                                        setCart((c) =>
-                                            c.map((x) =>
-                                                x.key === item.key
-                                                    ? { ...x, discountPiasters: toPiasters(e.target.value) }
-                                                    : x,
-                                            ),
-                                        )
+                                    defaultValue={
+                                        item.discountPiasters > 0 ? decimalInput(item.discountPiasters) : ''
                                     }
+                                    onChange={(e) => till.setLineDiscount(item.key, toPiasters(e.target.value))}
                                 />
-                                <span className="num">= {money(item.unitPricePiasters * item.quantity - item.discountPiasters)}</span>
+                                <span className="num">
+                                    = {money(item.unitPricePiasters * item.quantity - item.discountPiasters)}
+                                </span>
                             </div>
                         </div>
                     ))}
@@ -563,7 +677,9 @@ export function PosScreen() {
                                 type="button"
                                 className="btn btn-secondary"
                                 style={{ minHeight: 'var(--control-lg)', flex: '1 1 30%' }}
-                                onClick={() => setPayments((p) => [...p, { tenderType: tender, amountPiasters: grandTotalPiasters - paidPiasters }])}
+                                onClick={() =>
+                                    till.addPayment({ tenderType: tender, amountPiasters: totals.duePiasters })
+                                }
                             >
                                 {t(TENDER_LABEL_KEY[tender])}
                             </button>
@@ -571,15 +687,22 @@ export function PosScreen() {
                     </div>
                     {payments.map((p, idx) => (
                         <div key={idx} className="row" style={{ gap: 'var(--space-2)' }}>
-                            <span className="section-label" style={{ width: 110 }}>                                {t(`pos.${p.tenderType}`)}</span>
+                            <span className="section-label" style={{ width: 110 }}>
+                                {t(TENDER_LABEL_KEY[p.tenderType])}
+                            </span>
                             <input
                                 className="form-input num"
-                                defaultValue={(p.amountPiasters / 100).toFixed(2)}
-                                onChange={(e) =>
-                                    setPayments((ps) => ps.map((x, i) => (i === idx ? { ...x, amountPiasters: toPiasters(e.target.value) } : x)))
-                                }
+                                defaultValue={decimalInput(p.amountPiasters)}
+                                onChange={(e) => till.setPaymentAmount(idx, toPiasters(e.target.value))}
                             />
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPayments((ps) => ps.filter((_, i) => i !== idx))}>✕</button>
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                aria-label={t('pos.removePayment')}
+                                onClick={() => till.removePayment(idx)}
+                            >
+                                ✕
+                            </button>
                         </div>
                     ))}
                     <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -589,7 +712,7 @@ export function PosScreen() {
                     {payments.length > 0 && paidPiasters < grandTotalPiasters && (
                         <div className="row" style={{ justifyContent: 'space-between', color: 'var(--color-danger)' }}>
                             <span>{t('pos.due')}</span>
-                            <span className="num">{money(grandTotalPiasters - paidPiasters)}</span>
+                            <span className="num">{money(totals.duePiasters)}</span>
                         </div>
                     )}
                     {changePiasters > 0 && (
@@ -599,24 +722,32 @@ export function PosScreen() {
                         </div>
                     )}
 
+                    {/* The one obvious action on this screen. */}
                     <button
                         type="button"
-                        className="btn btn-primary btn-lg"
+                        className="btn btn-primary btn-lg pos-complete"
                         style={{ width: '100%', marginBlockStart: 'auto' }}
                         disabled={
                             cart.length === 0 ||
                             salesStatus === 'loading' ||
                             (payments.length > 0 && paidPiasters < grandTotalPiasters)
                         }
-                        onClick={handleCompleteSale}
+                        onClick={() => void handleCompleteSale()}
                     >
-                        {salesStatus === 'loading' ? t('pos.processing') : t('pos.completeSale')}
+                        {completingInvoiceId === invoice.id || salesStatus === 'loading'
+                            ? t('pos.processing')
+                            : t('pos.completeAndPrint')}
                     </button>
                     {/* A disabled button with no reason is a dead end; the empty
                         cart already explains itself above, so only money does. */}
                     {cart.length > 0 && payments.length > 0 && paidPiasters < grandTotalPiasters ? (
                         <p className="section-label" style={{ margin: 0, textAlign: 'center' }}>
-                            {t('pos.due')}: {money(grandTotalPiasters - paidPiasters)}
+                            {t('pos.due')}: {money(totals.duePiasters)}
+                        </p>
+                    ) : null}
+                    {cart.length === 0 ? (
+                        <p className="section-label" style={{ margin: 0, textAlign: 'center' }}>
+                            {t('pos.emptyInvoiceHint')}
                         </p>
                     ) : null}
 
@@ -637,61 +768,80 @@ export function PosScreen() {
                 </aside>
             </div>
 
-            <div style={{ padding: 'var(--space-3) var(--space-4)', borderTop: '1px solid var(--color-border)', display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
+            <div className="pos-customer-bar">
                 <input
                     className="form-input"
                     placeholder={t('pos.searchCustomer')}
                     value={customerSearch}
-                    onChange={(e) => { setCustomerSearch(e.target.value); runCustomerSearch(e.target.value); }}
+                    onChange={(e) => {
+                        setCustomerSearch(e.target.value);
+                        runCustomerSearch(e.target.value);
+                    }}
                 />
-                    {selectedCustomerId && <span className="section-label">{t('pos.customer')}: {selectedCustomerName}</span>}
+                {invoice.customerId && (
+                    <span className="section-label">
+                        {t('pos.customer')}: {invoice.customerName}
+                    </span>
+                )}
                 {customerResults.length > 0 && (
-                    <select className="form-select" value="" onChange={(e) => {
-                        const selected = customerResults.find((r) => r.id === e.target.value);
-                        if (selected) {
-                            setSelectedCustomerId(selected.id);
-                            setSelectedCustomerName(selected.name);
-                            setCustomerResults([]);
-                            setCustomerSearch('');
-                        }
-                    }}>
+                    <select
+                        className="form-select"
+                        value=""
+                        aria-label={t('pos.selectCustomer')}
+                        onChange={(e) => {
+                            const selected = customerResults.find((r) => r.id === e.target.value);
+                            if (selected) {
+                                till.setCustomer({ id: selected.id, name: selected.name });
+                                setCustomerResults([]);
+                                setCustomerSearch('');
+                            }
+                        }}
+                    >
                         <option value="">{t('pos.selectCustomer')}</option>
                         {customerResults.map((r) => (
-                            <option key={r.id} value={r.id}>{r.name} — {r.phone}</option>
+                            <option key={r.id} value={r.id}>
+                                {r.name} — {r.phone}
+                            </option>
                         ))}
                     </select>
                 )}
-                    {selectedCustomerId && (
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelectedCustomerId(null); setSelectedCustomerName(''); }}>{t('pos.clearCustomer')}</button>
-                    )}
+                {invoice.customerId && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => till.clearCustomer()}>
+                        {t('pos.clearCustomer')}
+                    </button>
+                )}
             </div>
 
-            {showShiftClose && (
-                <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setShowShiftClose(false)}>
-                    <div className="card" style={{ maxWidth: 360, margin: 'auto', padding: 'var(--space-4)' }} onClick={(e) => e.stopPropagation()}>
-                        <h3 style={{ marginTop: 0 }}>{t('pos.closeShift')}</h3>
-                        <p className="section-label">{t('pos.openingCash')}: {money(currentShift?.openingCashPiasters ?? 0)}</p>
-                        <Field label={t('pos.actualCash')}>
-                            <input className="form-input num" value={closingCash} onChange={(e) => setClosingCash(e.target.value)} placeholder="0.00" />
-                        </Field>
-                        <div className="row" style={{ justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
-                            <button type="button" className="btn btn-ghost" onClick={() => setShowShiftClose(false)}>{t('pos.cancel')}</button>
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={() => {
-                                    if (!currentShift) return;
-                                    void dispatch(closeShift({ shiftSessionId: currentShift.id, closingCashPiasters: toPiasters(closingCash) }));
-                                    setShowShiftClose(false);
-                                    setClosingCash('');
-                                }}
-                            >
-                                {t('pos.close')}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <OpenInvoicesPanel
+                open={showOpenInvoices}
+                onClose={() => setShowOpenInvoices(false)}
+                summaries={summaries}
+                currentId={invoice.id}
+                unreadable={till.unreadable}
+                onSelect={till.selectInvoice}
+                onDiscard={till.discardInvoice}
+                money={money}
+                onNew={() => {
+                    till.startInvoice();
+                    setShowOpenInvoices(false);
+                }}
+            />
+
+            <ShiftCloseDialog
+                open={showShiftClose}
+                onClose={() => setShowShiftClose(false)}
+                openingCashPiasters={currentShift?.openingCashPiasters ?? 0}
+                closingCash={closingCash}
+                onClosingCashChange={setClosingCash}
+                summaries={summaries.filter((summary) => summary.holdsWork)}
+                onCompleteInvoice={(id) => void handleCompleteFromShift(id)}
+                onDiscardInvoice={till.discardInvoice}
+                busyInvoiceId={completingInvoiceId}
+                onCloseShift={() => void handleCloseShift()}
+                busy={salesStatus === 'loading'}
+                error={shiftError}
+                money={money}
+            />
 
             <DigitalReceiptModal
                 open={showDigitalReceipt}
@@ -701,15 +851,6 @@ export function PosScreen() {
                 onPrint={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'))}
                 onDownloadPdf={(document) => printService.print(document, resolvePrintSettings('receipt-80mm'), { preference: 'pdf' })}
             />
-        </div>
-    );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-    return (
-        <div className="field" style={{ marginBlock: 'var(--space-3)' }}>
-            <span className="section-label">{label}</span>
-            {children}
         </div>
     );
 }

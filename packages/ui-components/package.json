@@ -10,11 +10,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@packages/domain-sales": "*",
+    "@packages/domain-tax": "*",
     "@packages/infrastructure-printing": "*",
     "@packages/shared-kernel": "*",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "@packages/domain-tax": "*"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "typescript": "^5.4.5",

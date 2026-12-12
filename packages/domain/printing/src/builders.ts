@@ -213,6 +213,15 @@ export interface ReceiptSourceLine {
 /** The sale data a receipt needs. Mapped from the sales Order by the caller. */
 export interface ReceiptSource {
   readonly orderId: string;
+  /**
+   * The number the customer reads, from the shop's own series.
+   *
+   * The sale takes this number at completion, so a till that never shows one
+   * still prints one: the paper says "الطلب: INV-2026-0001" rather than the
+   * internal id, and a reprint months later says the same thing. Absent on sales
+   * written before the series existed, which keep printing their order id.
+   */
+  readonly invoiceNumber?: string | null;
   readonly lines: readonly ReceiptSourceLine[];
   readonly subtotalPiasters: number;
   readonly discountPiasters?: number;
@@ -402,6 +411,16 @@ function paymentLines(source: ReceiptSource, context: DocumentContext, labels: P
   return lines;
 }
 
+/**
+ * What the document calls this sale: the shop's number when the sale has one, the
+ * order id otherwise. One helper, so the receipt and the sheet never disagree
+ * about which number the customer is holding.
+ */
+function documentReference(source: ReceiptSource): string {
+  const number = source.invoiceNumber?.trim();
+  return number && number.length > 0 ? number : source.orderId;
+}
+
 /** The payment lines, as a spreadable document field, so an absent block stays absent. */
 function paymentBlock(
   source: ReceiptSource,
@@ -426,8 +445,9 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
     sku: line.sku,
     ...taxStatementFor(line, labels),
   }));
+  const reference = documentReference(source);
   const meta: PrintMetaField[] = [
-    { key: 'order', label: labels.order, value: source.orderId },
+    { key: 'order', label: labels.order, value: reference },
     // filled by the renderer from issuedAt so digits follow `numerals`
     { key: 'date', label: labels.date, value: '' },
   ];
@@ -444,7 +464,7 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
     currencyCode: context.currencyCode,
     company: context.company,
     title: labels.receiptTitle,
-    reference: source.orderId,
+    reference,
     issuedAt: source.createdAt,
     timeZone: context.timeZone,
     meta,
@@ -482,8 +502,9 @@ function invoiceDocumentUnchecked(
 ): PrintDocument {
   const labels = context.labels ?? labelsFor(context.locale);
   const kind: DocumentKind = paper === 'A4' ? 'invoice-a4' : 'invoice-a5';
+  const reference = documentReference(source);
   const meta: PrintMetaField[] = [
-    { key: 'order', label: labels.order, value: source.orderId },
+    { key: 'order', label: labels.order, value: reference },
     { key: 'date', label: labels.date, value: '' },
   ];
   if (source.cashierId) meta.push({ key: 'cashier', label: labels.cashier, value: source.cashierId });
@@ -506,7 +527,7 @@ function invoiceDocumentUnchecked(
     currencyCode: context.currencyCode,
     company: context.company,
     title: context.eInvoicingEnabled === true ? labels.taxInvoiceTitle : labels.invoiceTitle,
-    reference: source.orderId,
+    reference,
     issuedAt: source.createdAt,
     timeZone: context.timeZone,
     meta,

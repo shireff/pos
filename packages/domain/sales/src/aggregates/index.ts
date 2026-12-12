@@ -318,3 +318,27 @@ export class ShiftSession {
   }
 }
 export { Quote, QuoteLine, type QuoteProps, type QuoteStatus, type QuoteLineProps } from './quote.aggregate';
+export {
+  addLine,
+  addPayment,
+  clearCustomer,
+  createOpenInvoice,
+  holdsWork,
+  invoicesWithWork,
+  reconstituteOpenInvoice,
+  removeLine,
+  removePayment,
+  setCustomer,
+  setLineDiscount,
+  setLineQuantity,
+  setPaymentAmount,
+  summarize,
+  totalsOf,
+  type AddLineInput,
+  type NewOpenInvoiceInput,
+  type OpenInvoice,
+  type OpenInvoiceLine,
+  type OpenInvoicePayment,
+  type OpenInvoiceSummary,
+  type OpenInvoiceTotals,
+} from './open-invoice';

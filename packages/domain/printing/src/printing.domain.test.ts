@@ -125,6 +125,27 @@ describe('document shape', () => {
     expect(document.footer.closing).toBe(labelsFor('ar').thankYou);
   });
 
+  it('prints the number the customer reads, not the internal order id', () => {
+    const base = {
+      orderId: 'order-01HZZZZ',
+      lines: [{ name: 'حليب', qty: 1, unitPricePiasters: 100, lineTotalPiasters: 100 }],
+      subtotalPiasters: 100,
+      grandTotalPiasters: 100,
+      createdAt: '2026-12-12T10:30:00+02:00',
+    };
+    const numbered = buildReceiptDocument({ ...base, invoiceNumber: 'INV-2026-0001' }, context);
+    // The receipt is what the customer carries away: it has to name the document
+    // by the shop's own number, which the sale takes at completion.
+    expect(numbered.meta.find((field) => field.key === 'order')?.value).toBe('INV-2026-0001');
+    expect(numbered.reference).toBe('INV-2026-0001');
+
+    // A sale written before the series existed still prints something a person
+    // can quote, and it is still the same document on a reprint.
+    const older = buildReceiptDocument(base, context);
+    expect(older.meta.find((field) => field.key === 'order')?.value).toBe('order-01HZZZZ');
+    expect(older.id).toBe(buildReceiptDocument(base, context).id);
+  });
+
   it('gives the same sale the same id on a reprint', () => {
     const source = {
       orderId: 'ORD-1',

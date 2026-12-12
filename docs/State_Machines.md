@@ -10,7 +10,7 @@ Diagrams use simple Markdown state-transition tables and ASCII flow. For each en
 
 ## 2. Order (Sale)
 
-**States:** `draft` (cart, pre-completion — client-local only, not yet persisted as an Order) → `completed` → `partially_returned` → `fully_returned`. `voided` is a terminal state reachable only from `completed` within the same shift/session per BR-SAL rules.
+**States:** `draft` (cart, pre-completion — client-local only, not yet persisted as an Order; several may be open at once, see §2.1) → `completed` → `partially_returned` → `fully_returned`. `voided` is a terminal state reachable only from `completed` within the same shift/session per BR-SAL rules.
 
 ```
 [draft/cart] --complete sale--> [completed] --return (partial)--> [partially_returned]
@@ -29,6 +29,27 @@ Diagrams use simple Markdown state-transition tables and ASCII flow. For each en
 | `partially_returned` | `fully_returned`     | Additional `ProcessReturnCommand` covering remaining lines | Same as above                                                            |
 
 **Invalid transitions:** `completed` → `draft` (a completed sale is never reopened as a cart); any transition that edits `order_lines`/`grand_total` in place instead of via a linked Return event (violates BR-SAL-001); `voided` → any other state (terminal).
+
+### 2.1 Open invoices on the till
+
+What the cashier is ringing is an `open invoice`: a cart with an identity, held on the device, that belongs to one branch and one cashier. It is the `draft` above, made durable — several can be open at once, so a second customer does not cost the first one their basket.
+
+```
+[open] --complete & print--> [completed] (the sale, with its number from the series)
+   |
+   |--discard (confirmed)--> [gone] (nothing was ever recorded)
+   |
+   `--after either--> [a fresh empty open invoice]
+```
+
+| From   | To                    | Trigger                                     | Guard                                                                                          |
+| ------ | --------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `open` | `completed`           | Complete and print                          | At least one line; payments cover the total; the pre-flight on the invoice's own figures passes |
+| `open` | _(gone)_              | Discard                                     | The cashier confirms; the lines are lost and there is no undo                                   |
+| `open` | `open` (a new, empty) | A completion or a discard                   | Always: the till is never left without an invoice to ring into                                   |
+| `open` | `open`                | Add a line, a payment or a customer         | Local write only; no stock, revenue or ledger effect                                            |
+
+**Invalid transitions:** `open` → any stock, revenue or ledger effect (nothing has been sold until it completes, BR-SAL-013); `open` → a number from the invoice series (the number is taken at completion, so an abandoned cart cannot leave a gap); `completed` → `open` (a recorded sale is never reopened as a cart); a shift close while an `open` invoice still holds work (the close names each one and asks for a decision instead).
 
 ## 3. Return
 

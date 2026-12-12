@@ -35,6 +35,7 @@
 - **BR-SAL-010:** A device restarting mid-transaction (crash/power loss) after the local commit but before the Outbox send must never lose the completed sale — the event remains present locally and syncs on next launch (Testing.md §5).
 - **BR-SAL-011:** A cash-tender sale automatically triggers cash drawer open; drawer failure (jammed, disconnected) never blocks sale completion — a manual-open prompt is shown instead (Hardware.md §4).
 - **BR-SAL-012:** A manager "no-sale open" drawer action is always permission-gated and always logged, since it is also a fraud-detection signal (Hardware.md §4, AI.md §4).
+- **BR-SAL-013:** An invoice the till is holding open is not a sale: it moves no stock, books no revenue, writes no ledger entry, and takes no number from the shop's series — the number is taken at completion (BR-SAL-004, State_Machines.md §2.1). It belongs to one branch and one cashier, survives a reload and a restart on the device, and several may be open at once. Closing one records the sale, prints it and puts a fresh empty invoice in front of the cashier. A shift cannot close while an open invoice still holds work: the close names every one of them and asks for a decision per invoice (complete, or discard after a confirmation that says the lines will be lost) rather than dropping them silently. The change returned to a customer is not revenue and has no account of its own.
 
 ## 3. Returns Rules
 
