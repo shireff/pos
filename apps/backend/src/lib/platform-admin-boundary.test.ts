@@ -96,9 +96,6 @@ describe('platform-admin import boundary', () => {
         'apps/backend/src/lib/platform-admin-audit.ts',
         'apps/backend/src/lib/platform-admin-clients.ts',
         'apps/backend/src/lib/platform-admin-services.ts',
-        // Licensing commands are platform commands: they write the same
-        // append-only trail, and only from the platform-side license routes.
-        'apps/backend/src/lib/license-audit.ts',
       ].sort(),
     );
   });
