@@ -5,7 +5,7 @@ import {
   SubmitForApprovalCommand,
 } from '@packages/application-purchasing';
 import { assertPurchasingPermission, getActorId } from '../../../../lib/purchasing-permissions';
-import { handleApiError, ValidationError } from '../../../../lib/errors';
+import { describeIssues, handleApiError, ValidationError } from '../../../../lib/errors';
 import {
   MongoPurchaseOrderRepository,
 } from '@packages/infrastructure-mongodb';
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const parsed = CreatePurchaseOrderSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(
-        parsed.error.issues.map((e: { message: string }) => e.message).join('; '),
+        describeIssues(parsed.error.issues),
       );
     }
 

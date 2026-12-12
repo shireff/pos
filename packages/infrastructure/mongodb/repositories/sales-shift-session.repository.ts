@@ -69,22 +69,28 @@ export class MongoShiftSessionRepository implements ShiftSessionRepository {
     const db = await getMongoDb();
     const now = new Date();
     const snap = session as any;
+    // The shift_sessions validator types closed_at as a date and
+    // closing_cash_piasters as an int, so an open shift that wrote null into
+    // either one was refused outright: opening a shift answered 500 "Document
+    // failed validation" and no cashier could start a day. A field that has no
+    // value yet is left out rather than written as null.
+    const fields: Record<string, unknown> = {
+      company_id: snap.companyId,
+      branch_id: snap.branchId,
+      cashier_id: snap.cashierId,
+      opened_at: new Date(snap.openedAt),
+      opening_cash_piasters: snap.openingCashPiasters,
+      status: snap.status,
+      updated_at: now,
+    };
+    if (snap.closedAt) fields.closed_at = new Date(snap.closedAt);
+    if (typeof snap.closingCashPiasters === 'number') {
+      fields.closing_cash_piasters = snap.closingCashPiasters;
+    }
+
     await db.collection<any>('shift_sessions').updateOne(
       { _id: snap.id },
-      {
-        $set: {
-          company_id: snap.companyId,
-          branch_id: snap.branchId,
-          cashier_id: snap.cashierId,
-          opened_at: new Date(snap.openedAt),
-          closed_at: snap.closedAt ? new Date(snap.closedAt) : null,
-          opening_cash_piasters: snap.openingCashPiasters,
-          closing_cash_piasters: snap.closingCashPiasters,
-          status: snap.status,
-          updated_at: now,
-        },
-        $setOnInsert: { created_at: now },
-      },
+      { $set: fields, $setOnInsert: { created_at: now } },
       { upsert: true },
     );
   }

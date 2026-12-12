@@ -4,6 +4,7 @@ import {
   PurchaseOrderLineProps,
 } from '@packages/domain-purchasing';
 import { getMongoDb } from '../src/mongo-connection';
+import { definedFields } from '../src/defined-fields';
 
 export class MongoPurchaseOrderRepository {
   async findById(id: string, companyId: string): Promise<PurchaseOrder | null> {
@@ -148,7 +149,7 @@ export class MongoPurchaseOrderRepository {
     await db.collection<any>('purchase_orders').updateOne(
       { _id: snap.id },
       {
-        $set: {
+        $set: definedFields({
           company_id: snap.companyId,
           branch_id: snap.branchId,
           supplier_id: snap.supplierId,
@@ -164,7 +165,7 @@ export class MongoPurchaseOrderRepository {
           hlc_timestamp: new Date().toISOString(),
           sync_version: 1,
           updated_at: now,
-        },
+        }),
         $setOnInsert: {
           created_at: now,
         },

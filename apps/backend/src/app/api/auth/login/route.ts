@@ -14,6 +14,7 @@ import { MongoRefreshTokenRepository } from '../../../../lib/refresh-tokens';
 import { MongoUserRepository } from '../../../../lib/user-repository';
 import { resolvePermissionCodes } from '../../../../lib/user-permissions';
 import { requireTenant } from '../../../../lib/tenant';
+import { resolvePrimaryBranch } from '../../../../lib/branch-context';
 
 // ─── Route Handler ────────────────────────────────────────────────────────────
 
@@ -62,6 +63,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // ── Resolve permissions from DB ───────────────────────────────────────────
     const permissionCodes = await resolvePermissionCodes(result.user.id, companyId);
+    // Which branch this person works in, so the till can open a shift without
+    // anyone typing a branch id into an unrelated settings screen.
+    const branch = await resolvePrimaryBranch(result.user.id, companyId);
 
     // ── Issue JWT with resolved permissions ───────────────────────────────────
     const tokenIssuer = new JwtTokenIssuer();
@@ -115,6 +119,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             tenantSlug: tenant.slug,
             name: result.user.name,
             email: result.user.email,
+            branchId: branch?.branchId ?? null,
+            branchName: branch?.branchName ?? null,
           },
           tenant: { slug: tenant.slug, link: tenant.link, name: tenant.name },
           device: { id: result.device.id, deviceFingerprint: result.device.deviceFingerprint, deviceType: result.device.deviceType },

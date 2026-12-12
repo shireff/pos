@@ -54,6 +54,25 @@ export class NotFoundError extends DomainError {
   }
 }
 
+/**
+ * A zod failure as a message a person can act on.
+ *
+ * zod's own message for a missing or wrong-typed field is "Invalid input", which
+ * names nothing: a purchase order refused that way told the shop "Invalid input;
+ * Invalid input" and left them guessing which of a dozen fields was wrong. The
+ * field path is the part that makes it actionable, so it is always included.
+ */
+export function describeIssues(
+  issues: ReadonlyArray<{ path?: ReadonlyArray<string | number | symbol>; message: string }>,
+): string {
+  return issues
+    .map((issue) => {
+      const path = (issue.path ?? []).map(String).join('.');
+      return path ? `${path}: ${issue.message}` : issue.message;
+    })
+    .join('; ');
+}
+
 export class ValidationError extends DomainError {
   public constructor(message: string) {
     super('VALIDATION_ERROR', message, 400);
