@@ -28,7 +28,9 @@
     "023_shift_summary_rollup",
     "024_refresh_tokens_schema",
     "025_offline_pin_lockout",
-    "026_licensing_schema"
+    "026_licensing_schema",
+    "027_platform_admin_clients_schema",
+    "028_sales_cash_change"
   ],
   "collections": [
     {
@@ -461,6 +463,8 @@
         "eta_enabled",
         "is_deleted",
         "name",
+        "pos_limits",
+        "slug",
         "sync_version",
         "timezone",
         "updated_at"
@@ -1191,6 +1195,7 @@
         "_id",
         "branch_id",
         "cashier_id",
+        "change_piasters",
         "client_txn_id",
         "company_id",
         "created_at",
@@ -1203,6 +1208,7 @@
         "subtotal",
         "sync_version",
         "tax_total",
+        "tendered_piasters",
         "updated_at"
       ],
       "indexes": [
@@ -1400,9 +1406,12 @@
         "_id",
         "action",
         "admin_id",
+        "after_json",
+        "before_json",
         "created_at",
         "metadata_json",
-        "reason"
+        "reason",
+        "target_company_id"
       ],
       "indexes": [
         {
