@@ -36,6 +36,8 @@ interface Baseline {
   missingIn: string[];
   /** `<shell>:<domain>` → file-count ceiling inside that shell domain. */
   fileCounts: Record<string, number>;
+  /** Shell imports of platform-admin code that exist today; must stay empty. */
+  platformAdminImports: string[];
 }
 
 interface Violation {

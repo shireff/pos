@@ -164,3 +164,37 @@ Same cause as section 9, now measured on the current tip: the entry carries two
 `@reduxjs/toolkit` builds (1.9.7 in the shells, 2.12.0 at the root and in the
 shared package) the moment a shared slice imports `createSlice`. Unifying the
 toolkit version across the workspaces is the reclaim and is the next commit.
+
+---
+
+## 11. One toolkit version, and what it gave back
+
+Sections 9 and 10 blamed a split `@reduxjs/toolkit` for most of the growth when
+a slice moved into the shared package: the shells pinned 1.9.7 (nested under
+`apps/*/node_modules`) while the repo root and `packages/ui-components` had
+2.12.0, so the entry carried `redux-toolkit.esm.js` and
+`redux-toolkit.modern.mjs`, plus a nested `immer`.
+
+Fix: every workspace now declares `^2.12.0`. npm resolves a single copy at the
+root (2.16.0) and the nested trees are gone:
+
+```
+node_modules: 2.16.0
+apps/desktop/node_modules: -
+apps/android/node_modules: -
+packages/ui-components/node_modules: -
+```
+
+| Measurement | Before | After |
+| --- | --- | --- |
+| Initial JS (raw) | 563.67 kB | 544.77 kB |
+| Initial JS (gzipped) | 173.65 kB | 166.50 kB |
+| Route chunks | 10 | 10 |
+| POS in the entry chunk | yes | yes |
+
+Reclaim: 18.9 kB raw / 7.15 kB gzipped. Against the pre-pos baseline of
+538.95 kB / 164.73 kB, the pos domain now costs 5.8 kB raw / 1.77 kB gzipped
+instead of 24.7 kB / 8.9 kB. The type failure seen while trying to pin the
+shared package to 1.9.x ("inferred type of 'store' cannot be named without a
+reference to @packages/ui-components/node_modules/@reduxjs/toolkit") was the
+same split from the type side; one version fixes both.
