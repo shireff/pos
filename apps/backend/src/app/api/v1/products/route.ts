@@ -75,7 +75,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const product = await useCase.execute({
       companyId,
-      name: payload.name,
+      // The domain keeps one name string, and the list sorts on it; the request
+      // carries the localized pair the catalog screen collects. The Arabic name is
+      // the shop's own, so that is the one the product keeps.
+      name: payload.name.ar ?? payload.name.en,
       description: payload.description,
       categoryId: payload.categoryId ?? null,
       imageUrl: image.image.value,

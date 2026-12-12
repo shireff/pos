@@ -10,8 +10,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     await assertInventoryPermission(request, 'inventory.view');
 
-    const ctx = (request as any).auth ?? {};
-    const companyId = ctx.companyId;
+    // The company comes from the verified token. Reading it from `request.auth`
+    // returned undefined for every caller, so the list was always empty and the
+    // till had no warehouse to stock or sell from.
+    const companyId = getCompanyId(request);
     const warehouses = await repo.findByCompany(companyId);
 
     return NextResponse.json({ success: true, data: warehouses }, { status: 200 });
