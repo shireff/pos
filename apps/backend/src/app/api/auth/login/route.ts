@@ -1,3 +1,4 @@
+import { recordAuditEntryFor } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthenticateUser } from '@packages/application-identity';
 import { handleApiError, ValidationError, UnauthorizedError } from '../../../../lib/errors';
@@ -167,6 +168,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       branchRoles: permissionCodes,
     });
 
+    // Authentication events are audited with the identity that was just
+    // established. The credential itself is never recorded (Security.md §5).
+    await recordAuditEntryFor(
+      {
+        companyId: result.user.companyId,
+        actorUserId: result.user.id,
+        deviceId: deviceFingerprint,
+      },
+      {
+        actionCode: 'user.login',
+        entityType: 'user',
+        entityId: result.user.id,
+        after: { authMethod: 'online', deviceId: result.device.id },
+      },
+    );
+
     return NextResponse.json(
       {
         success: true,
@@ -181,6 +198,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   } catch (error) {
     if (error instanceof Error && error.message === 'Invalid credentials') {
+      // The user is not resolvable from a failed attempt, so the entry records
+      // the event without inventing an identity or storing the credential.
+      await recordAuditEntryFor(
+        { companyId: 'unknown-company', actorUserId: 'unknown-user' },
+        {
+          actionCode: 'user.login_failed',
+          entityType: 'user',
+          entityId: 'unknown-user',
+          after: { reason: 'invalid_credentials' },
+        },
+      ).catch(() => undefined);
       return handleApiError(new UnauthorizedError('Invalid credentials'), request);
     }
     return handleApiError(error, request);

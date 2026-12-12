@@ -91,6 +91,14 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       isExclusive: parsed.data.isExclusive,
     });
 
+    await recordAuditEntry(request, {
+      actionCode: 'discount.rule_changed',
+      entityType: 'discount_rule',
+      entityId: discount.id,
+      before: { priority: parsed.data.priority, isExclusive: parsed.data.isExclusive },
+      after: { name: discount.name, priority: discount.priority },
+    });
+
     return NextResponse.json({ success: true, data: discount });
   } catch (error) {
     return handleApiError(error as unknown, request);

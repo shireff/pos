@@ -21,6 +21,13 @@ const logger = new AuditLogger({
     (await repository.findByActor(actorUserId, companyId, from, to)) as unknown as AuditEntry[],
 });
 
+/** A verified identity for events that happen before a session exists. */
+export interface AuditIdentity {
+  companyId: string;
+  actorUserId: string;
+  deviceId?: string;
+}
+
 export interface AuditEntryInput {
   actionCode: AuditActionCode;
   entityType: string;
@@ -42,14 +49,36 @@ export async function recordAuditEntry(
 ): Promise<AuditEntry> {
   const ctx = getAuthContext(request);
 
+  return recordAuditEntryFor(
+    {
+      companyId: ctx.companyId,
+      actorUserId: ctx.userId,
+      deviceId: request.headers.get('x-device-id') ?? undefined,
+    },
+    input,
+  );
+}
+
+/**
+ * Records an entry for an identity that has already been established without a
+ * session — a successful login, a failed attempt, a refresh-token logout.
+ *
+ * The caller must pass an identity it verified itself. Nothing about the
+ * credential that was presented is ever recorded: only who acted, what happened
+ * and which device it happened from.
+ */
+export async function recordAuditEntryFor(
+  identity: AuditIdentity,
+  input: AuditEntryInput,
+): Promise<AuditEntry> {
   return logger.log({
-    companyId: ctx.companyId,
-    actorUserId: ctx.userId,
+    companyId: identity.companyId,
+    actorUserId: identity.actorUserId,
     actionCode: input.actionCode,
     entityType: input.entityType,
     entityId: input.entityId,
     before: input.before ?? undefined,
     after: input.after ?? undefined,
-    deviceId: request.headers.get('x-device-id') ?? 'unknown-device',
+    deviceId: identity.deviceId ?? 'unknown-device',
   });
 }

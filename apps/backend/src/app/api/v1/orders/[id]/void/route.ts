@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { VoidSaleCommand } from '@packages/application-sales';
 import { assertSalesPermission, getActorId, getCompanyId } from '../../../../../../lib/sales-permissions';
@@ -41,6 +42,14 @@ export async function POST(
       reason: data.reason,
       currentShiftSessionId: data.currentShiftSessionId ?? null,
       warehouseId,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'order.voided',
+      entityType: 'order',
+      entityId: order.id,
+      before: { status: 'completed' },
+      after: { status: order.status },
     });
 
     return NextResponse.json({ success: true, data: serializeOrder(order) });

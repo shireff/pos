@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { ArchiveProductUseCase } from '@packages/application-catalog';
 import { assertCatalogPermission } from '../../../../../../lib/catalog-permissions';
@@ -18,6 +19,14 @@ export async function PATCH(
 
     const useCase = new ArchiveProductUseCase(new MongoProductRepository());
     const product = await useCase.execute({ companyId, productId: id });
+
+    await recordAuditEntry(request, {
+      actionCode: 'product.archived',
+      entityType: 'product',
+      entityId: product.id,
+      before: { archived: false },
+      after: { archived: true },
+    });
 
     return NextResponse.json(
       { success: true, data: { isDeleted: product.isDeleted } },

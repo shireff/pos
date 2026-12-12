@@ -3,6 +3,7 @@ export type AuditActionCode =
   | 'user.logout'
   | 'user.login_failed'
   | 'user.password_changed'
+  | 'user.pin_changed'
   | 'role.permission_changed'
   | 'product.price_changed'
   | 'product.archived'

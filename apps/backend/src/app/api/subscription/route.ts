@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, ValidationError } from '../../../lib/errors';
 import { getAuthContext } from '../../../lib/auth';
@@ -25,6 +26,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         updated_at: now,
       };
       await db.collection<any>('subscriptions').insertOne(defaultSub);
+
+      // Creating the subscription record is a tenant-side subscription change.
+      await recordAuditEntry(request, {
+        actionCode: 'subscription.changed',
+        entityType: 'subscription',
+        entityId: String(defaultSub._id),
+        before: { exists: false },
+        after: { status: 'trialing', planId: null },
+      });
 
       return NextResponse.json({
         success: true,

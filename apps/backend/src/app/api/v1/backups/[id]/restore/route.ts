@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getMongoDb } from '../../../../../../lib/cloud-db';
@@ -42,6 +43,14 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       companyId: ctx.companyId,
       backupId: id,
       confirmText: parsed.confirmText,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'backup.restored',
+      entityType: 'backup',
+      entityId: id,
+      before: { restored: false },
+      after: { restored: true, requiresRestart: true },
     });
 
     return NextResponse.json(

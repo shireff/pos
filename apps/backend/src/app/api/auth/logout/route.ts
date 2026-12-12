@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, ValidationError, UnauthorizedError } from '../../../../lib/errors';
 import { usedRefreshTokens } from '../refresh/store';
@@ -16,6 +17,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     usedRefreshTokens.add(refreshToken);
+
+    // The refresh token identifies the session, not the user, so the entry is
+    // written only when the caller also presented a valid access token.
+    await recordAuditEntry(request, {
+      actionCode: 'user.logout',
+      entityType: 'user',
+      entityId: 'session',
+      after: { refreshTokenRevoked: true },
+    }).catch(() => undefined);
 
     return NextResponse.json(
       {

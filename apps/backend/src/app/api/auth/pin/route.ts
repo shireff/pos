@@ -1,3 +1,4 @@
+import { recordAuditEntry, recordAuditEntryFor } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { OfflinePinLogin, SetOfflinePin } from '@packages/application-identity';
 import { User, Device } from '@packages/domain-identity';
@@ -131,6 +132,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       deviceType: body.deviceType,
     });
 
+    // An offline PIN login is an authentication event like any other; the PIN
+    // is never recorded (Security.md §5).
+    await recordAuditEntryFor(
+      {
+        companyId: result.user.companyId,
+        actorUserId: result.user.id,
+        deviceId: body.deviceFingerprint,
+      },
+      {
+        actionCode: 'user.login',
+        entityType: 'user',
+        entityId: result.user.id,
+        after: { authMethod: 'offline_pin', deviceId: result.device.id },
+      },
+    ).catch(() => undefined);
+
     return NextResponse.json({
       success: true,
       data: {
@@ -156,6 +173,14 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
       companyId: context.companyId,
       userId: context.userId,
       pin: body.pin,
+    });
+
+    // The PIN itself is never recorded, only that it was set or changed.
+    await recordAuditEntry(request, {
+      actionCode: 'user.pin_changed',
+      entityType: 'user',
+      entityId: context.userId,
+      after: { pinUpdated: true },
     });
 
     return NextResponse.json({ success: true, data: { updated: true } });

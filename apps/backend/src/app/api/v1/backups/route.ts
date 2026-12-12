@@ -1,3 +1,4 @@
+import { recordAuditEntry } from '../../../../lib/audit-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getMongoDb } from '../../../../lib/cloud-db';
@@ -52,6 +53,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       companyId: ctx.companyId,
       type: parsed.type,
       triggeredBy: parsed.triggeredBy,
+    });
+
+    await recordAuditEntry(request, {
+      actionCode: 'backup.triggered',
+      entityType: 'backup',
+      entityId: String((result as { id?: string }).id ?? 'unknown'),
+      after: { type: parsed.type, triggeredBy: parsed.triggeredBy },
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 201 });

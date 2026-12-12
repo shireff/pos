@@ -36,6 +36,19 @@ For each event: **Description**, **Producer** (Bounded Context/Command), **Consu
 - **Idempotency:** `change_id` per attempt.
 - **Priority:** N/A (audit-only; repeated failures may separately feed fraud scoring).
 
+### OfflinePinChanged
+
+- **Description:** A user set or changed the offline PIN used to sign in without connectivity (Security.md §2.2).
+- **Producer:** `SetOfflinePin` (Identity & Access context).
+- **Consumers:** Audit Log writer (`user.pin_changed`).
+- **Payload:** `{ userId, companyId, deviceId, occurredAt }` — never the PIN itself.
+- **Trigger:** A successful PIN set or change by an authenticated user.
+- **Offline behavior:** Fires locally; queued for sync like any other audit event.
+- **Sync behavior:** Append-only sync to `audit_entries`; no conflict possible.
+- **Failure handling:** The PIN is not changed if the write fails, so no entry is written.
+- **Idempotency:** One entry per successful change.
+- **Priority:** N/A (audit only).
+
 ### PermissionRoleChanged
 
 - **Description:** A role's permission set, or a user's branch-role assignment, changed.
