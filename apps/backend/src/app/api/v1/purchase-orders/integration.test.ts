@@ -72,14 +72,12 @@ const { POST, GET } = await import('./route');
 const { POST: approvePOST } = await import('./[id]/approve/route');
 const { POST: receivePOST } = await import('./[id]/receive/route');
 const { POST: ocrPOST } = await import('./[id]/ocr/route');
+import { authHeaders } from '../../../../test-support/auth-token';
 
 function req(url: string, permissions: string[], body?: unknown): NextRequest {
   return new NextRequest(url, {
     method: body !== undefined ? 'POST' : 'GET',
-    headers: {
-      'content-type': 'application/json',
-      'x-user-permissions': permissions.join(','),
-    },
+    headers: authHeaders(permissions),
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
 }

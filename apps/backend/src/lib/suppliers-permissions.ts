@@ -6,27 +6,15 @@ export async function assertSuppliersPermission(
   request: NextRequest,
   requiredPermission: string,
 ): Promise<void> {
-  try {
-    const ctx = getAuthContext(request);
-    const permissions = new Set<string>(ctx.branchRoles ?? []);
-    if (permissions.has(requiredPermission)) return;
-    if (ctx.branchRoles && ctx.branchRoles.length > 0) {
-      throw new ForbiddenError(requiredPermission);
-    }
-  } catch (e) {
-    if (e instanceof ForbiddenError) throw e;
-  }
+  // The caller's permission codes come from the verified tenant token and
+  // nowhere else. A header the client can set is not an authorization source:
+  // it would let an unauthenticated caller grant itself any permission.
+  const ctx = getAuthContext(request);
+  const permissions = new Set<string>(ctx.branchRoles ?? []);
 
-  const header = request.headers.get('x-user-permissions') ?? '';
-  const headerPerms = new Set(
-    header.split(',').map((c) => c.trim()).filter(Boolean),
-  );
+  if (permissions.has(requiredPermission) || permissions.has('*')) return;
 
-  if (!headerPerms.has(requiredPermission)) {
-    const error = new ForbiddenError(`Permission denied. Required: ${requiredPermission}`);
-    (error as ForbiddenError & { permissionCode?: string }).permissionCode = requiredPermission;
-    throw error;
-  }
+  throw new ForbiddenError(requiredPermission);
 }
 
 export function getActorId(request: NextRequest): string {

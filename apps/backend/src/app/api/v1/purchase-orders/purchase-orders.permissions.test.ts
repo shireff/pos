@@ -45,6 +45,7 @@ const { POST: cancelPOST } = await import('./[id]/cancel/route');
 const { POST: receivePOST } = await import('./[id]/receive/route');
 const { POST: invoicePOST } = await import('./[id]/invoice/route');
 const { POST: ocrPOST } = await import('./[id]/ocr/route');
+import { authHeaders } from '../../../../test-support/auth-token';
 
 function req(
   url: string,
@@ -54,10 +55,7 @@ function req(
 ): NextRequest {
   return new NextRequest(url, {
     method,
-    headers: {
-      'content-type': 'application/json',
-      'x-user-permissions': permissions.join(','),
-    },
+    headers: authHeaders(permissions),
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
 }

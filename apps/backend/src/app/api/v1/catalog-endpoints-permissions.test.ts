@@ -51,6 +51,7 @@ const { PATCH: categoryPATCH, DELETE: categoryDELETE } = await import('./categor
 const { POST: categoryMove } = await import('./categories/[id]/move/route');
 const { GET: unitsGET, POST: unitsPOST } = await import('./units/route');
 const { PATCH: unitPATCH } = await import('./units/[id]/route');
+import { authHeaders } from '../../../test-support/auth-token';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -62,10 +63,7 @@ function req(
 ): NextRequest {
     return new NextRequest(url, {
         method,
-        headers: {
-            'content-type': 'application/json',
-            'x-user-permissions': permissions.join(','),
-        },
+        headers: authHeaders(permissions),
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
 }

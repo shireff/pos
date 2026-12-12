@@ -6,14 +6,13 @@ export async function assertInventoryPermission(
   request: NextRequest,
   requiredPermission: string,
 ): Promise<void> {
-  try {
-    const ctx = getAuthContext(request);
-    const permissions = new Set<string>(ctx.branchRoles ?? []);
-    if (permissions.has(requiredPermission)) return;
-    if (permissions.has('*')) return;
-    throw new ForbiddenError(requiredPermission);
-  } catch (e) {
-    if (e instanceof ForbiddenError) throw e;
-    throw new ForbiddenError(requiredPermission);
-  }
+  // The caller's permission codes come from the verified tenant token and
+  // nowhere else. A header the client can set is not an authorization source:
+  // it would let an unauthenticated caller grant itself any permission.
+  const ctx = getAuthContext(request);
+  const permissions = new Set<string>(ctx.branchRoles ?? []);
+
+  if (permissions.has(requiredPermission) || permissions.has('*')) return;
+
+  throw new ForbiddenError(requiredPermission);
 }

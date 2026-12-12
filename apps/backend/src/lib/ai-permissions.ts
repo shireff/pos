@@ -11,21 +11,13 @@ export function assertAiViewPermission(request: NextRequest): void {
 }
 
 function assertPermission(request: NextRequest, requiredPermission: string): void {
-  try {
-    const ctx = getAuthContext(request);
-    const permissions = new Set<string>(ctx.branchRoles ?? []);
-    if (permissions.has(requiredPermission)) return;
-  } catch {
-    // ignore auth context errors, fall through to header check
-  }
+  // Permission codes come from the verified tenant token and nowhere else.
+  const ctx = getAuthContext(request);
+  const permissions = new Set<string>(ctx.branchRoles ?? []);
 
-  const header = request.headers.get('x-user-permissions') ?? '';
-  const headerPerms = new Set(header.split(',').map((c) => c.trim()).filter(Boolean));
-  if (!headerPerms.has(requiredPermission)) {
-    const error = new ForbiddenError(`Permission denied. Required: ${requiredPermission}`);
-    (error as ForbiddenError & { permissionCode?: string }).permissionCode = requiredPermission;
-    throw error;
-  }
+  if (permissions.has(requiredPermission) || permissions.has('*')) return;
+
+  throw new ForbiddenError(requiredPermission);
 }
 
 export function getActorId(request: NextRequest): string {

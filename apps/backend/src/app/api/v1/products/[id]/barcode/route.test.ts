@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
+import { authHeaders } from '../../../../../../test-support/auth-token';
 import { POST } from './route';
 import { skipWithoutDatabase } from '../../../../../../test-support/database-gate';
 
@@ -10,7 +11,7 @@ describe('POST /api/v1/products/:id/barcode', () => {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-user-permissions': 'catalog.barcode.generate',
+        ...authHeaders(['catalog.barcode.generate']),
       },
       body: JSON.stringify({}),
     });

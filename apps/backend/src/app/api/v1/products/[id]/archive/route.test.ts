@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
+import { authHeaders } from '../../../../../../test-support/auth-token';
 import { PATCH } from './route';
 import { skipWithoutDatabase } from '../../../../../../test-support/database-gate';
 
@@ -10,7 +11,7 @@ describe('PATCH /api/v1/products/:id/archive', () => {
       method: 'PATCH',
       headers: {
         'content-type': 'application/json',
-        'x-user-permissions': 'catalog.delete',
+        ...authHeaders(['catalog.delete']),
       },
       body: JSON.stringify({}),
     });
