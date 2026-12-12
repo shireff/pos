@@ -61,7 +61,10 @@
     "063_decimal_purchasing_quantities",
     "064_journal_source_types",
     "065_delivery_notes",
-    "066_order_cashier_name"
+    "066_order_cashier_name",
+    "066_restaurant_floor_and_tickets",
+    "067_order_table_on_the_bill",
+    "068_one_open_ticket_per_table"
   ],
   "collections": [
     {
@@ -1436,6 +1439,8 @@
         "status",
         "subtotal",
         "sync_version",
+        "table_id",
+        "table_name",
         "tax_total",
         "tendered_piasters",
         "updated_at"
@@ -2050,6 +2055,91 @@
           },
           "options": {
             "name": "refresh_tokens_issued_at"
+          }
+        }
+      ]
+    },
+    {
+      "name": "restaurant_tables",
+      "fields": [
+        "_id",
+        "branch_id",
+        "company_id",
+        "created_at",
+        "is_active",
+        "name",
+        "seats",
+        "updated_at",
+        "zone"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_name_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "restaurant_tickets",
+      "fields": [
+        "_id",
+        "branch_id",
+        "cashier_id",
+        "closed_at",
+        "closed_by_user_id",
+        "company_id",
+        "customer_id",
+        "customer_name",
+        "guests",
+        "invoice_number",
+        "lines",
+        "opened_at",
+        "order_id",
+        "payments",
+        "shift_session_id",
+        "status",
+        "table_id",
+        "table_name",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_status_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "status": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_table_id_1_status_1",
+          "key": {
+            "company_id": 1,
+            "table_id": 1,
+            "status": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "one_open_ticket_per_table",
+          "key": {
+            "company_id": 1,
+            "table_id": 1
+          },
+          "options": {
+            "unique": true,
+            "partialFilterExpression": {
+              "status": "open"
+            },
+            "name": "one_open_ticket_per_table"
           }
         }
       ]
@@ -3266,7 +3356,7 @@
     }
   ],
   "totals": {
-    "collections": 92,
-    "indexes": 166
+    "collections": 94,
+    "indexes": 170
   }
 }

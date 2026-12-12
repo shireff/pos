@@ -302,6 +302,9 @@ export function PosScreen() {
                 taxPiasters: order.taxTotalPiasters,
                 grandTotalPiasters: order.grandTotalPiasters,
                 cashierId: currentShift?.cashierId,
+                // A restaurant's bill names the table the guests sat at; a
+                // counter sale passes nothing and prints as it always has.
+                tableName: order.tableName ?? undefined,
                 createdAt: new Date().toISOString(),
                 // What a standard tax invoice needs, straight from the sale: the
                 // buyer block and the kind it was issued as.

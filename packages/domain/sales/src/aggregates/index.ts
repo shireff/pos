@@ -60,6 +60,16 @@ export interface OrderProps {
    * the buyer as they were when it was issued.
    */
   buyer?: BuyerIdentity | null;
+  /**
+   * The table this sale was rung at, on a shop that sells at tables.
+   *
+   * Copied from the ticket at the close, name included, for the same reason the
+   * customer's name is copied: the receipt has to say the table the guests sat
+   * at, and a table renamed or removed next month must not rewrite a document
+   * already issued. Absent on a counter sale.
+   */
+  tableId?: string | null;
+  tableName?: string | null;
 }
 
 export class Order {
@@ -84,6 +94,8 @@ export class Order {
   private _invoiceNumber: string | null;
   private readonly _invoiceKind: InvoiceKind;
   private readonly _buyer: BuyerIdentity | null;
+  private readonly _tableId: string | null;
+  private readonly _tableName: string | null;
 
   private _lines: OrderLine[] = [];
   private _payments: Payment[] = [];
@@ -114,6 +126,8 @@ export class Order {
     this._invoiceNumber = props.invoiceNumber ?? null;
     this._invoiceKind = props.invoiceKind ?? 'simplified';
     this._buyer = props.buyer ?? null;
+    this._tableId = props.tableId ?? null;
+    this._tableName = props.tableName ?? null;
   }
 
   public get invoiceNumber(): string | null {
@@ -128,6 +142,16 @@ export class Order {
   /** The buyer as recorded when the sale completed, or null on an anonymous sale. */
   public get buyer(): BuyerIdentity | null {
     return this._buyer;
+  }
+
+  /** The table the guests sat at, when the shop sells at tables. */
+  public get tableId(): string | null {
+    return this._tableId;
+  }
+
+  /** The table's name as it was when the sale closed, for the printed document. */
+  public get tableName(): string | null {
+    return this._tableName;
   }
 
   /** Stamps the number from the shop's series, once. */
@@ -185,6 +209,8 @@ export class Order {
       changePiasters: split?.changePiasters ?? 0,
       invoiceKind: props.invoiceKind ?? 'simplified',
       buyer: props.buyer ?? null,
+      tableId: props.tableId ?? null,
+      tableName: props.tableName ?? null,
     });
 
     order._lines = props.lines.map((l) => OrderLine.create({ ...l, orderId }));
@@ -336,6 +362,7 @@ export {
   createOpenInvoice,
   holdsWork,
   invoicesWithWork,
+  liveLines,
   reconstituteOpenInvoice,
   removeLine,
   removePayment,
@@ -352,5 +379,6 @@ export {
   type OpenInvoicePayment,
   type OpenInvoiceSummary,
   type OpenInvoiceTotals,
+  type KitchenState,
 } from './open-invoice';
 export * from './delivery-note.aggregate';

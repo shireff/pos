@@ -116,6 +116,8 @@ export class MongoOrderRepository implements OrderRepository {
         customerName: doc.customer_name ?? null,
         invoiceKind: doc.invoice_kind ?? 'simplified',
         buyer: doc.buyer ?? null,
+        tableId: doc.table_id ?? null,
+        tableName: doc.table_name ?? null,
       },
       // The line is handed on whole. Listing its fields by hand is how the
       // invoice lost the item's name: productName, sku and the tax treatment
@@ -216,6 +218,11 @@ export class MongoOrderRepository implements OrderRepository {
     if (snap.customerId) orderSet.customer_id = snap.customerId;
     if (snap.cashierName) orderSet.cashier_name = snap.cashierName;
     if (snap.customerName) orderSet.customer_name = snap.customerName;
+    // The table the guests sat at, on a shop that sells at tables. Copied with
+    // its name for the same reason the customer's is: a reprint has to say the
+    // table the bill was for, not what the floor plan says today.
+    if (snap.tableId) orderSet.table_id = snap.tableId;
+    if (snap.tableName) orderSet.table_name = snap.tableName;
     if (snap.shiftSessionId) orderSet.shift_session_id = snap.shiftSessionId;
     await db.collection<any>('orders').updateOne(
       { _id: snap.id },

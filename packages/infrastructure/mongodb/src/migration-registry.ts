@@ -264,6 +264,18 @@ export const MIGRATION_ORDER: readonly MigrationOrderEntry[] = [
     name: '066_order_cashier_name',
     note: 'Declares orders.cashier_name, who rang a sale up, snapshotted at the sale so a reprint after a rename still shows the name it was issued under.',
   },
+  {
+    name: '066_restaurant_floor_and_tickets',
+    note: 'The dining room: tables with seats and a zone, and the ticket that holds a table open before it becomes a sale.',
+  },
+  {
+    name: '067_order_table_on_the_bill',
+    note: 'Declares orders.table_id and orders.table_name, so a table is on the sale and on the paper it prints.',
+  },
+  {
+    name: '068_one_open_ticket_per_table',
+    note: 'A partial unique index on the open ticket of a table, so two tablets cannot open two bills for one table.',
+  },
 ];
 
 /**

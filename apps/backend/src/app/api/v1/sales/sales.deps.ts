@@ -16,6 +16,14 @@ import { MongoVariantSnapshotReader } from '../../../../lib/sales-variant-snapsh
 import type { OrderRepository } from '@packages/application-sales';
 import { LedgerPostingOrderRepository } from '../../../../lib/accounting-sale-ledger';
 import { getAccountingDeps } from '../../../../lib/accounting-deps';
+import { CreateSaleCommand } from '@packages/application-sales';
+import {
+  MongoSaleReconciliationLog,
+  MongoSaleLineOverrideRepository,
+  MongoCustomerCreditPort,
+  MongoInvoiceNumberAllocator,
+} from '@packages/infrastructure-mongodb';
+import { creditSalePolicy, lineOverridesEnabled, refundApprovalThresholdPiasters } from './sales.settings';
 
 export interface SalesRepos {
   /**
@@ -72,4 +80,38 @@ export async function resolveWarehouseId(
 ): Promise<string> {
   const def = await repos.warehouseRepo.findDefault(companyId);
   return def?.id ?? fallbackId;
+}
+
+/**
+ * The one way to build the sale command.
+ *
+ * Every path that takes money — the register, the quote conversion and now a
+ * restaurant closing a table — builds the same command from the same
+ * repositories. A second construction site is a second place for the tax rules,
+ * the invoice series or the credit policy to be left out, so there is only this
+ * one.
+ */
+export function buildCreateSaleCommand(repos: SalesRepos): CreateSaleCommand {
+  return new CreateSaleCommand(
+    repos.orderRepo,
+    repos.stockMovementRepo,
+    repos.stockItemRepo,
+    repos.batchRepo,
+    null,
+    null,
+    repos.discountRepo,
+    repos.couponRepo,
+    repos.taxRuleRepo,
+    new MongoSaleReconciliationLog(),
+    repos.variantSnapshots,
+    new MongoSaleLineOverrideRepository(),
+    {
+      getRefundApprovalThresholdPiasters: () => Promise.resolve(refundApprovalThresholdPiasters()),
+      areLineOverridesEnabled: () => Promise.resolve(lineOverridesEnabled()),
+    },
+    new MongoCustomerCreditPort(() => creditSalePolicy()),
+    undefined,
+    // The number the customer reads comes from the shop's own series.
+    new MongoInvoiceNumberAllocator(),
+  );
 }

@@ -180,6 +180,7 @@ export type { InvoicePreviewOptions } from './printing/preview';
 
 /* Screens: one implementation per domain, rendered by every shell. */
 export { PosScreen } from './screens/pos/PosScreen';
+export { RestaurantFloorScreen } from './screens/restaurant/RestaurantFloorScreen';
 export { ReturnsScreen, returnableQuantity } from './screens/returns/ReturnsScreen';
 export { QuotesScreen, draftTotalPiasters } from './screens/quotes/QuotesScreen';
 export { MenuImportScreen, canCommit, menuImportSummary } from './screens/catalog/MenuImportScreen';

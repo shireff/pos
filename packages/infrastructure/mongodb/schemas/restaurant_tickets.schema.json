@@ -1,0 +1,68 @@
+{
+  "bsonType": "object",
+  "required": [
+    "_id",
+    "company_id",
+    "branch_id",
+    "table_id",
+    "table_name",
+    "cashier_id",
+    "status",
+    "opened_at",
+    "lines",
+    "payments"
+  ],
+  "properties": {
+    "_id": { "bsonType": "string" },
+    "company_id": { "bsonType": "string", "minLength": 1 },
+    "branch_id": { "bsonType": "string", "minLength": 1 },
+    "table_id": { "bsonType": "string", "minLength": 1 },
+    "table_name": { "bsonType": "string", "minLength": 1 },
+    "cashier_id": { "bsonType": "string", "minLength": 1 },
+    "shift_session_id": { "bsonType": "string" },
+    "guests": { "bsonType": ["int", "null"] },
+    "customer_id": { "bsonType": ["string", "null"] },
+    "customer_name": { "bsonType": ["string", "null"] },
+    "status": { "bsonType": "string", "enum": ["open", "closed"] },
+    "order_id": { "bsonType": ["string", "null"] },
+    "invoice_number": { "bsonType": ["string", "null"] },
+    "opened_at": { "bsonType": "date" },
+    "closed_at": { "bsonType": ["date", "null"] },
+    "closed_by_user_id": { "bsonType": ["string", "null"] },
+    "updated_at": { "bsonType": "date" },
+    "lines": {
+      "bsonType": "array",
+      "items": {
+        "bsonType": "object",
+        "required": ["key", "product_id", "product_variant_id", "name", "unit_price_piasters", "quantity", "discount_piasters"],
+        "properties": {
+          "key": { "bsonType": "string", "minLength": 1 },
+          "product_id": { "bsonType": "string", "minLength": 1 },
+          "product_variant_id": { "bsonType": "string", "minLength": 1 },
+          "name": { "bsonType": "string" },
+          "unit_price_piasters": { "bsonType": "int", "minimum": 0 },
+          "quantity": { "bsonType": "int", "minimum": 1 },
+          "discount_piasters": { "bsonType": "int", "minimum": 0 },
+          "kitchen_state": { "bsonType": "string", "enum": ["new", "ready"] },
+          "voided_at": { "bsonType": "date" },
+          "void_reason": { "bsonType": "string" },
+          "voided_by_user_id": { "bsonType": "string" }
+        }
+      }
+    },
+    "payments": {
+      "bsonType": "array",
+      "items": {
+        "bsonType": "object",
+        "required": ["tender_type", "amount_piasters"],
+        "properties": {
+          "tender_type": {
+            "bsonType": "string",
+            "enum": ["cash", "card", "vodafone_cash", "orange_cash", "etisalat_cash", "we_pay", "instapay", "bank_transfer", "customer_credit", "store_credit"]
+          },
+          "amount_piasters": { "bsonType": "int", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

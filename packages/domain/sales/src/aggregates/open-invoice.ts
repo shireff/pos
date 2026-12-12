@@ -49,7 +49,40 @@ export interface OpenInvoiceLine {
   quantity: number;
   /** Discount on the line as a whole, in piasters, never more than the line. */
   discountPiasters: number;
+  /**
+   * When the line was voided, ISO-8601, or absent while it stands.
+   *
+   * A voided line is kept rather than deleted so the ticket still shows what was
+   * rung and taken back, and why. It is worth nothing from that moment: it is
+   * out of the total here, it is not sent to the sale, and it never reaches the
+   * ledger or the printed receipt. Deleting it instead would leave a waiter and
+   * a customer with no record of the exchange.
+   */
+  voidedAt?: string;
+  /** Why it was voided, in the words the person used. Required when voiding. */
+  voidReason?: string;
+  /** Who voided it. A short bill is the owner's question, and this answers it. */
+  voidedByUserId?: string;
+  /**
+   * Where the kitchen has got to with this line.
+   *
+   * The floor screen is the only place this is set and read: there is no kitchen
+   * printer and no kitchen display in this product yet, so this is what a waiter
+   * marks by hand rather than a signal from a machine. A line that is voided has
+   * no kitchen state to report and is ignored by the kitchen list.
+   */
+  kitchenState?: KitchenState;
 }
+
+/**
+ * What the kitchen still owes the floor.
+ *
+ * Two states, because two is what a person can keep honest by hand: a line is
+ * cooking until somebody carries it out, and then it is ready. A "preparing"
+ * state would be a third thing nobody would keep up to date on a screen the
+ * kitchen cannot see.
+ */
+export type KitchenState = 'new' | 'ready';
 
 export interface OpenInvoicePayment {
   tenderType: TenderType;
@@ -66,6 +99,18 @@ export interface OpenInvoice {
   shiftSessionId: string | null;
   customerId: string | null;
   customerName: string | null;
+  /**
+   * The table this invoice belongs to, on a shop that sells at tables.
+   *
+   * The name is copied as well as the id: the printed receipt has to say the
+   * table the guests sat at, and a table renamed next month must not rewrite a
+   * document issued today. Absent on a counter invoice, which is every invoice
+   * on every other kind of shop.
+   */
+  tableId?: string | null;
+  tableName?: string | null;
+  /** How many people are sitting at it, when the waiter said. */
+  guests?: number | null;
   /** When the cashier started it, ISO-8601. The list shows it. */
   startedAt: string;
   updatedAt: string;
@@ -96,6 +141,8 @@ export interface OpenInvoiceSummary {
   quantityCount: number;
   totalPiasters: number;
   customerName: string | null;
+  /** The table it belongs to, when it belongs to one. */
+  tableName?: string | null;
   /** True when the invoice holds something a person has to decide about. */
   holdsWork: boolean;
 }
@@ -107,6 +154,9 @@ export interface NewOpenInvoiceInput {
   shiftSessionId?: string | null;
   customerId?: string | null;
   customerName?: string | null;
+  tableId?: string | null;
+  tableName?: string | null;
+  guests?: number | null;
   /** Injectable for tests and for a device clock that is not the system one. */
   now?: string;
   id?: string;
@@ -152,6 +202,9 @@ export function createOpenInvoice(input: NewOpenInvoiceInput): OpenInvoice {
     shiftSessionId: input.shiftSessionId ?? null,
     customerId: input.customerId ?? null,
     customerName: input.customerName ?? null,
+    tableId: input.tableId ?? null,
+    tableName: input.tableName ?? null,
+    guests: input.guests ?? null,
     startedAt: now,
     updatedAt: now,
     lines: [],
@@ -181,7 +234,11 @@ export function addLine(invoice: OpenInvoice, input: AddLineInput, now?: string)
     throw new Error('A line discount must be a whole number of piasters');
   }
 
-  const existing = invoice.lines.find((line) => line.productVariantId === input.productVariantId);
+  // Only a line that still stands is incremented: re-adding an item that was
+  // voided is a new line, not a resurrection of the one the waiter took back.
+  const existing = invoice.lines.find(
+    (line) => line.productVariantId === input.productVariantId && line.voidedAt === undefined,
+  );
   if (existing) {
     // Added in thousandths, not in floats: scanning 0.1 and then 0.2 kg has to
     // read 0.3 kg on the paper, not 0.30000000000000004.
@@ -292,16 +349,23 @@ export function clearCustomer(invoice: OpenInvoice, now?: string): OpenInvoice {
   return touch(invoice, { customerId: null, customerName: null }, now);
 }
 
+/** The lines that still stand: everything the customer is being charged for. */
+export function liveLines(invoice: OpenInvoice): OpenInvoiceLine[] {
+  return invoice.lines.filter((line) => line.voidedAt === undefined);
+}
+
 /** The money on an open invoice, in the order the printed document shows it. */
 export function totalsOf(invoice: OpenInvoice): OpenInvoiceTotals {
   // Each line is rounded once, by the shared rule, and the line totals are
   // added as whole piasters: the basket on the screen and the invoice the API
-  // records therefore agree to the piaster, on every line.
-  const subtotalPiasters = invoice.lines.reduce(
+  // records therefore agree to the piaster, on every line. A voided line is not
+  // in the list, so it is worth nothing here either.
+  const live = liveLines(invoice);
+  const subtotalPiasters = live.reduce(
     (sum, line) => sum + piastersForQuantity(line.quantity, line.unitPricePiasters),
     0,
   );
-  const discountPiasters = invoice.lines.reduce((sum, line) => sum + line.discountPiasters, 0);
+  const discountPiasters = live.reduce((sum, line) => sum + line.discountPiasters, 0);
   const grandTotalPiasters = Math.max(0, subtotalPiasters - discountPiasters);
   const paidPiasters = invoice.payments.reduce((sum, payment) => sum + payment.amountPiasters, 0);
   const duePiasters = Math.max(0, grandTotalPiasters - paidPiasters);
@@ -313,8 +377,10 @@ export function totalsOf(invoice: OpenInvoice): OpenInvoiceTotals {
     paidPiasters,
     duePiasters,
     changePiasters,
-    lineCount: invoice.lines.length,
-    quantityCount: sumQuantities(invoice.lines.map((line) => line.quantity)),
+    lineCount: live.length,
+    // Summed in thousandths, not in floats: the count on the bill has to be the
+    // count the lines add up to, decimal quantities included.
+    quantityCount: sumQuantities(live.map((line) => line.quantity)),
   };
 }
 
@@ -339,6 +405,9 @@ export function summarize(invoice: OpenInvoice): OpenInvoiceSummary {
     quantityCount: totals.quantityCount,
     totalPiasters: totals.grandTotalPiasters,
     customerName: invoice.customerName,
+    // Only when there is a table: a counter invoice's summary is what it was
+    // before restaurants existed, field for field.
+    ...(invoice.tableName ? { tableName: invoice.tableName } : {}),
     holdsWork: holdsWork(invoice),
   };
 }
@@ -363,7 +432,7 @@ function readLine(value: unknown): OpenInvoiceLine | null {
   if (typeof unitPricePiasters !== 'number' || !isPiasters(unitPricePiasters)) return null;
   if (typeof quantity !== 'number' || !isPositiveQuantity(quantity)) return null;
   if (typeof discountPiasters !== 'number' || !isPiasters(discountPiasters)) return null;
-  return {
+  const line: OpenInvoiceLine = {
     key,
     productVariantId,
     productId,
@@ -372,6 +441,20 @@ function readLine(value: unknown): OpenInvoiceLine | null {
     quantity,
     discountPiasters,
   };
+  // A void is only a void when it says when and why: a stored line carrying one
+  // without the other is a half-written record, and reading it back as void
+  // would drop money with no reason attached.
+  if (typeof value.voidedAt === 'string' && value.voidedAt.length > 0 && typeof value.voidReason === 'string') {
+    line.voidedAt = value.voidedAt;
+    line.voidReason = value.voidReason;
+  }
+  if (typeof value.voidedByUserId === 'string' && value.voidedByUserId.length > 0) {
+    line.voidedByUserId = value.voidedByUserId;
+  }
+  if (value.kitchenState === 'new' || value.kitchenState === 'ready') {
+    line.kitchenState = value.kitchenState;
+  }
+  return line;
 }
 
 function readPayment(value: unknown): OpenInvoicePayment | null {
@@ -403,6 +486,9 @@ export function reconstituteOpenInvoice(value: unknown): OpenInvoice | null {
     shiftSessionId,
     customerId,
     customerName,
+    tableId,
+    tableName,
+    guests,
     startedAt,
     updatedAt,
     lines,
@@ -436,6 +522,9 @@ export function reconstituteOpenInvoice(value: unknown): OpenInvoice | null {
     shiftSessionId: typeof shiftSessionId === 'string' ? shiftSessionId : null,
     customerId: typeof customerId === 'string' ? customerId : null,
     customerName: typeof customerName === 'string' ? customerName : null,
+    tableId: typeof tableId === 'string' ? tableId : null,
+    tableName: typeof tableName === 'string' ? tableName : null,
+    guests: typeof guests === 'number' && Number.isSafeInteger(guests) && guests > 0 ? guests : null,
     startedAt,
     updatedAt: typeof updatedAt === 'string' && updatedAt.length > 0 ? updatedAt : startedAt,
     lines: readLines,

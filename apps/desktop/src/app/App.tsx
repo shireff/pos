@@ -22,6 +22,7 @@ import {
   MenuImportScreen,
   ReportsScreen,
   SyncScreen,
+  RestaurantFloorScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 import { rollingBackup } from '../lib/backup/rolling-backup-controller';
@@ -145,7 +146,7 @@ export default function App() {
   const [pinDigits, setPinDigits] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
-  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'quotes' | 'menu-import' | 'sync' | 'e-invoicing' | 'accounting'>('catalog');
+  const [activeView, setActiveView] =     useState<'catalog' | 'purchasing' | 'customers' | 'suppliers' | 'pos' | 'discounts' | 'pricing' | 'reports' | 'discount-rules' | 'coupons' | 'tax-rules' | 'price-changes' | 'notifications' | 'notification-preferences' | 'backup' | 'license' | 'settings' | 'users' | 'returns' | 'quotes' | 'menu-import' | 'sync' | 'e-invoicing' | 'accounting' | 'restaurant'>('catalog');
   const [lockMode, setLockMode] = useState<'trial_expired' | 'suspended' | null>(null);
 
   const dispatch = useAppDispatch();
@@ -367,6 +368,13 @@ export default function App() {
               >
                 <Icon name="credit-card" size={16} /> {t('nav.pos')}
               </button>
+              <button
+                type="button"
+                className={`top-nav__item${activeView === 'restaurant' ? ' active' : ''}`}
+                onClick={() => setActiveView('restaurant')}
+              >
+                <Icon name="grid" size={16} /> {t('restaurant.title')}
+              </button>
               {(permissions.can('sync.conflicts.view') || permissions.can('sync.conflicts.resolve')) && (
                 <button
                   type="button"
@@ -563,7 +571,7 @@ export default function App() {
                 error={license.error}
               />
             </div>
-          ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'accounting' ? <AccountingPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? <ReportsScreen isOffline={isOffline} /> : <PosScreen />}
+          ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'accounting' ? <AccountingPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? <ReportsScreen isOffline={isOffline} /> : activeView === 'restaurant' ? <RestaurantFloorScreen /> : <PosScreen />}
 
           </Suspense>
 

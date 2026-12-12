@@ -99,6 +99,9 @@ export interface Order {
         nationalId?: string | null;
         address?: unknown;
     } | null;
+    /** The table a restaurant's bill was for, copied from the ticket at the close. */
+    tableId?: string | null;
+    tableName?: string | null;
     subtotalPiasters: number;
     discountTotalPiasters: number;
     taxTotalPiasters: number;

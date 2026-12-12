@@ -56,6 +56,16 @@ export enum ApiEndpoints {
   Units = '/api/v1/units',
   UnitById = '/api/v1/units/:id',
 
+  // ── Restaurant — the floor and its tickets ───────────────────
+  RestaurantTables = '/api/v1/restaurant/tables',
+  RestaurantTableById = '/api/v1/restaurant/tables/:id',
+  RestaurantTickets = '/api/v1/restaurant/tickets',
+  RestaurantTicketById = '/api/v1/restaurant/tickets/:id',
+  RestaurantTicketLines = '/api/v1/restaurant/tickets/:id/lines',
+  RestaurantTicketLineVoid = '/api/v1/restaurant/tickets/:id/lines/:key/void',
+  RestaurantTicketLineKitchen = '/api/v1/restaurant/tickets/:id/lines/:key/kitchen',
+  RestaurantTicketClose = '/api/v1/restaurant/tickets/:id/close',
+
   // ── Sales / Orders ───────────────────────────────────────────
   Orders = '/api/v1/orders',
   OrderById = '/api/v1/orders/:id',

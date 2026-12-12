@@ -52,6 +52,11 @@ export interface PrintLabels {
   readonly cashier: string;
   /** The customer the sale was recorded against; absent on an anonymous sale. */
   readonly customer: string;
+  /**
+   * The table a restaurant's bill was for. Optional, so a document built by a
+   * shop that has no tables — and every existing caller — is unchanged.
+   */
+  readonly table?: string;
   /** The heading over a shop's own notes: return policy, warranty, delivery. */
   readonly notes: string;
   /** The heading over the payment block on a sheet. */
@@ -115,6 +120,7 @@ export const AR_PRINT_LABELS: PrintLabels = {
   date: 'التاريخ',
   cashier: 'الكاشير',
   customer: 'العميل',
+  table: 'الترابيزة',
   notes: 'ملاحظات',
   paymentDetails: 'بيانات الدفع',
   tendered: 'المدفوع',
@@ -162,6 +168,7 @@ export const EN_PRINT_LABELS: PrintLabels = {
   date: 'Date',
   cashier: 'Cashier',
   customer: 'Customer',
+  table: 'Table',
   notes: 'Notes',
   paymentDetails: 'Payment details',
   tendered: 'Paid',
@@ -257,6 +264,14 @@ export interface ReceiptSource {
    * expects the name on the invoice, and an anonymous sale prints without it.
    */
   readonly customerName?: string;
+  /**
+   * The table the guests sat at, when the sale was rung at one.
+   *
+   * Copied from the sale's own record at the close, so a reprint months later
+   * names the table the bill was for rather than the floor plan as it stands.
+   * Absent on a counter sale, which prints exactly as it did before.
+   */
+  readonly tableName?: string;
   /**
    * How the customer paid, one entry per tender, already labelled in the
    * document's language ("نقدي", "بطاقة"). A split tender passes one entry per
@@ -476,6 +491,11 @@ function receiptDocumentUnchecked(source: ReceiptSource, context: DocumentContex
   ];
   if (source.cashierId) meta.push({ key: 'cashier', label: labels.cashier, value: source.cashierId });
   if (source.customerName) meta.push({ key: 'customer', label: labels.customer, value: source.customerName });
+  // The table is printed under the customer, and only when there is one: a
+  // counter sale's receipt is unchanged by a restaurant having a table.
+  if (source.tableName) {
+    meta.push({ key: 'table', label: labels.table ?? 'Table', value: source.tableName });
+  }
 
   return {
     id: documentId('receipt-80mm', source.orderId, source.createdAt),
@@ -539,6 +559,9 @@ function invoiceDocumentUnchecked(
     meta.push({ key: 'customer', label: labels.customer, value: source.customerName });
   }
   meta.push(...buyerRows);
+  if (source.tableName) {
+    meta.push({ key: 'table', label: labels.table ?? 'Table', value: source.tableName });
+  }
 
   return {
     id: documentId(kind, source.orderId, source.createdAt),

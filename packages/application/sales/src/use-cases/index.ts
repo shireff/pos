@@ -249,6 +249,17 @@ export interface CreateSaleLineInput {
   originalQuantity?: number;
   /** Why the price or quantity was changed. */
   overrideReason?: string | null;
+  /**
+   * Whether this line takes stock out of a warehouse.
+   *
+   * A shop that sells at tables sells dishes, not the packs behind them: the
+   * kitchen took the stock when it cooked, and the bill for the table is not the
+   * moment to count it again. A line that moves no stock is also refused no
+   * stock guard, which is what lets a restaurant sell without first pretending
+   * every dish sits on a shelf. Defaults to true, so every existing caller is
+   * unchanged.
+   */
+  movesStock?: boolean;
 }
 
 export interface CreateSalePaymentInput {
@@ -300,6 +311,11 @@ export interface CreateSaleInput {
   shopVatRegistered?: boolean;
   /** The shop's own tax number, so a document cannot name the shop as its buyer. */
   sellerTaxNumber?: string | null;
+  /**
+   * The table the sale was rung at, on a shop that sells at tables. Copied onto
+   * the order so the receipt and a later reprint name the table.
+   */
+  table?: { id: string; name: string } | null;
 }
 
 export interface CreateSaleResult {
@@ -618,6 +634,10 @@ export class CreateSaleCommand {
 
     // 5. Inventory outward movement (bundle-aware, atomic per line)
     for (const line of input.lines) {
+      // A line that moves no stock is not counted against a warehouse at all:
+      // no movement, no guard. A restaurant's bill for a table is the case this
+      // exists for.
+      if (line.movesStock === false) continue;
       if (line.isBundle && this.bundlePort) {
         const components = await this.bundlePort.resolveComponents(line.productVariantId);
         const events = BundleDeductionService.toEvents(
@@ -664,6 +684,8 @@ export class CreateSaleCommand {
       shiftSessionId: input.shiftSessionId ?? null,
       invoiceKind,
       buyer,
+      tableId: input.table?.id ?? null,
+      tableName: input.table?.name ?? null,
       subtotalPiasters: subtotal,
       discountTotalPiasters: discountTotal,
       taxTotalPiasters: taxTotal,

@@ -20,6 +20,10 @@ export function serializeOrder(order: Order): Record<string, unknown> {
     // record as it stands today.
     invoiceKind: order.invoiceKind,
     buyer: order.buyer,
+    // The table the bill was for, when the shop sells at tables. The till prints
+    // from this response, so the table has to be in it rather than fetched back.
+    tableId: order.tableId,
+    tableName: order.tableName,
     subtotalPiasters: order.subtotalPiasters,
     discountTotalPiasters: order.discountTotalPiasters,
     taxTotalPiasters: order.taxTotalPiasters,

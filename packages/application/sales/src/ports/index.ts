@@ -7,6 +7,8 @@ import {
   PaymentTransaction,
   TenderType,
   PaymentTransactionStatus,
+  DiningTable,
+  RestaurantTicket,
 } from '@packages/domain-sales';
 import {
   StockMovementEventRepository,
@@ -352,4 +354,35 @@ export interface TaxExemptionReaderPort {
     companyId: string,
     productIds: string[],
   ): Promise<Map<string, { treatment: 'exempt' | 'zero_rated'; entryCode: string }>>;
+}
+
+// ─── Restaurant: the floor and its tickets ───────────────────────────────────
+
+/**
+ * The tables on a shop's floor.
+ *
+ * Small on purpose: a table is furniture the owner sets up once and renames
+ * occasionally. What matters is that it is stored, so the rule that a table holds
+ * one open ticket can be enforced against something durable rather than against
+ * whatever one screen happens to remember.
+ */
+export interface DiningTableRepository {
+  findById(id: string, companyId: string): Promise<DiningTable | null>;
+  findByBranch(companyId: string, branchId: string): Promise<DiningTable[]>;
+  save(table: DiningTable): Promise<void>;
+}
+
+/**
+ * The tickets a restaurant has open, and the ones it has closed.
+ *
+ * A closed ticket is kept rather than deleted: it names the sale it became, and
+ * that link is what lets a person answer "which table was this bill for?" months
+ * later without re-reading a receipt.
+ */
+export interface RestaurantTicketRepository {
+  findById(id: string, companyId: string): Promise<RestaurantTicket | null>;
+  /** The ticket open on a table, or null. At most one can exist. */
+  findOpenByTable(companyId: string, tableId: string): Promise<RestaurantTicket | null>;
+  findOpenByBranch(companyId: string, branchId: string): Promise<RestaurantTicket[]>;
+  save(ticket: RestaurantTicket): Promise<void>;
 }

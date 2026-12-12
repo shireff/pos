@@ -27,6 +27,8 @@
     "grand_total": { "bsonType": "int", "minimum": 1 },
     "is_deleted": { "bsonType": "bool" },
     "sync_version": { "bsonType": "int" },
+    "table_id": { "bsonType": "string" },
+    "table_name": { "bsonType": "string" },
     "created_at": { "bsonType": "date" },
     "updated_at": { "bsonType": "date" },
     "created_by_device_id": { "bsonType": "string" }

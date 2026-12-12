@@ -982,3 +982,34 @@
      a soft shadow says "there is more up there" without covering a row. */
   box-shadow: 0 -6px 12px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
+
+/* ── Restaurant floor ─────────────────────────────────────────────────────
+   The floor is read at a glance from across a room: a seated table is the one
+   that stands out, a free table is quiet, and the kitchen count is the only
+   number a waiter needs while guests are eating. */
+.restaurant-floor { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.restaurant-floor__head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.restaurant-floor__head h1 { margin: 0; font-size: 20px; }
+.restaurant-floor__note { margin: 0; font-size: 12px; opacity: 0.7; }
+.restaurant-floor__error { margin: 0; color: var(--color-danger, #b42318); font-size: 13px; }
+.restaurant-floor__tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.restaurant-table { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid var(--color-border, #d0d5dd); background: var(--color-surface, #fff); cursor: pointer; text-align: start; }
+.restaurant-table--seated { border-color: var(--color-warning, #b54708); background: var(--color-warning-soft, #fffaeb); }
+.restaurant-table--selected { outline: 2px solid var(--color-primary, #175cd3); }
+.restaurant-table--inactive { opacity: 0.45; }
+.restaurant-table__name { font-size: 18px; font-weight: 600; }
+.restaurant-table__seats { font-size: 12px; opacity: 0.7; }
+.restaurant-table__total { font-size: 14px; font-weight: 600; }
+.restaurant-table__kitchen { font-size: 12px; }
+.restaurant-table__free { font-size: 12px; opacity: 0.7; }
+.restaurant-bill { border: 1px solid var(--color-border, #d0d5dd); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.restaurant-bill h2 { margin: 0; font-size: 16px; }
+.restaurant-bill__lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.restaurant-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.restaurant-line--void { opacity: 0.55; text-decoration: line-through; }
+.restaurant-line__name { flex: 1 1 160px; }
+.restaurant-line__total { min-width: 90px; text-align: end; }
+.restaurant-line__kitchen, .restaurant-line__reason { font-size: 12px; opacity: 0.8; }
+.restaurant-bill__void, .restaurant-bill__open, .restaurant-bill__add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.restaurant-bill__add ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.restaurant-bill__totals { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--color-border, #d0d5dd); padding-top: 12px; }
