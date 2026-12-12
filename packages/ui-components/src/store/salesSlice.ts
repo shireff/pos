@@ -79,6 +79,8 @@ export interface Order {
     clientTxnId: string;
     shiftSessionId: string | null;
     status: 'pending' | 'completed' | 'partially_returned' | 'fully_returned' | 'voided';
+    /** The number the customer reads on the printed invoice, from the shop series. */
+    invoiceNumber?: string | null;
     subtotalPiasters: number;
     discountTotalPiasters: number;
     taxTotalPiasters: number;

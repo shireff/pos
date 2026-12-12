@@ -10,6 +10,9 @@ export function serializeOrder(order: Order): Record<string, unknown> {
     clientTxnId: order.clientTxnId,
     shiftSessionId: order.shiftSessionId,
     status: order.status,
+    // The number the customer reads. The till prints from the response it just
+    // got, so the number has to be in it rather than fetched back from the order.
+    invoiceNumber: order.invoiceNumber ?? null,
     subtotalPiasters: order.subtotalPiasters,
     discountTotalPiasters: order.discountTotalPiasters,
     taxTotalPiasters: order.taxTotalPiasters,
