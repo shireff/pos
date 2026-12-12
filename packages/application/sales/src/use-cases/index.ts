@@ -2,6 +2,7 @@ import {
   Order,
   Return,
   ReturnLine,
+  ReturnRequested,
   ShiftSession,
   OrderCompleted,
   CashDrawerOpened,
@@ -23,6 +24,7 @@ import {
   NegativeStockGuardService,
 } from '@packages/domain-inventory';
 import { Identifier } from '@packages/shared-kernel';
+import type { DomainEventPublisher } from '@packages/application-sync';
 import {
   OrderRepository,
   ReturnRepository,
@@ -434,6 +436,7 @@ export class ProcessReturnCommand {
     private readonly stockMovementRepo: StockMovementEventRepository,
     private readonly stockItemRepo: StockItemRepository,
     private readonly loyaltyPort: LoyaltyPort | null,
+    private readonly eventPublisher: DomainEventPublisher | null = null,
   ) {}
 
   async execute(input: ProcessReturnInput): Promise<ProcessReturnResult> {
@@ -472,6 +475,23 @@ export class ProcessReturnCommand {
 
     order.addReturn(returnEntity);
     await this.orderRepo.save(order);
+
+    // Both the return and the order are committed, so the event can be published.
+    // ReturnRequested is the event Event_Catalog.md names for this transition.
+    if (this.eventPublisher) {
+      await this.eventPublisher.publish(
+        [
+          new ReturnRequested({
+            returnId: returnEntity.id,
+            companyId: order.companyId,
+            originalOrderId: order.id,
+            refundAmountPiasters: refundTotal,
+            status: returnEntity.status,
+          }),
+        ],
+        input.companyId,
+      );
+    }
 
     return { returnEntity, autoApproved };
   }

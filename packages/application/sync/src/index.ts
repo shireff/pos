@@ -3,6 +3,7 @@ export * from './ports';
 export * from './sync-classification';
 export * from './sync-classifier';
 export * from './outbox-writer';
+export * from './domain-event-publisher';
 export * from './outbox-drainer';
 export * from './inbox-processor';
 export * from './idempotency-store';
