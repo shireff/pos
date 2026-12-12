@@ -116,6 +116,25 @@ the migrations; the gate, footprint, guard and configuration have tests.
 **Not verified anywhere yet: everything below needs a real Windows machine.**
 This is the checklist, with what success and failure look like.
 
+### Running the check on a real machine
+
+`scripts/desktop/verify-windows-install.ps1` is the tester's script. It runs the
+app's own installation check (`doctor.cjs`, shipped in the installer) against the
+installed machine and prints one verdict line.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\desktop\verify-windows-install.ps1
+```
+
+It checks, in order: the program and bundled engine are present, the database
+service is running, no network adapter is up (refuses to run with the network on,
+because then the offline claim is untested), and then the installation check reads
+the company row from the local database and prints the currency, language and
+timezone it found. It ends with `RESULT: PASS` or `RESULT: FAIL`, and names the
+step that failed and what to do. The last step, what the till header actually
+shows, is printed as a MANUAL instruction because a script cannot read the
+screen.
+
 ### Checklist for a tester (clean Windows 10 and 11 VM, no Node, no MongoDB, network cable out)
 
 1. **Install.** Run `Smart Retail OS_0.1.0_x64-setup.exe`.

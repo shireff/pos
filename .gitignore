@@ -13,7 +13,7 @@ out/
 .nuxt/
 .output/
 .tauri/
-src-tauri/target/
+**/src-tauri/target/
 
 # ─── TypeScript incremental build info ───────────────────────────────────────
 *.tsbuildinfo
