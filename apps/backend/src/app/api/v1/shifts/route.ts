@@ -5,6 +5,7 @@ import { handleApiError, ValidationError } from '../../../../lib/errors';
 import { getSalesRepos } from '../sales/sales.deps';
 import { OpenShiftSchema } from '../sales/sales.schemas';
 import { serializeShift } from '../sales/serialize';
+import { postShiftOpened } from '../../../../lib/shift-accounting';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
@@ -31,7 +32,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       openingCashPiasters: data.openingCashPiasters,
     });
 
-    return NextResponse.json({ success: true, data: serializeShift(session) }, { status: 201 });
+    // The float moved out of the safe into this branch's drawer: the books say so
+    // too, or the owner's cash never left the safe on paper.
+    const accounting = await postShiftOpened({
+      companyId,
+      branchId: session.branchId,
+      shiftId: session.id,
+      amountPiasters: session.openingCashPiasters,
+      openedAt: session.openedAt,
+      cashierId,
+    });
+
+    return NextResponse.json(
+      { success: true, data: { ...serializeShift(session), accounting } },
+      { status: 201 },
+    );
   } catch (error) {
     return handleApiError(error as unknown, request);
   }

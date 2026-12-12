@@ -196,6 +196,38 @@ export class ShiftCashTransfer {
   }
 }
 
+export interface ShiftCashVarianceInput {
+  branchId: string;
+  shiftId: string;
+  /** What the drawer should hold: the float plus what came in, less what went out. */
+  expectedPiasters: number;
+  /** What the cashier counted. */
+  countedPiasters: number;
+}
+
+/**
+ * The drawer counted to something other than the books say it should.
+ *
+ * Closing moves the counted cash out of the drawer and back to the safe, so after
+ * that the drawer is left holding the difference: a debit balance when it is short
+ * (the money is missing) and a credit balance when it is over (money appeared).
+ * This entry takes that residue off the drawer and puts it on فروق الخزينة, so the
+ * drawer ends the shift at zero and the difference is a named line the owner can
+ * read, not a number that quietly disappeared.
+ */
+export class ShiftCashVariance {
+  public static lines(input: ShiftCashVarianceInput, chart: ChartOfAccounts): JournalLine[] {
+    const difference = input.countedPiasters - input.expectedPiasters;
+    if (difference === 0) return [];
+    const drawer = accountFor(chart, 'cash', input.branchId);
+    const variance = accountFor(chart, 'cash_variance');
+    const memo = `فرق خزينة وردية ${input.shiftId}`;
+    return difference > 0
+      ? [debit(drawer, difference, memo), credit(variance, difference, memo)]
+      : [debit(variance, -difference, memo), credit(drawer, -difference, memo)];
+  }
+}
+
 export interface OpeningBalanceLine {
   accountId: string;
   /** Exactly one of the two sides. */

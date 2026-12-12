@@ -79,6 +79,14 @@ export const DEFAULT_CHART: readonly DefaultAccountDefinition[] = [
   { code: '525', name: 'صيانة', nameEn: 'Maintenance', type: 'expense', parentCode: '52', role: null },
   { code: '526', name: 'نقل ومواصلات', nameEn: 'Transport', type: 'expense', parentCode: '52', role: null },
   { code: '527', name: 'مصروفات أخرى', nameEn: 'Other expenses', type: 'expense', parentCode: '52', role: null },
+  {
+    code: '528',
+    name: 'فروق الخزينة (عجز / زيادة)',
+    nameEn: 'Cash over and short',
+    type: 'expense',
+    parentCode: '52',
+    role: 'cash_variance',
+  },
 ];
 
 /** The spending categories a shop sees on a payment voucher on day one. */

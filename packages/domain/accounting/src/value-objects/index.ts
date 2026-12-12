@@ -67,7 +67,9 @@ export type AccountRole =
   | 'prepaid_expenses'
   | 'withholding_tax'
   | 'deposits_paid'
-  | 'deposits_held';
+  | 'deposits_held'
+  /** Where a drawer that is short or over at closing puts the difference. */
+  | 'cash_variance';
 
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
   'cash',
@@ -101,6 +103,7 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
   'withholding_tax',
   'deposits_paid',
   'deposits_held',
+  'cash_variance',
 ];
 
 export function isAccountRole(value: unknown): value is AccountRole {
@@ -128,6 +131,10 @@ export type JournalSourceType =
   | 'sale_reversal'
   | 'receipt_voucher'
   | 'payment_voucher'
+  | 'shift_open'
+  | 'shift_close'
+  | 'shift_variance'
+  | 'sale_return'
   | 'manual';
 
 /** Which tender settled which part of a sale. Mirrors the till's tender types. */
