@@ -1,0 +1,304 @@
+/**
+ * Builders that turn business data into a `PrintDocument` (Printing.md §1).
+ *
+ * Builders live in the domain because the rules they encode are business rules:
+ * which totals appear, in what order, what the footer says, and which digits are
+ * used. Screens and renderers only choose *where* a document is printed, never
+ * *what* it says.
+ *
+ * Labels are carried in the document rather than looked up from the UI
+ * dictionary: printing runs offline and outside React (the thermal path has no
+ * component tree), so a receipt must be able to name its own fields. Both
+ * languages are defined here and selected by the document locale.
+ */
+import {
+  buildFooter,
+  buildTotals,
+  directionForLocale,
+  paperForKind,
+  type CompanyIdentity,
+  type DocumentKind,
+  type PrintDocument,
+  type PrintLineItem,
+  type PrintLocale,
+  type PrintMetaField,
+  type PrintTableColumn,
+  type PrintTableRow,
+  type PrintTotalRow,
+  type NumeralSystem,
+} from './document';
+
+/** Field labels a printed document needs, per language. */
+export interface PrintLabels {
+  readonly subtotal: string;
+  readonly discount: string;
+  readonly tax: string;
+  readonly grandTotal: string;
+  readonly order: string;
+  readonly date: string;
+  readonly cashier: string;
+  readonly taxRegistration: string;
+  readonly thankYou: string;
+  readonly receiptTitle: string;
+  readonly invoiceTitle: string;
+  readonly reportTitle: string;
+  readonly qty: string;
+  readonly unitPrice: string;
+  readonly lineTotal: string;
+  readonly item: string;
+  readonly period: string;
+}
+
+/** Arabic field labels — the product default (Design System.md typography). */
+export const AR_PRINT_LABELS: PrintLabels = {
+  subtotal: 'المجموع',
+  discount: 'الخصم',
+  tax: 'الضريبة',
+  grandTotal: 'الإجمالي',
+  order: 'رقم الطلب',
+  date: 'التاريخ',
+  cashier: 'الكاشير',
+  taxRegistration: 'الرقم الضريبي',
+  thankYou: 'شكراً لتعاملكم معنا',
+  receiptTitle: 'فاتورة',
+  invoiceTitle: 'فاتورة ضريبية',
+  reportTitle: 'تقرير',
+  qty: 'الكمية',
+  unitPrice: 'السعر',
+  lineTotal: 'الإجمالي',
+  item: 'الصنف',
+  period: 'الفترة',
+};
+
+/** English field labels, for shops that print in English. */
+export const EN_PRINT_LABELS: PrintLabels = {
+  subtotal: 'Subtotal',
+  discount: 'Discount',
+  tax: 'Tax',
+  grandTotal: 'TOTAL',
+  order: 'Order',
+  date: 'Date',
+  cashier: 'Cashier',
+  taxRegistration: 'Tax Reg. No.',
+  thankYou: 'Thank you for your business',
+  receiptTitle: 'Receipt',
+  invoiceTitle: 'Tax Invoice',
+  reportTitle: 'Report',
+  qty: 'Qty',
+  unitPrice: 'Price',
+  lineTotal: 'Total',
+  item: 'Item',
+  period: 'Period',
+};
+
+/** Labels for a locale. */
+export function labelsFor(locale: PrintLocale): PrintLabels {
+  return locale === 'ar' ? AR_PRINT_LABELS : EN_PRINT_LABELS;
+}
+
+/** One sold line as the sale recorded it, in piasters. */
+export interface ReceiptSourceLine {
+  readonly name: string;
+  readonly qty: number;
+  readonly unitPricePiasters: number;
+  readonly lineTotalPiasters: number;
+  readonly sku?: string;
+}
+
+/** The sale data a receipt needs. Mapped from the sales Order by the caller. */
+export interface ReceiptSource {
+  readonly orderId: string;
+  readonly lines: readonly ReceiptSourceLine[];
+  readonly subtotalPiasters: number;
+  readonly discountPiasters?: number;
+  readonly taxPiasters?: number;
+  readonly grandTotalPiasters: number;
+  readonly cashierId?: string;
+  /** ISO-8601 instant the sale completed. */
+  readonly createdAt: string;
+}
+
+/** Shared inputs for every builder. */
+export interface DocumentContext {
+  readonly company: CompanyIdentity;
+  readonly locale: PrintLocale;
+  readonly numerals: NumeralSystem;
+  readonly currencyCode: string;
+  readonly timeZone: string;
+  /** Overrides the default labels (used by tests and by custom footers). */
+  readonly labels?: PrintLabels;
+}
+
+function documentId(kind: DocumentKind, reference: string, issuedAt: string): string {
+  // Deterministic: the same sale printed twice yields the same id, so a reprint
+  // is recognisable as a reprint rather than a new document.
+  return `${kind}:${reference}:${issuedAt}`;
+}
+
+function footerNotes(context: DocumentContext): string[] {
+  const notes: string[] = [];
+  if (context.company.taxRegistrationNumber) {
+    const labels = context.labels ?? labelsFor(context.locale);
+    notes.push(`${labels.taxRegistration}: ${context.company.taxRegistrationNumber}`);
+  }
+  return notes;
+}
+
+/**
+ * Builds the 80mm thermal receipt. The receipt carries only what fits 48
+ * monospace columns: shop, branch, order, items, totals, and the closing line.
+ */
+export function buildReceiptDocument(source: ReceiptSource, context: DocumentContext): PrintDocument {
+  const labels = context.labels ?? labelsFor(context.locale);
+  const items: PrintLineItem[] = source.lines.map((line) => ({
+    name: line.name,
+    qty: line.qty,
+    unitPricePiasters: line.unitPricePiasters,
+    lineTotalPiasters: line.lineTotalPiasters,
+    sku: line.sku,
+  }));
+  const meta: PrintMetaField[] = [
+    { label: labels.order, value: source.orderId },
+    { label: labels.date, value: '' }, // filled by the renderer from issuedAt so digits follow `numerals`
+  ];
+  if (source.cashierId) meta.push({ label: labels.cashier, value: source.cashierId });
+
+  return {
+    id: documentId('receipt-80mm', source.orderId, source.createdAt),
+    kind: 'receipt-80mm',
+    paper: paperForKind('receipt-80mm'),
+    direction: directionForLocale(context.locale),
+    locale: context.locale,
+    numerals: context.numerals,
+    currencyCode: context.currencyCode,
+    company: context.company,
+    title: labels.receiptTitle,
+    reference: source.orderId,
+    issuedAt: source.createdAt,
+    timeZone: context.timeZone,
+    meta,
+    body: {
+      type: 'items',
+      items,
+      totals: buildTotals({
+        subtotalPiasters: source.subtotalPiasters,
+        discountPiasters: source.discountPiasters,
+        taxPiasters: source.taxPiasters,
+        grandTotalPiasters: source.grandTotalPiasters,
+        labels,
+      }),
+    },
+    footer: buildFooter({
+      company: context.company,
+      notes: footerNotes(context),
+      closing: labels.thankYou,
+    }),
+  };
+}
+
+/**
+ * Builds a tax invoice for A4 or A5. Same sale as the receipt, on paper with
+ * room for the customer's details and the tax registration block, so the two
+ * documents cannot drift apart.
+ */
+export function buildInvoiceDocument(
+  source: ReceiptSource,
+  context: DocumentContext,
+  paper: 'A4' | 'A5' = 'A4',
+): PrintDocument {
+  const labels = context.labels ?? labelsFor(context.locale);
+  const kind: DocumentKind = paper === 'A4' ? 'invoice-a4' : 'invoice-a5';
+  const meta: PrintMetaField[] = [{ label: labels.order, value: source.orderId }, { label: labels.date, value: '' }];
+  if (source.cashierId) meta.push({ label: labels.cashier, value: source.cashierId });
+
+  return {
+    id: documentId(kind, source.orderId, source.createdAt),
+    kind,
+    paper: paperForKind(kind),
+    direction: directionForLocale(context.locale),
+    locale: context.locale,
+    numerals: context.numerals,
+    currencyCode: context.currencyCode,
+    company: context.company,
+    title: labels.invoiceTitle,
+    reference: source.orderId,
+    issuedAt: source.createdAt,
+    timeZone: context.timeZone,
+    meta,
+    body: {
+      type: 'items',
+      items: source.lines.map((line) => ({
+        name: line.name,
+        qty: line.qty,
+        unitPricePiasters: line.unitPricePiasters,
+        lineTotalPiasters: line.lineTotalPiasters,
+        sku: line.sku,
+      })),
+      totals: buildTotals({
+        subtotalPiasters: source.subtotalPiasters,
+        discountPiasters: source.discountPiasters,
+        taxPiasters: source.taxPiasters,
+        grandTotalPiasters: source.grandTotalPiasters,
+        labels,
+      }),
+    },
+    footer: buildFooter({
+      company: context.company,
+      notes: footerNotes(context),
+      closing: labels.thankYou,
+    }),
+  };
+}
+
+/** One row of a report as the report use case produced it. */
+export interface ReportSourceRow {
+  readonly cells: Readonly<Record<string, string>>;
+}
+
+/** The report data a printable report needs. */
+export interface ReportSource {
+  /** Stable id of the report run (report type + period). */
+  readonly reportId: string;
+  readonly title: string;
+  /** Human-readable period, e.g. "2026-12-01 → 2026-12-12". */
+  readonly period: string;
+  readonly columns: readonly PrintTableColumn[];
+  readonly rows: readonly ReportSourceRow[];
+  readonly totals?: readonly PrintTotalRow[];
+  readonly generatedAt: string;
+}
+
+/**
+ * Builds a printable report. Reports are tabular rather than itemised, which is
+ * why the document model has a `table` body: the same header/footer rules apply
+ * to a daily-sales report and to a receipt.
+ */
+export function buildReportDocument(source: ReportSource, context: DocumentContext): PrintDocument {
+  const labels = context.labels ?? labelsFor(context.locale);
+  const rows: PrintTableRow[] = source.rows.map((row) => row.cells);
+  return {
+    id: documentId('report', source.reportId, source.generatedAt),
+    kind: 'report',
+    paper: paperForKind('report'),
+    direction: directionForLocale(context.locale),
+    locale: context.locale,
+    numerals: context.numerals,
+    currencyCode: context.currencyCode,
+    company: context.company,
+    title: source.title,
+    reference: source.period,
+    issuedAt: source.generatedAt,
+    timeZone: context.timeZone,
+    meta: [
+      { label: labels.period, value: source.period },
+      { label: labels.date, value: '' },
+    ],
+    body: {
+      type: 'table',
+      columns: source.columns,
+      rows,
+      totals: source.totals,
+    },
+    footer: buildFooter({ company: context.company, notes: footerNotes(context) }),
+  };
+}
