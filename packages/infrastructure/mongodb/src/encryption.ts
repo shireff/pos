@@ -3,6 +3,41 @@ import { Binary, ClientEncryption, MongoClient } from 'mongodb';
 let clientEncryption: ClientEncryption | null = null;
 let dataKeyId: Binary | null = null;
 
+/** Whether field-level encryption is up, and why it is not when it is down. */
+export type EncryptionMode = 'csfle' | 'degraded';
+
+export interface EncryptionStatus {
+  mode: EncryptionMode;
+  reason: string | null;
+}
+
+let encryptionStatus: EncryptionStatus = {
+  mode: 'degraded',
+  reason: 'encryption has not been initialised yet',
+};
+
+export function getEncryptionStatus(): EncryptionStatus {
+  return { ...encryptionStatus };
+}
+
+export function setEncryptionDegraded(reason: string): void {
+  encryptionStatus = { mode: 'degraded', reason };
+}
+
+/**
+ * Raised when an operation needs encrypted fields but encryption is not up.
+ * The code is machine-readable so a route can answer 503 with a reason instead
+ * of failing as an opaque 500.
+ */
+export class EncryptionUnavailableError extends Error {
+  public readonly code = 'ENCRYPTION_UNAVAILABLE';
+
+  public constructor(reason: string) {
+    super(`Field-level encryption is unavailable: ${reason}`);
+    this.name = 'EncryptionUnavailableError';
+  }
+}
+
 // Webpack escape hatch: `__non_webpack_require__` is replaced by webpack with
 // a real `require` that is NOT traced or bundled. This lets us load Node
 // built-ins (`fs`, `path`) at runtime without webpack trying to resolve them
@@ -72,6 +107,8 @@ export async function initEncryption(client: MongoClient): Promise<void> {
   } else {
     dataKeyId = existingKey._id;
   }
+
+  encryptionStatus = { mode: 'csfle', reason: null };
 }
 
 /**
@@ -79,7 +116,9 @@ export async function initEncryption(client: MongoClient): Promise<void> {
  */
 export async function encrypt(value: string): Promise<Binary> {
   if (!clientEncryption || !dataKeyId) {
-    throw new Error('Encryption is not initialized. Call initEncryption() first.');
+    throw new EncryptionUnavailableError(
+      encryptionStatus.reason ?? 'encryption has not been initialised',
+    );
   }
   return clientEncryption.encrypt(value, {
     keyId: dataKeyId,
@@ -92,7 +131,9 @@ export async function encrypt(value: string): Promise<Binary> {
  */
 export async function decrypt(value: Binary): Promise<string> {
   if (!clientEncryption) {
-    throw new Error('Encryption is not initialized. Call initEncryption() first.');
+    throw new EncryptionUnavailableError(
+      encryptionStatus.reason ?? 'encryption has not been initialised',
+    );
   }
   return clientEncryption.decrypt(value) as Promise<string>;
 }

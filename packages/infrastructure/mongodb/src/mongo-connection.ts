@@ -1,5 +1,10 @@
 import { MongoClient, Db } from 'mongodb';
-import { initEncryption } from './encryption';
+import {
+  getEncryptionStatus,
+  initEncryption,
+  setEncryptionDegraded,
+  type EncryptionStatus,
+} from './encryption';
 
 const DEFAULT_LOCAL_URI = process.env.MONGODB_URI ?? 'mongodb://localhost:27017';
 const DEFAULT_DB_NAME = process.env.MONGODB_DB_NAME ?? 'pos';
@@ -44,25 +49,44 @@ export class MongoConnection {
   /**
    * Establishes connection and initialises field-level encryption.
    *
-   * Encryption is not optional: Security.md §3.1 states there is no unencrypted
-   * fallback for a local database, so a failed initialisation stops the
-   * connection from coming up rather than silently serving plaintext. The
-   * client is closed before the error propagates so a retry starts clean.
+   * Encryption never comes up silently broken (Security.md §3.1):
+   *  - production refuses to start at all, because that is where the data is real;
+   *  - development and test come up in an explicit degraded mode that is logged,
+   *    reported by the health endpoint, and refuses the operations that actually
+   *    need an encrypted field (encrypt/decrypt throw EncryptionUnavailableError)
+   *    while the rest of the shop keeps working.
+   * A missing prebuilt libmongocrypt binary must not close a shop's till.
    */
   public async connect(): Promise<void> {
     if (this.dbInstance) return;
     await this.client.connect();
+
     try {
       await initEncryption(this.client);
     } catch (error) {
-      await this.client.close().catch(() => undefined);
-      throw new Error(
-        `MongoConnection: field-level encryption could not be initialised, refusing to connect unencrypted: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+      const reason = error instanceof Error ? error.message : String(error);
+
+      if (process.env.NODE_ENV === 'production') {
+        await this.client.close().catch(() => undefined);
+        throw new Error(
+          `MongoConnection: field-level encryption could not be initialised and NODE_ENV=production, refusing to start: ${reason}`,
+        );
+      }
+
+      setEncryptionDegraded(reason);
+      console.warn(
+        `[MongoConnection] DEGRADED: field-level encryption unavailable (${reason}). ` +
+          'Operations that need encrypted fields will be refused; everything else runs. ' +
+          'This is never allowed in production.',
       );
     }
+
     this.dbInstance = this.client.db(this.dbName);
+  }
+
+  /** The live encryption mode, for the health endpoint and for diagnostics. */
+  public encryptionStatus(): EncryptionStatus {
+    return getEncryptionStatus();
   }
 
   /**
