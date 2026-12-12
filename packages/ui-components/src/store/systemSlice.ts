@@ -1,7 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
-import { client } from '../api/client';
-import { ApiEndpoints } from '../api/endpoints';
+import { client } from '../platform/api-client';
+import { ApiEndpoints } from '../platform/endpoints';
 
 export interface HealthState {
   dbConnected: boolean;

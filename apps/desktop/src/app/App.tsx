@@ -18,8 +18,11 @@ import { RouteSkeleton } from './route-skeleton';
 // sale never waits on a chunk fetch. Every other route is split and loaded on
 // first visit (plan/phase-19-performance-optimization, "Lazy Loading").
 
+// Catalog is shared now: the lazy boundary stays, only the module moved.
 const CatalogPage = lazy(() =>
-  import('../features/catalog/CatalogPage').then((m) => ({ default: m.CatalogPage })),
+  import('@packages/ui-components/screens/catalog/CatalogScreen').then((m) => ({
+    default: m.CatalogScreen,
+  })),
 );
 const PurchasingPage = lazy(() =>
   import('../features/purchasing/PurchasingPage').then((m) => ({ default: m.PurchasingPage })),
@@ -87,7 +90,7 @@ import {
   restoreSession,
   logout,
 } from '../lib/store/authSlice';
-import { fetchSubscription } from '../lib/store/systemSlice';
+import { fetchSubscription } from '@packages/ui-components/store/systemSlice';
 import { fetchLicense } from '../lib/store/licenseSlice';
 
 const APP_VERSION = __APP_VERSION__;

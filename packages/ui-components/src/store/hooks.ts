@@ -4,6 +4,13 @@ import type { ThunkDispatch, UnknownAction } from '@reduxjs/toolkit';
 /** The part of the store a shared screen may read. */
 export interface SharedRootState {
   sales: ReturnType<typeof import('./salesSlice').default>;
+  catalog: ReturnType<typeof import('./catalogSlice').default>;
+  system: ReturnType<typeof import('./systemSlice').default>;
+  /**
+   * The session slice stays shell-owned because it reads the platform's secure
+   * storage. A shared screen may read the company id and nothing else.
+   */
+  auth: { user?: { companyId?: string; branchRoles?: string[] } | null; branchRoles: string[] };
 }
 
 export type SharedDispatch = ThunkDispatch<SharedRootState, unknown, UnknownAction>;

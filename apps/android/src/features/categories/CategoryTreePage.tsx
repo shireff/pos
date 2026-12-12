@@ -4,7 +4,7 @@ import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
 import {
   fetchCategories, fetchUnits, createCategory,
   moveCategory, type Category,
-} from '../../lib/store/catalogSlice';
+} from '@packages/ui-components/store/catalogSlice';
 
 interface TreeNode extends Category {
   children: TreeNode[];

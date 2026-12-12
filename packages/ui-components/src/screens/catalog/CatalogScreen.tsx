@@ -10,16 +10,16 @@ import {
   StatCard,
   EmptyState,
 } from '@packages/ui-components';
-import { useAppDispatch, useAppSelector } from '../../lib/store/hooks';
+import { useSharedDispatch, useSharedSelector } from '../../store/hooks';
+import { usePlatform } from '../../platform';
 import {
   selectProduct, fetchProducts, fetchProductById, updateProduct,
   createProduct, archiveProduct, generateBarcode, addVariant,
   fetchCategories, createCategory, moveCategory, fetchUnits, clearProductDetail,
-} from '../../lib/store/catalogSlice';
+} from '@packages/ui-components/store/catalogSlice';
 import {
   fetchSubscription, upgradeSubscription, registerDevice, fetchHealth,
-} from '../../lib/store/systemSlice';
-import { fetchMe } from '../../lib/store/authSlice';
+} from '@packages/ui-components/store/systemSlice';
 import '../../styles/catalog.css';
 
 type SubTab = 'dashboard' | 'products' | 'categories' | 'units' | 'system';
@@ -38,17 +38,18 @@ const PLANS: PlanOption[] = [
   { id: 'enterprise', label: 'Enterprise', price: 'اتصل بنا', features: ['متعدد الفروع', 'ذكاء اصطناعي'] },
 ];
 
-export function CatalogPage() {
+export function CatalogScreen() {
   const t = useT();
-  const dispatch = useAppDispatch();
-  const products = useAppSelector((s) => s.catalog.products);
-  const selectedProductId = useAppSelector((s) => s.catalog.selectedProductId);
-  const selectedProductDetail = useAppSelector((s) => s.catalog.selectedProductDetail);
-  const detailStatus = useAppSelector((s) => s.catalog.detailStatus);
-  const categories = useAppSelector((s) => s.catalog.categories);
-  const units = useAppSelector((s) => s.catalog.units);
-  const auth = useAppSelector((s) => s.auth);
-  const system = useAppSelector((s) => s.system);
+  const dispatch = useSharedDispatch();
+  const platform = usePlatform();
+  const products = useSharedSelector((s) => s.catalog.products);
+  const selectedProductId = useSharedSelector((s) => s.catalog.selectedProductId);
+  const selectedProductDetail = useSharedSelector((s) => s.catalog.selectedProductDetail);
+  const detailStatus = useSharedSelector((s) => s.catalog.detailStatus);
+  const categories = useSharedSelector((s) => s.catalog.categories);
+  const units = useSharedSelector((s) => s.catalog.units);
+  const auth = useSharedSelector((s) => s.auth);
+  const system = useSharedSelector((s) => s.system);
   const companyId = auth.user?.companyId ?? 'company-1';
 
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('dashboard');
@@ -73,7 +74,7 @@ export function CatalogPage() {
     void dispatch(fetchUnits({ companyId }));
     void dispatch(fetchSubscription());
     void dispatch(fetchHealth());
-    void dispatch(fetchMe());
+    platform.refreshSession();
   }, [dispatch, companyId]);
 
   useEffect(() => {

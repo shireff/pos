@@ -11,7 +11,9 @@ import {
   TenantBrandProvider,
   TenantHeader,
   LicenseStatusPanel,
+  PosScreen,
 } from '@packages/ui-components';
+import { CatalogScreen } from '@packages/ui-components/screens/catalog/CatalogScreen';
 import { CapacitorHealthBridge } from '../bootstrap/capacitor-health.bridge';
 import type { AppHealth } from '../bootstrap/capacitor-health.bridge';
 import { useAppDispatch, useAppSelector } from '../lib/store/hooks';
@@ -24,11 +26,9 @@ import {
   fetchSubscription,
   fetchHealth,
   registerDevice,
-} from '../lib/store/systemSlice';
-import { ProductListPage } from '../features/catalog/ProductListPage';
+} from '@packages/ui-components/store/systemSlice';
 import { CategoryTreePage } from '../features/categories/CategoryTreePage';
 import { PurchaseOrderListPage } from '../features/purchasing/PurchaseOrderListPage';
-import { PosScreen } from '@packages/ui-components';
 import { CustomerListPage } from '../features/customers/CustomerListPage';
 import { SupplierListPage } from '../features/suppliers/SupplierListPage';
 import { DiscountRulesPage } from '../features/promotions/DiscountRulesPage';
@@ -265,7 +265,7 @@ export default function AndroidPage() {
       </header>
 
       <div style={{ flex: 1, overflowY: 'auto', paddingBottom: 'calc(var(--space-16) + env(safe-area-inset-bottom, 0px))' }}>
-         {activeTab === 'catalog' && <ProductListPage />}
+         {activeTab === 'catalog' && <CatalogScreen />}
          {activeTab === 'categories' && <CategoryTreePage />}
           {activeTab === 'purchasing' && <PurchaseOrderListPage />}
           {activeTab === 'pos' && <PosScreen />}

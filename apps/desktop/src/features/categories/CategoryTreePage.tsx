@@ -11,7 +11,7 @@ import {
   createCategory,
   moveCategory,
   type Category,
-} from '../../lib/store/catalogSlice';
+} from '@packages/ui-components/store/catalogSlice';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -382,7 +382,7 @@ export function CategoryTreePage(): React.ReactElement {
                 onClick={() => {
                   // Archive is a soft-delete on the backend via DELETE /v1/categories/:id
                   setActionError(null);
-                  import('../../lib/store/catalogSlice')
+                  import('@packages/ui-components/store/catalogSlice')
                     .then(({ fetchCategories: fetchCats }) => {
                       // The UI component handles optimistic update via onDelete prop.
                       // We re-fetch to sync server state.

@@ -1,7 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import authReducer from './authSlice';
-import catalogReducer from './catalogSlice';
-import systemReducer from './systemSlice';
+import catalogReducer from '@packages/ui-components/store/catalogSlice';
+import systemReducer from '@packages/ui-components/store/systemSlice';
 import { salesReducer } from '@packages/ui-components';
 import inventoryReducer from './inventorySlice';
 import purchasingReducer from './purchasingSlice';

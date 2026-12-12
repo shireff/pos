@@ -198,3 +198,28 @@ instead of 24.7 kB / 8.9 kB. The type failure seen while trying to pin the
 shared package to 1.9.x ("inferred type of 'store' cannot be named without a
 reference to @packages/ui-components/node_modules/@reduxjs/toolkit") was the
 same split from the type side; one version fixes both.
+
+---
+
+## 12. The catalog domain moved into the shared package
+
+`packages/ui-components/src/screens/catalog/CatalogScreen.tsx` (desktop's tabbed
+catalog, the richer of the two) plus `catalogSlice`, `systemSlice` and the
+catalog stylesheet now live in the shared package. Both shells route to it and
+`apps/*/src/features/catalog` is gone. The session slice stays shell-owned (it
+reads secure storage), so the screen gets `refreshSession` from the platform
+context instead of dispatching `fetchMe` itself.
+
+| Measurement | Same tip, before | After the move |
+| --- | --- | --- |
+| Initial JS (raw) | 544.77 kB | 585.20 kB |
+| Initial JS (gzipped) | 166.50 kB | 180.75 kB |
+| Catalog route chunk | 22.02 kB | 22.04 kB (its own chunk) |
+| Route chunks | 10 | 11 |
+
+The catalog screen is still lazy and still has its own chunk, so the +40.4 kB
+raw is not the screen. It is unexplained and is the first thing to diagnose
+before the next domain: candidates are the two shared slices now being reachable
+through both the package barrel and the package subpath (`./store/*`), or
+`systemSlice` being pulled into the entry by the shared store barrel. Do not
+move another domain until this is settled.

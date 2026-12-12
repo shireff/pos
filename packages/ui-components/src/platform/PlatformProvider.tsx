@@ -14,6 +14,8 @@ export interface PlatformContextValue {
   hardware: HardwareAdapter;
   /** The shell's composed print service; screens choose documents, not transports. */
   print: PrintPort;
+  /** Re-reads the signed-in user from the API; the session slice is shell-owned. */
+  refreshSession: () => void;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -24,7 +26,7 @@ export interface PlatformProviderProps {
 }
 
 export function PlatformProvider({ value, children }: PlatformProviderProps) {
-  const memoized = useMemo(() => value, [value.runtime, value.hardware, value.print]);
+  const memoized = useMemo(() => value, [value.runtime, value.hardware, value.print, value.refreshSession]);
   return <PlatformContext.Provider value={memoized}>{children}</PlatformContext.Provider>;
 }
 
