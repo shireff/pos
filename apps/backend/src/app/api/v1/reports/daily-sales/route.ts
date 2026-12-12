@@ -11,11 +11,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const url = new URL(request.url);
     const companyId = getCompanyId(request);
     const branchId = url.searchParams.get('branchId') ?? '';
-    const date = url.searchParams.get('date') ?? new Date().toISOString().slice(0, 10);
+    const date = url.searchParams.get('date') ?? url.searchParams.get('from') ?? new Date().toISOString().slice(0, 10);
+    const to = url.searchParams.get('to') ?? undefined;
 
     const repos = getReportsRepos();
     const report = new DailySalesSummaryReport(repos.dailySalesRollupRepo, repos.orderRepo);
-    const result = await report.execute({ companyId, branchId, date } as DailySalesSummaryInput);
+    const result = await report.execute({ companyId, branchId, date, to } as DailySalesSummaryInput);
 
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
