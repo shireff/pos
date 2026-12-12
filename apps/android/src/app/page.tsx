@@ -84,6 +84,18 @@ export default function AndroidPage() {
     }
   }, [dispatch, isAuthenticated]);
 
+  // Pending approval completes without anyone touching the device.
+  useEffect(() => {
+    if (license.license?.status !== 'pending') return;
+    const timer = setInterval(() => void dispatch(fetchLicense()), 60_000);
+    const onOnline = () => void dispatch(fetchLicense());
+    window.addEventListener('online', onOnline);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [dispatch, license.license?.status]);
+
   const activeTrialEndsAt = useMemo(() => {
     if (system.subscription?.trialEndsAt) return new Date(system.subscription.trialEndsAt);
     return new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);

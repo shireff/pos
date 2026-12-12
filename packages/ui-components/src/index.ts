@@ -9,6 +9,9 @@ export {
 } from './tenant';
 export type { TenantBrand, TenantBrandProviderProps, TenantLicenseInfo, TenantHeaderProps } from './tenant';
 
+export { LicenseStatusPanel } from './license';
+export type { LicenseStatusPanelProps } from './license';
+
 export { HealthScreen } from './health-screen/HealthScreen';
 export type { HealthStatus } from './health-screen/HealthScreen';
 export { getTrialCountdownState } from './auth/trial-countdown';
