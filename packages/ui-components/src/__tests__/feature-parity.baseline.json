@@ -10,7 +10,6 @@
     "android:pricing",
     "android:promotions",
     "android:purchasing",
-    "android:reports",
     "desktop:ai-insights",
     "desktop:categories",
     "desktop:customers",
@@ -18,8 +17,7 @@
     "desktop:inventory",
     "desktop:notifications",
     "desktop:pricing",
-    "desktop:purchasing",
-    "desktop:reports"
+    "desktop:purchasing"
   ],
   "fileCounts": {
     "android:ai-insights": 3,
@@ -32,7 +30,6 @@
     "android:pricing": 2,
     "android:promotions": 2,
     "android:purchasing": 2,
-    "android:reports": 1,
     "desktop:ai-insights": 3,
     "desktop:categories": 1,
     "desktop:customers": 2,
@@ -41,8 +38,7 @@
     "desktop:notifications": 2,
     "desktop:pos": 1,
     "desktop:pricing": 4,
-    "desktop:purchasing": 6,
-    "desktop:reports": 5
+    "desktop:purchasing": 6
   },
   "missingIn": [
     "android:discounts",

@@ -6,6 +6,7 @@ export interface SharedRootState {
   sales: ReturnType<typeof import('./salesSlice').default>;
   catalog: ReturnType<typeof import('./catalogSlice').default>;
   system: ReturnType<typeof import('./systemSlice').default>;
+  reports: ReturnType<typeof import('./reportsSlice').default>;
   users: ReturnType<typeof import('./usersSlice').default>;
   settings: ReturnType<typeof import('./settingsSlice').default>;
   suppliers: ReturnType<typeof import('./suppliersSlice').default>;

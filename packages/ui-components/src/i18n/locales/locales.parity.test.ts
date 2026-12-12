@@ -24,7 +24,14 @@ const PLACEHOLDER = /\{(\w+)\}/g;
 
 const source = fs.readFileSync(LOCALE_FILE, 'utf8');
 
-/** Extracts one `export const <name>: Dict = { ... }` block from the locale file. */
+/**
+ * Extracts one `export const <name>: Dict = { ... }` block from the locale file.
+ *
+ * It tracks quotes but not comments, so an apostrophe in a comment inside a
+ * dictionary (for example "the shop's sheet") starts a string that never ends and
+ * this reports "unbalanced dictionary". Write comments in that file without
+ * apostrophes, or teach this scanner about `//` first.
+ */
 function dictEntries(name: string): [string, string][] {
   const marker = new RegExp(`const ${name}\\s*:\\s*Dict\\s*=\\s*\\{`).exec(source);
   if (!marker) throw new Error(`no ${name} dictionary in ${LOCALE_FILE}`);

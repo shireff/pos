@@ -7,7 +7,7 @@ import inventoryReducer from './inventorySlice';
 import purchasingReducer from './purchasingSlice';
 import customersReducer from './customersSlice';
 import { suppliersReducer } from '@packages/ui-components';
-import reportsReducer from './reportsSlice';
+import { reportsReducer } from '@packages/ui-components';
 import aiReducer from './aiSlice';
 import syncReducer from './syncSlice';
 import promotionsReducer from './promotionsSlice';

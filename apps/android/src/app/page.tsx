@@ -41,7 +41,7 @@ import { DiscountRulesPage } from '../features/promotions/DiscountRulesPage';
 import { CouponsPage } from '../features/promotions/CouponsPage';
 import { TaxRulesPage } from '../features/pricing/TaxRulesPage';
 import { PriceChangesPage } from '../features/pricing/PriceChangesPage';
-import { ReportsScreen } from '../features/reports/ReportsScreen';
+import { ReportsScreen } from '@packages/ui-components';
 import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
 import { BackupRestoreScreen } from '../features/backup/BackupRestoreScreen';
 import { UsersScreen } from '@packages/ui-components/screens/users/UsersScreen';

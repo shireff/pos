@@ -20,6 +20,7 @@ import {
   ReturnsScreen,
   QuotesScreen,
   MenuImportScreen,
+  ReportsScreen,
 } from '@packages/ui-components';
 import { RouteSkeleton } from './route-skeleton';
 import { rollingBackup } from '../lib/backup/rolling-backup-controller';
@@ -59,15 +60,6 @@ const TaxRuleEditorPage = lazy(() =>
 );
 const PriceChangePage = lazy(() =>
   import('../features/pricing').then((m) => ({ default: m.PriceChangePage })),
-);
-const OwnerDashboard = lazy(() =>
-  import('../features/reports').then((m) => ({ default: m.OwnerDashboard })),
-);
-const BranchManagerDashboard = lazy(() =>
-  import('../features/reports').then((m) => ({ default: m.BranchManagerDashboard })),
-);
-const CashierDashboard = lazy(() =>
-  import('../features/reports').then((m) => ({ default: m.CashierDashboard })),
 );
 const NotificationsPage = lazy(() =>
   import('../features/notifications/NotificationsPage').then((m) => ({
@@ -515,15 +507,7 @@ export default function App() {
                 error={license.error}
               />
             </div>
-          ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'accounting' ? <AccountingPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? (
-            // The dashboard is the most a person may see, decided by the same
-            // codes the API enforces rather than by a role list nothing filled.
-            permissions.can('reports.all_branches')
-              ? <OwnerDashboard isOffline={isOffline} />
-              : permissions.can('reports.view.inventory')
-                ? <BranchManagerDashboard isOffline={isOffline} />
-                : <CashierDashboard isOffline={isOffline} />
-          ) : <PosScreen />}
+          ) : activeView === 'e-invoicing' ? <EInvoicingSettingsPage /> : activeView === 'accounting' ? <AccountingPage /> : activeView === 'settings' ? <SettingsPage /> : activeView === 'users' ? <UsersPage /> : activeView === 'reports' ? <ReportsScreen isOffline={isOffline} /> : <PosScreen />}
 
           </Suspense>
 

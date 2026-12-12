@@ -10,7 +10,7 @@ import { suppliersReducer } from '@packages/ui-components';
 import promotionsReducer from './promotionsSlice';
 import taxRulesReducer from './taxRulesSlice';
 import priceChangesReducer from './priceChangesSlice';
-import reportsReducer from './reportsSlice';
+import { reportsReducer } from '@packages/ui-components';
 import licenseReducer from './licenseSlice';
 
 export const store = configureStore({
