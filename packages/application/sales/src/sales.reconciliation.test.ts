@@ -102,8 +102,8 @@ describe('sale totals reconciliation — sales/reconciliation.test.ts', () => {
         }),
       )
       .catch((e: unknown) => e as SaleTotalsError);
-    expect(error.message).toMatch(/larger than the items/);
-    expect(error.message).toMatch(/Reduce the discount/);
+    expect((error as SaleTotalsError).message).toMatch(/larger than the items/);
+    expect((error as SaleTotalsError).message).toMatch(/Reduce the discount/);
   });
 
   it('records the blocked attempt with the sale identity and the four figures', async () => {

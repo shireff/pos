@@ -43,8 +43,6 @@ describe('E2E Flow #2 — return (e2e/flow-2-return.e2e.test.ts)', () => {
       repos.stockMovementRepo,
       repos.stockItemRepo,
       repos.loyaltyPort,
-      null,
-      { getRefundApprovalThresholdPiasters: () => Promise.resolve(threshold) },
     ).execute({ companyId: 'c1', orderId: ORDER_ID, returnId: returnEntity.id, approvedByUserId: 'owner', warehouseId: 'w1' });
 
     expect(approved.status).toBe('approved');
