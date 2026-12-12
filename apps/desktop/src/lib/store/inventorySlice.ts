@@ -81,7 +81,16 @@ export const createStockAdjustment = createAsyncThunk<
     { rejectValue: string }
 >('inventory/createAdjustment', async (input, thunkAPI) => {
     try {
-        await client.post(ApiEndpoints.StockAdjustments, input);
+        // The API takes productId/variantId/quantity; the dialog collects a
+        // product and a signed delta. Android already maps it this way, and the
+        // server rejected the raw form fields.
+        await client.post(ApiEndpoints.StockAdjustments, {
+            productId: input.productVariantId,
+            variantId: null,
+            warehouseId: input.warehouseId,
+            quantity: input.delta,
+            reason: input.reason,
+        });
     } catch (error) {
         if (axios.isAxiosError(error)) {
             return thunkAPI.rejectWithValue(

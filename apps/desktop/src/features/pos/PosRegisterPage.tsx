@@ -117,25 +117,32 @@ export function PosRegisterPage() {
         async (code: string) => {
             const trimmed = code.trim();
             if (!trimmed) return;
-            try {
-                const resp = await client.get(
-                    `${ApiEndpoints.ProductBarcode.replace(':id', trimmed)}`,
-                ).catch(() => null);
-                const product = resp?.data?.data;
-                if (product) {
-                    addToCart({
-                        productVariantId: product.variantId ?? product.id,
-                        productId: product.id,
-                        name: product.name,
-                        unitPricePiasters: product.pricePiasters ?? 0,
-                    });
-                    return;
-                }
-            } catch {
-                // fall through to search
-            }
+            // A scanned code is resolved through the product search, which matches
+            // barcode and SKU as well as the name. This used to call
+            // /products/:id/barcode, a route that only generates a barcode (POST)
+            // and expects a product id, so every scan spent a 405 before falling
+            // through to here.
             setSearch(trimmed);
-            await runSearch(trimmed);
+            const matches = await runSearch(trimmed);
+            // The code identifies a variant, and the variant carries the price, so
+            // the sale is rung on the variant that matched rather than on the
+            // product at whatever price the product happened to show.
+            const lower = trimmed.toLowerCase();
+            for (const product of matches ?? []) {
+                const variant = (product.variants ?? []).find(
+                    (v: { sku?: string; barcode?: string | null }) =>
+                        (v.barcode ?? '').toLowerCase() === lower ||
+                        (v.sku ?? '').toLowerCase() === lower,
+                );
+                if (!variant) continue;
+                addToCart({
+                    productVariantId: variant.id,
+                    productId: product.id,
+                    name: product.name,
+                    unitPricePiasters: variant.pricePiasters ?? 0,
+                });
+                return;
+            }
         },
         [addToCart],
     );
@@ -143,10 +150,12 @@ export function PosRegisterPage() {
     const runSearch = useCallback(async (q: string) => {
         if (!q.trim()) {
             setSearchResults([]);
-            return;
+            return [];
         }
         const resp = await client.get(ApiEndpoints.Products, { params: { search: q, limit: 20 } });
-        setSearchResults(resp?.data?.data ?? []);
+        const items = resp?.data?.data ?? [];
+        setSearchResults(items);
+        return items;
     }, []);
 
     const runCustomerSearch = useCallback(async (q: string) => {

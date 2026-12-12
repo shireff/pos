@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { serializeProduct } from './serialize';
 import { CreateProductUseCase, ListProductsQueryUseCase } from '@packages/application-catalog';
 import { assertCatalogPermission } from '../../../../lib/catalog-permissions';
 import { handleApiError } from '../../../../lib/errors';
@@ -7,38 +8,6 @@ import {
   MongoProductRepository,
 } from '../../../../lib/mongo-catalog-repository';
 import { getCompanyId } from '../../../../lib/auth';
-
-function serializeProduct(product: {
-  id: string;
-  companyId: string;
-  categoryId: string | null;
-  name: string;
-  description: string;
-  baseUnitId: string | null;
-  productType: string;
-  isBundle: boolean;
-  isSerialized: boolean;
-  requiresBatchTracking: boolean;
-  isDeleted: boolean;
-  createdAt: string;
-  updatedAt: string;
-}) {
-  return {
-    id: product.id,
-    companyId: product.companyId,
-    categoryId: product.categoryId,
-    name: product.name,
-    description: product.description,
-    baseUnitId: product.baseUnitId,
-    productType: product.productType,
-    isBundle: product.isBundle,
-    isSerialized: product.isSerialized,
-    requiresBatchTracking: product.requiresBatchTracking,
-    isDeleted: product.isDeleted,
-    createdAt: product.createdAt,
-    updatedAt: product.updatedAt,
-  };
-}
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {

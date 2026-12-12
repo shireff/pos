@@ -13,8 +13,7 @@ import {
 import { DigitalReceiptModal, useT } from '@packages/ui-components';
 import { buildReceiptDocument, resolvePrintSettings, type PrintDocument } from '@packages/domain-printing';
 import { printService } from '../../lib/printing';
-import { getReceiptPrinter, getCashDrawer, createCameraBarcodeScanner } from '../../lib/hardware';
-import { PrinterNotAvailableError } from '@packages/infrastructure-hardware';
+import { getCashDrawer, createCameraBarcodeScanner } from '../../lib/hardware';
 
 interface CartItem {
     key: string;

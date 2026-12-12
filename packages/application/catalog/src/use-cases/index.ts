@@ -298,9 +298,17 @@ export class ListProductsQueryUseCase {
       .filter((product) => {
         if (!input.search) return true;
         const term = input.search.toLowerCase();
+        // Variant SKUs and barcodes are part of the search on purpose: the POS
+        // resolves a scanned code by asking this list for it, and a code is
+        // carried by the variant, not by the product.
         return (
           product.name.toLowerCase().includes(term) ||
-          product.description.toLowerCase().includes(term)
+          product.description.toLowerCase().includes(term) ||
+          product.variants.some(
+            (variant) =>
+              variant.sku.toLowerCase().includes(term) ||
+              (variant.barcode ?? '').toLowerCase().includes(term),
+          )
         );
       })
       .sort((left, right) => {

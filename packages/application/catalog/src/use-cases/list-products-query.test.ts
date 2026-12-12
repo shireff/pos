@@ -100,4 +100,37 @@ describe('ListProductsQueryUseCase', () => {
     expect(result.items).toEqual([]);
     expect(result.total).toBe(0);
   });
+
+  it('finds a product by a variant barcode or SKU, which is how the POS resolves a scan', async () => {
+    const product = Product.create({
+      companyId: 'company-1',
+      categoryId: null,
+      name: 'Espresso Beans',
+      description: 'dark roast',
+      baseUnitId: null,
+      productType: 'simple',
+      isBundle: false,
+      isSerialized: false,
+      requiresBatchTracking: false,
+    });
+    product.addVariant({
+      sku: 'BEAN-500',
+      barcode: '6221031234567',
+      attributesJson: {},
+      pricePiasters: 4500,
+      costPiasters: 3000,
+    });
+
+    const useCase = new ListProductsQueryUseCase(new InMemoryProductRepository([product]));
+
+    const byBarcode = await useCase.execute({ companyId: 'company-1', search: '6221031234567' });
+    const bySku = await useCase.execute({ companyId: 'company-1', search: 'bean-500' });
+    const byName = await useCase.execute({ companyId: 'company-1', search: 'espresso' });
+    const miss = await useCase.execute({ companyId: 'company-1', search: '6221030000000' });
+
+    expect(byBarcode.items.map((item) => item.id)).toEqual([product.id]);
+    expect(bySku.items.map((item) => item.id)).toEqual([product.id]);
+    expect(byName.items.map((item) => item.id)).toEqual([product.id]);
+    expect(miss.items).toEqual([]);
+  });
 });
