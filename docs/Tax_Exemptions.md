@@ -108,6 +108,21 @@ A split entry carries `splitOf`, and the parent item is not offered alongside it
 slices: picking both the whole paragraph and a slice of it would be two answers
 to one question. A test enforces that.
 
+## 4a. Where the warning and the caveats appear
+
+The picker carries the owner-responsibility warning itself, permanently, in
+Arabic and English, on the control that makes the choice. It is not a link to a
+terms page and it cannot be dismissed: it says that the classification is the
+owner's responsibility, that the software applies the chosen entry, and that it
+does not rule on whether an item is exempt.
+
+Each entry's caveat (`noteAr` / `noteEn`) is shown under the entry in the picker,
+not only here. That covers the 2016 one-year sunset on landline internet, the
+Ministry of Health qualification for Saudi medicines, the producer-or-refiner
+limit on investment metals, and the fact that hotel accommodation is not
+residential real estate. A caveat that only lives in this file is a caveat the
+person choosing will never read.
+
 ## 5. How the list is kept current
 
 1. Open the Tax Authority's index page (Egypt) or ZATCA's regulations page
