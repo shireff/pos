@@ -24,7 +24,11 @@
     "019_stock_items_warehouse_index",
     "020_stock_movement_created_at_index",
     "021_sync_inbox_backlog_index",
-    "022_stock_movement_occurred_at_property"
+    "022_stock_movement_occurred_at_property",
+    "023_shift_summary_rollup",
+    "024_refresh_tokens_schema",
+    "025_offline_pin_lockout",
+    "026_licensing_schema"
   ],
   "collections": [
     {
@@ -899,6 +903,49 @@
       ]
     },
     {
+      "name": "licenses",
+      "fields": [
+        "_id",
+        "allow_multiple_pos",
+        "approved_at",
+        "approved_by",
+        "company_id",
+        "created_at",
+        "issued_at",
+        "issued_by",
+        "license_name",
+        "license_number",
+        "notes",
+        "points_of_sale_limit",
+        "status",
+        "updated_at",
+        "valid_from",
+        "valid_to"
+      ],
+      "indexes": [
+        {
+          "name": "licenses_company_status",
+          "key": {
+            "company_id": 1,
+            "status": 1
+          },
+          "options": {
+            "name": "licenses_company_status"
+          }
+        },
+        {
+          "name": "licenses_number_unique",
+          "key": {
+            "license_number": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "licenses_number_unique"
+          }
+        }
+      ]
+    },
+    {
       "name": "loyalty_accounts",
       "fields": [
         "_id",
@@ -1649,6 +1696,50 @@
       ]
     },
     {
+      "name": "refresh_tokens",
+      "fields": [
+        "_id",
+        "branch_roles",
+        "company_id",
+        "device_id",
+        "issued_at",
+        "revoked_at",
+        "token_hash",
+        "user_id"
+      ],
+      "indexes": [
+        {
+          "name": "refresh_tokens_device_live",
+          "key": {
+            "device_id": 1,
+            "revoked_at": 1
+          },
+          "options": {
+            "name": "refresh_tokens_device_live"
+          }
+        },
+        {
+          "name": "refresh_tokens_hash_unique",
+          "key": {
+            "token_hash": 1
+          },
+          "options": {
+            "unique": true,
+            "name": "refresh_tokens_hash_unique"
+          }
+        },
+        {
+          "name": "refresh_tokens_issued_at",
+          "key": {
+            "issued_at": 1
+          },
+          "options": {
+            "name": "refresh_tokens_issued_at"
+          }
+        }
+      ]
+    },
+    {
       "name": "return_lines",
       "fields": [
         "_id",
@@ -1785,6 +1876,54 @@
             "status": 1
           },
           "options": {}
+        }
+      ]
+    },
+    {
+      "name": "shift_summary_rollup",
+      "fields": [
+        "_id",
+        "branch_id",
+        "cashier_id",
+        "closed_at",
+        "closing_cash_piasters",
+        "company_id",
+        "created_at",
+        "discount_amount_piasters",
+        "gross_revenue_piasters",
+        "opened_at",
+        "opening_cash_piasters",
+        "order_count",
+        "returns_count",
+        "returns_total_piasters",
+        "shift_session_id",
+        "status",
+        "tax_amount_piasters",
+        "tender_lines",
+        "updated_at"
+      ],
+      "indexes": [
+        {
+          "name": "company_id_1_branch_id_1_cashier_id_1_opened_at_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "cashier_id": 1,
+            "opened_at": 1
+          },
+          "options": {}
+        },
+        {
+          "name": "company_id_1_branch_id_1_shift_session_id_1_cashier_id_1",
+          "key": {
+            "company_id": 1,
+            "branch_id": 1,
+            "shift_session_id": 1,
+            "cashier_id": 1
+          },
+          "options": {
+            "unique": true
+          }
         }
       ]
     },
@@ -2426,6 +2565,9 @@
         "is_active",
         "is_deleted",
         "name",
+        "offline_pin_failed_attempts",
+        "offline_pin_hash",
+        "offline_pin_locked_until",
         "password_hash",
         "phone",
         "sync_version",
@@ -2517,7 +2659,7 @@
     }
   ],
   "totals": {
-    "collections": 73,
-    "indexes": 133
+    "collections": 76,
+    "indexes": 140
   }
 }
