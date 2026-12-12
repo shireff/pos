@@ -2,12 +2,15 @@ import {
   LicenseKey,
   Subscription,
   SubscriptionPlan,
+  type License,
   type PlanFeatureFlags,
   type SubscriptionStatus,
 } from '@packages/domain-billing';
 import { PosLimits } from '@packages/shared-kernel';
 import type { ClientRecord, ClientRepository } from '@packages/application-platform-admin';
 import { getMongoDb } from './cloud-db';
+import { getLicenseDeps } from './license-deps';
+import { reconstitute as toLicense } from './license-repository';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** These collections key on string ids, not ObjectId. */
@@ -94,15 +97,42 @@ function mapLicenseKey(doc: Doc | null): LicenseKey | null {
   });
 }
 
-function mapPosLimits(doc: Doc | undefined): PosLimits | null {
-  if (!doc) return null;
-  if (typeof doc.allowed_pos_terminals !== 'number' || typeof doc.allow_multiple_pos !== 'boolean') {
+/**
+ * The limit a licence carries.
+ *
+ * A pending licence counts: the operator sets the limit while deciding whether
+ * to approve, and the number must be visible before approval. A revoked licence
+ * grants nothing, so it reports no limit.
+ */
+function mapLicenceLimits(license: License | null): PosLimits | null {
+  if (!license) return null;
+  if (license.storedStatus === 'revoked') return null;
+  try {
+    return PosLimits.create({
+      allowedPosTerminals: license.pointsOfSaleLimit,
+      allowMultiplePos: license.allowMultiplePos,
+    });
+  } catch {
     return null;
   }
-  return PosLimits.create({
-    allowedPosTerminals: doc.allowed_pos_terminals,
-    allowMultiplePos: doc.allow_multiple_pos,
-  });
+}
+
+/**
+ * Which licence governs a client's point-of-sale limit.
+ *
+ * The active licence first, because that is what enforcement reads; then a
+ * pending one, because the operator sets the limit while deciding whether to
+ * approve. A revoked licence grants nothing and is skipped.
+ */
+function pickGoverningLicense(licenses: License[]): License | null {
+  const usable = licenses.filter((license) => license.storedStatus !== 'revoked');
+  return (
+    // `statusAt()` is the derived status, so an elapsed validity window counts
+    // as expired rather than active.
+    usable.find((license) => license.statusAt() === 'active') ??
+    usable.find((license) => license.storedStatus === 'pending') ??
+    null
+  );
 }
 
 export class MongoClientRepository implements ClientRepository {
@@ -125,6 +155,17 @@ export class MongoClientRepository implements ClientRepository {
       .collection<Doc>('license_keys')
       .find({ company_id: { $in: companyIds } })
       .toArray();
+    const licenceDocs = await db
+      .collection<Doc>('licenses')
+      .find({ company_id: { $in: companyIds } })
+      .toArray();
+    const licencesByCompany = new Map<string, License[]>();
+    for (const doc of licenceDocs) {
+      const key = String(doc.company_id);
+      const list = licencesByCompany.get(key) ?? [];
+      list.push(toLicense(doc));
+      licencesByCompany.set(key, list);
+    }
     const deviceCounts = await db
       .collection<Doc>('devices')
       .aggregate([
@@ -165,7 +206,9 @@ export class MongoClientRepository implements ClientRepository {
         subscription,
         plan: subscription?.planId ? mapPlan(planByCode.get(subscription.planId) ?? null) : null,
         licenseKey: mapLicenseKey(licenseByCompany.get(companyId) ?? null),
-        posLimits: mapPosLimits(company.pos_limits),
+        posLimits: mapLicenceLimits(
+          pickGoverningLicense(licencesByCompany.get(companyId) ?? []),
+        ),
         registeredPosTerminals: devicesByCompany.get(companyId) ?? 0,
       };
     });
@@ -176,9 +219,10 @@ export class MongoClientRepository implements ClientRepository {
     const company = await db.collection<Doc>('companies').findOne({ _id: companyId });
     if (!company) return null;
 
-    const [subscriptionDoc, licenseDoc, deviceCount, ownerPresence] = await Promise.all([
+    const [subscriptionDoc, licenseDoc, licenceDocs, deviceCount, ownerPresence] = await Promise.all([
       db.collection<Doc>('subscriptions').findOne({ company_id: companyId }),
       db.collection<Doc>('license_keys').findOne({ company_id: companyId }),
+      db.collection<Doc>('licenses').find({ company_id: companyId }).toArray(),
       db.collection<Doc>('devices').countDocuments({ company_id: companyId, is_revoked: { $ne: true } }),
       this.loadOwnerPresence([companyId]),
     ]);
@@ -201,33 +245,40 @@ export class MongoClientRepository implements ClientRepository {
       subscription,
       plan,
       licenseKey: mapLicenseKey(licenseDoc),
-      posLimits: mapPosLimits(company.pos_limits),
+      posLimits: mapLicenceLimits(pickGoverningLicense(licenceDocs.map(toLicense))),
       registeredPosTerminals: deviceCount,
     };
   }
 
-  public async savePosLimits(
+  /**
+   * Changes the client's point-of-sale limit through the licence domain.
+   *
+   * The licence owns the rule (at least one terminal, no changes to a revoked
+   * licence) and records `license_terms_updated` itself. Nothing is written to
+   * the company record: there is one store for this fact.
+   */
+  public async updatePosLimits(
     companyId: string,
     limits: PosLimits,
     adminId: string,
+    reason: string,
   ): Promise<void> {
-    const db = await getMongoDb();
-    const result = await db.collection<Doc>('companies').updateOne(
-      { _id: companyId },
-      {
-        $set: {
-          pos_limits: {
-            allowed_pos_terminals: limits.allowedPosTerminals,
-            allow_multiple_pos: limits.allowMultiplePos,
-            updated_at: new Date(),
-            updated_by_platform_admin_id: adminId,
-          },
-        },
-      },
-    );
-    if (result.matchedCount === 0) {
-      throw new Error(`Client "${companyId}" no longer exists`);
+    const deps = getLicenseDeps();
+    const licenses = await deps.licenses.findByCompany(companyId);
+    const license = pickGoverningLicense(licenses);
+    if (!license) {
+      throw new Error(`Client "${companyId}" has no licence in force`);
     }
+
+    await deps.updateLicenseTerms.execute({
+      licenseId: license.id,
+      by: adminId,
+      reason,
+      patch: {
+        pointsOfSaleLimit: limits.allowedPosTerminals,
+        allowMultiplePos: limits.allowMultiplePos,
+      },
+    });
   }
 
   /**

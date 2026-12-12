@@ -16,12 +16,14 @@ const state = vi.hoisted(() => ({
   subscriptions: [] as Record<string, any>[],
   plans: [] as Record<string, any>[],
   licenseKeys: [] as Record<string, any>[],
+  licenses: [] as Record<string, any>[],
   devices: [] as Record<string, any>[],
   roles: [] as Record<string, any>[],
   assignments: [] as Record<string, any>[],
   users: [] as Record<string, any>[],
   admins: [] as Record<string, any>[],
   actions: [] as Record<string, any>[],
+  licenceTerms: [] as Record<string, any>[],
 }));
 
 function matches(doc: Record<string, any>, query: Record<string, any>): boolean {
@@ -40,6 +42,7 @@ const TABLE: Record<string, keyof typeof state> = {
   subscriptions: 'subscriptions',
   subscription_plans: 'plans',
   license_keys: 'licenseKeys',
+  licenses: 'licenses',
   devices: 'devices',
   roles: 'roles',
   user_branch_roles: 'assignments',
@@ -91,6 +94,55 @@ vi.mock('@packages/infrastructure-mongodb/src/mongo-connection', () => ({
   MongoConnection: class {},
 }));
 
+/**
+ * The licence domain is the licensing lane's, and it has its own tests. Here it
+ * is a fake that keeps the one licence document the console reads, so this file
+ * tests the console's wiring: the limit it shows and the limit it writes are
+ * the licence's.
+ */
+vi.mock('../../../../lib/license-deps', async () => {
+  const { License } = await import('@packages/domain-billing');
+  const toLicense = (doc: Record<string, any>) =>
+    License.reconstitute({
+      id: String(doc._id),
+      companyId: String(doc.company_id),
+      licenseNumber: String(doc.license_number),
+      issuedBy: String(doc.issued_by),
+      issuedAt: new Date(doc.issued_at).toISOString(),
+      validFrom: new Date(doc.valid_from).toISOString(),
+      validTo: new Date(doc.valid_to).toISOString(),
+      status: doc.status,
+      licenseName: doc.license_name ?? null,
+      pointsOfSaleLimit: Number(doc.points_of_sale_limit),
+      allowMultiplePos: Boolean(doc.allow_multiple_pos),
+      approvedAt: doc.approved_at ? new Date(doc.approved_at).toISOString() : null,
+      approvedBy: doc.approved_by ?? null,
+      notes: doc.notes ?? null,
+      createdAt: new Date(doc.created_at).toISOString(),
+      updatedAt: new Date(doc.updated_at).toISOString(),
+    });
+
+  return {
+    getLicenseDeps: () => ({
+      licenses: {
+        findByCompany: async (companyId: string) =>
+          state.licenses.filter((l) => l.company_id === companyId).map(toLicense),
+      },
+      updateLicenseTerms: {
+        execute: async ({ licenseId, patch, by, reason }: any) => {
+          const licence = state.licenses.find((l) => l._id === licenseId);
+          if (!licence) throw new Error('license not found');
+          licence.points_of_sale_limit = patch.pointsOfSaleLimit;
+          licence.allow_multiple_pos = patch.allowMultiplePos;
+          licence.updated_at = new Date();
+          state.licenceTerms.push({ licenseId, by, reason, patch });
+          return toLicense(licence);
+        },
+      },
+    }),
+  };
+});
+
 import { GET as listClients } from './route';
 import { GET as getPosLimits, PATCH as patchPosLimits } from './[companyId]/pos-limits/route';
 import { GET as getClient } from './[companyId]/route';
@@ -116,11 +168,14 @@ function seed() {
   state.subscriptions.length = 0;
   state.plans.length = 0;
   state.licenseKeys.length = 0;
+  state.licenses.length = 0;
   state.devices.length = 0;
   state.roles.length = 0;
   state.assignments.length = 0;
   state.users.length = 0;
   state.actions.length = 0;
+  state.licenses.length = 0;
+  state.licenceTerms.length = 0;
 
   state.admins.push({
     _id: 'admin-founder',
@@ -181,6 +236,25 @@ function seed() {
     isActive: true,
   });
 
+  state.licenses.push({
+    _id: 'lic-1',
+    company_id: 'company-1',
+    license_number: 'LIC-2026-ABCD1234',
+    issued_by: 'admin-founder',
+    issued_at: new Date('2026-01-02T00:00:00.000Z'),
+    valid_from: new Date('2026-01-02T00:00:00.000Z'),
+    valid_to: new Date('2099-01-01T00:00:00.000Z'),
+    status: 'active',
+    license_name: 'Cairo Corner Market',
+    points_of_sale_limit: 3,
+    allow_multiple_pos: true,
+    approved_at: new Date('2026-01-02T00:00:00.000Z'),
+    approved_by: 'admin-founder',
+    notes: null,
+    created_at: new Date('2026-01-02T00:00:00.000Z'),
+    updated_at: new Date('2026-01-02T00:00:00.000Z'),
+  });
+
   state.licenseKeys.push({
     _id: 'lic-1',
     company_id: 'company-1',
@@ -218,6 +292,14 @@ describe('GET /api/platform-admin/clients', () => {
     expect(cairo.tenant).toMatchObject({ slug: 'cairo-corner', hasOwnerUser: true, provisioningComplete: true });
     // Three device rows, one revoked: the console counts terminals that exist.
     expect(cairo.posTerminals.registered).toBe(2);
+    expect(cairo.posTerminals).toMatchObject({
+      allowedPosTerminals: 3,
+      allowMultiplePos: true,
+      effectivePosTerminals: 3,
+      isConfigured: true,
+      source: 'license',
+      remaining: 1,
+    });
     expect(nile.subscription).toMatchObject({ status: 'trialing', entitlement: 'full' });
   });
 
@@ -262,10 +344,25 @@ describe('GET /api/platform-admin/clients', () => {
 });
 
 describe('point-of-sale limits', () => {
-  it('defaults to a single terminal when nobody has set a limit', async () => {
+  it('reports the limit the client licence carries', async () => {
     seed();
 
     const response = await getPosLimits(request('/x', { token: adminToken() }), COMPANY());
+    const limits = (await response.json()).data.posTerminals;
+
+    expect(limits).toMatchObject({
+      allowedPosTerminals: 3,
+      allowMultiplePos: true,
+      effectivePosTerminals: 3,
+      isConfigured: true,
+      source: 'license',
+    });
+  });
+
+  it('shows a single terminal and no configuration for a client with no licence', async () => {
+    seed();
+
+    const response = await getPosLimits(request('/x', { token: adminToken() }), COMPANY('company-2'));
     const limits = (await response.json()).data.posTerminals;
 
     expect(limits).toMatchObject({
@@ -274,6 +371,23 @@ describe('point-of-sale limits', () => {
       effectivePosTerminals: 1,
       isConfigured: false,
     });
+  });
+
+  it('refuses to set a limit on a client with no licence in force', async () => {
+    seed();
+
+    const response = await patchPosLimits(
+      request('/x', {
+        method: 'PATCH',
+        token: adminToken(),
+        body: { allowedPosTerminals: 2, allowMultiplePos: true, reason: 'new registers' },
+      }),
+      COMPANY('company-2'),
+    );
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('CLIENT_WITHOUT_LICENSE');
+    expect(state.actions).toHaveLength(0);
   });
 
   it('writes the limit onto the client record and audits the real actor', async () => {
@@ -288,8 +402,10 @@ describe('point-of-sale limits', () => {
       COMPANY(),
     );
 
+    const body = await response.json();
+    expect(body, JSON.stringify(body)).toMatchObject({ success: true });
     expect(response.status).toBe(200);
-    const limits = (await response.json()).data.posTerminals;
+    const limits = body.data.posTerminals;
     expect(limits).toMatchObject({
       allowedPosTerminals: 4,
       allowMultiplePos: true,
@@ -298,11 +414,18 @@ describe('point-of-sale limits', () => {
       remaining: 2,
     });
 
-    // One value, on the client's own record.
-    expect(state.companies[0].pos_limits).toMatchObject({
-      allowed_pos_terminals: 4,
+    // One value, on the client's licence — the same one device registration reads.
+    expect(state.licenses[0]).toMatchObject({
+      points_of_sale_limit: 4,
       allow_multiple_pos: true,
-      updated_by_platform_admin_id: 'admin-founder',
+    });
+    expect(state.companies[0].pos_limits).toBeUndefined();
+    expect(state.licenceTerms).toHaveLength(1);
+    expect(state.licenceTerms[0]).toMatchObject({
+      licenseId: 'lic-1',
+      by: 'admin-founder',
+      reason: 'paid for four registers',
+      patch: { pointsOfSaleLimit: 4, allowMultiplePos: true },
     });
 
     expect(state.actions).toHaveLength(1);
@@ -375,7 +498,7 @@ describe('point-of-sale limits', () => {
       request('/x', {
         method: 'PATCH',
         token: adminToken(),
-        body: { allowedPosTerminals: -1, allowMultiplePos: true, reason: 'x' },
+        body: { allowedPosTerminals: 0, allowMultiplePos: true, reason: 'x' },
       }),
       COMPANY(),
     );

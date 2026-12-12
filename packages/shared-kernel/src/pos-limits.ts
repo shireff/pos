@@ -26,18 +26,21 @@ export class PosLimits {
   public readonly allowMultiplePos: boolean;
 
   private constructor(props: PosLimitsProps) {
-    if (!Number.isInteger(props.allowedPosTerminals) || props.allowedPosTerminals < 0) {
-      throw new Error('PosLimits: allowedPosTerminals must be a whole number of 0 or more');
+    // A licence always permits at least one terminal (License.assertPosLimit in
+    // the billing domain); this is the same rule, applied once.
+    if (!Number.isInteger(props.allowedPosTerminals) || props.allowedPosTerminals < 1) {
+      throw new Error('PosLimits: allowedPosTerminals must be a whole number of at least 1');
     }
     this.allowedPosTerminals = props.allowedPosTerminals;
     this.allowMultiplePos = props.allowMultiplePos;
   }
 
   /**
-   * The limit a client has before anyone sets one: a single terminal.
+   * The limit a client has before a licence grants more: a single terminal.
    *
-   * Deliberately the tightest useful value. A client that has never been given
-   * a limit must not silently gain terminals because a default was generous.
+   * Matches `DEFAULT_POS_LIMIT` and `allowMultiplePos: false` in the licence
+   * domain, so a client with no licence yet and a client on a fresh licence
+   * read the same.
    */
   public static single(): PosLimits {
     return new PosLimits({ allowedPosTerminals: 1, allowMultiplePos: false });

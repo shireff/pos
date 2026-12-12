@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   ClientNotFoundError,
+  ClientWithoutLicenseError,
   InvalidPosLimitsError,
 } from '@packages/application-platform-admin';
-import { NotFoundError, ValidationError, handleApiError } from '../../../../../../lib/errors';
+import {
+  DomainError,
+  NotFoundError,
+  ValidationError,
+  handleApiError,
+} from '../../../../../../lib/errors';
 import { requirePlatformAdminActor } from '../../../../../../lib/platform-admin-actor';
 import { getClient, setClientPosLimits } from '../../../../../../lib/platform-admin-services';
 
@@ -12,11 +18,12 @@ import { getClient, setClientPosLimits } from '../../../../../../lib/platform-ad
  * How many points of sale a client may run.
  *
  * `allowedPosTerminals` is the ceiling; `allowMultiplePos` is whether more than
- * one terminal may run at all. Both are stored on the client's own company
- * record, so the tenant side reads the same value.
+ * one terminal may run at all. Both live on the client's licence — the same
+ * value `POST /api/devices/register` enforces — so there is one answer, not
+ * two.
  */
 const PosLimitsSchema = z.object({
-  allowedPosTerminals: z.number().int().min(0),
+  allowedPosTerminals: z.number().int().min(1),
   allowMultiplePos: z.boolean(),
   reason: z.string().trim().min(1, 'Reason is mandatory'),
 });
@@ -76,6 +83,16 @@ export async function PATCH(
   } catch (error) {
     if (error instanceof ClientNotFoundError) {
       return handleApiError(new NotFoundError('client', companyId), request);
+    }
+    if (error instanceof ClientWithoutLicenseError) {
+      return handleApiError(
+        new DomainError(
+          'CLIENT_WITHOUT_LICENSE',
+          'This client has no licence in force, so it has no point-of-sale limit to set',
+          409,
+        ),
+        request,
+      );
     }
     if (error instanceof InvalidPosLimitsError) {
       return handleApiError(new ValidationError(error.message), request);

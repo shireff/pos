@@ -22,7 +22,10 @@ export interface ClientRecord {
   subscription: Subscription | null;
   plan: SubscriptionPlan | null;
   licenseKey: LicenseKey | null;
-  /** Null when nobody has ever set a limit for this client. */
+  /**
+   * The limit the client's licence carries, or null when it has no licence in
+   * force. There is no separate store: the licence is the one place this lives.
+   */
   posLimits: PosLimits | null;
   /** Registered, non-revoked POS terminals. */
   registeredPosTerminals: number;
@@ -32,10 +35,15 @@ export interface ClientRepository {
   list(): Promise<ClientRecord[]>;
   find(companyId: string): Promise<ClientRecord | null>;
   /**
-   * Writes the limits onto the client's own record, so the tenant side and the
-   * console are looking at one value rather than two.
+   * Writes the limits onto the client's licence — the one store both the
+   * console and the tenant's own enforcement read.
    */
-  savePosLimits(companyId: string, limits: PosLimits, adminId: string): Promise<void>;
+  updatePosLimits(
+    companyId: string,
+    limits: PosLimits,
+    adminId: string,
+    reason: string,
+  ): Promise<void>;
 }
 
 /** Where a platform admin mutation is recorded (Security.md §11.4). */

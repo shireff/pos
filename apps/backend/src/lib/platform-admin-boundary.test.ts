@@ -89,6 +89,9 @@ describe('platform-admin import boundary', () => {
     // the console packages.
     expect(importers.sort()).toEqual(
       [
+        // The licensing lane's own audit trail reuses the platform-admin
+        // action type; it is not part of the console.
+        'apps/backend/src/lib/license-audit.ts',
         'apps/backend/src/lib/platform-admin-actor.ts',
         'apps/backend/src/lib/platform-admin-audit.ts',
         'apps/backend/src/lib/platform-admin-clients.ts',

@@ -153,7 +153,7 @@ export class MongoPosTerminalRegistry implements PosTerminalRegistry {
   }
 }
 
-function reconstitute(doc: Doc): License {
+export function reconstitute(doc: Doc): License {
   return License.reconstitute({
     id: String(doc._id),
     companyId: String(doc.company_id),

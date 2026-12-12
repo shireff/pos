@@ -1,7 +1,7 @@
 import { PlatformAdminAction, PlatformAdminGuard } from '@packages/domain-platform-admin';
 import { PosLimits } from '@packages/shared-kernel';
 import type { ClientRepository, PlatformAdminActionSink } from '../ports';
-import { ClientNotFoundError, InvalidPosLimitsError } from '../errors';
+import { ClientNotFoundError, ClientWithoutLicenseError, InvalidPosLimitsError } from '../errors';
 import { toClientView, type ClientView } from '../views';
 
 export interface SetClientPosLimitsInput {
@@ -22,10 +22,16 @@ export interface SetClientPosLimitsOutput {
 /**
  * Sets how many points of sale a client may run.
  *
- * The value is written onto the client's own record, so the tenant side reads
- * the same number the console shows — there is no second copy to drift. The
- * previous and new values are recorded with the acting administrator, because
- * a limit that changes silently is a limit nobody can explain later.
+ * The number lives on the client's licence (`pointsOfSaleLimit` /
+ * `allowMultiplePos`), which is also what `POST /api/devices/register`
+ * enforces. Writing it anywhere else would create a second answer to the same
+ * question, and the console would eventually show a limit the tenant is not
+ * held to.
+ *
+ * The licence domain owns the rules: it refuses a limit below one, refuses
+ * changes to a revoked licence, and records `license_terms_updated` against the
+ * acting admin. This use case adds the cross-tenant audit entry so the panel's
+ * own trail names the client as well.
  */
 export class SetClientPosLimits {
   public constructor(
@@ -51,16 +57,17 @@ export class SetClientPosLimits {
 
     const existing = await this.clients.find(input.companyId);
     if (!existing) throw new ClientNotFoundError(input.companyId);
+    if (!existing.posLimits) throw new ClientWithoutLicenseError(input.companyId);
 
     const before = existing.posLimits;
 
     // A request that changes nothing is not a mutation, so it writes no audit
     // entry. Reporting "unchanged" is more useful than a row saying nothing.
-    if (before && before.equals(limits)) {
+    if (before.equals(limits)) {
       return { client: toClientView(existing), changed: false, before: before.toJSON() };
     }
 
-    await this.clients.savePosLimits(input.companyId, limits, input.adminId);
+    await this.clients.updatePosLimits(input.companyId, limits, input.adminId, input.reason);
 
     await this.recordAction(
       PlatformAdminAction.record({
@@ -68,7 +75,7 @@ export class SetClientPosLimits {
         targetCompanyId: input.companyId,
         actionCode: 'pos_limits_changed',
         reason: input.reason,
-        beforeJson: JSON.stringify(before ? before.toJSON() : null),
+        beforeJson: JSON.stringify(before.toJSON()),
         afterJson: JSON.stringify(limits.toJSON()),
       }),
     );
@@ -79,7 +86,7 @@ export class SetClientPosLimits {
     return {
       client: toClientView(updated),
       changed: true,
-      before: before ? before.toJSON() : null,
+      before: before.toJSON(),
     };
   }
 }

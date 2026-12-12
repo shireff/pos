@@ -41,7 +41,10 @@ export interface ClientView {
     allowMultiplePos: boolean;
     /** The number actually permitted once `allowMultiplePos` is applied. */
     effectivePosTerminals: number;
+    /** True once a licence carries a limit; false when the client has none. */
     isConfigured: boolean;
+    /** Which store answered: always the licence, never a copy. */
+    source: 'license';
     remaining: number;
   };
 }
@@ -97,6 +100,7 @@ export function toClientView(record: ClientRecord, asOf: Date = new Date()): Cli
       allowMultiplePos: limits.allowMultiplePos,
       effectivePosTerminals: effective,
       isConfigured: record.posLimits !== null,
+      source: 'license',
       remaining: Math.max(0, effective - record.registeredPosTerminals),
     },
   };
