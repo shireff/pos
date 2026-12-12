@@ -13,10 +13,11 @@
     "@packages/application-inventory": "*",
     "@packages/application-purchasing": "*",
     "@packages/application-sales": "*",
-    "@packages/domain-inventory": "*",
-    "@packages/domain-sales": "*",
-    "@packages/domain-purchasing": "*",
+    "@packages/domain-catalog": "*",
     "@packages/domain-crm": "*",
+    "@packages/domain-inventory": "*",
+    "@packages/domain-purchasing": "*",
+    "@packages/domain-sales": "*",
     "@packages/shared-kernel": "*"
   },
   "devDependencies": {
