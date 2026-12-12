@@ -187,6 +187,12 @@ export interface PrintDocument {
   readonly company: CompanyIdentity;
   /** Document title, e.g. "فاتورة ضريبية" or "تقرير المبيعات اليومي". */
   readonly title: string;
+  /**
+   * The short label the header chip prints, when the kind alone would misname the
+   * paper. A voucher borrows the A4 invoice sheet, and a sheet that calls a signed
+   * payment voucher "فاتورة" is a wrong label on a document somebody signed.
+   */
+  readonly kindLabel?: string;
   /** Reference printed under the title (order number, report period). */
   readonly reference?: string;
   /** Issue instant, ISO-8601 with offset. */

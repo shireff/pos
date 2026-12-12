@@ -63,6 +63,29 @@ const LABELS = {
   },
 } as const;
 
+/**
+ * The date in the branch's own clock, the way it is written on paper: 12/12/2026 14:00.
+ *
+ * A voucher is filed and read months later by someone holding the paper, so the
+ * date has to be the shop's date. A raw ISO string with a UTC offset in it is not
+ * a date anybody reads off a voucher.
+ */
+function shopDate(iso: string, timeZone: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(at);
+  const pick = (type: string): string => parts.find((part) => part.type === type)?.value ?? '';
+  return `${pick('day')}/${pick('month')}/${pick('year')} ${pick('hour')}:${pick('minute')}`;
+}
+
 function money(piasters: number): string {
   const pounds = Math.floor(piasters / 100);
   const qirsh = String(piasters % 100).padStart(2, '0');
@@ -74,7 +97,7 @@ export function buildVoucherDocument(source: VoucherSource, context: DocumentCon
   const paper: PaperSize = source.paper ?? 'A4';
   const meta: PrintMetaField[] = [
     { key: 'number', label: labels.number, value: source.seriesNumber },
-    { key: 'date', label: labels.date, value: source.occurredAt },
+    { key: 'date', label: labels.date, value: shopDate(source.occurredAt, context.timeZone) },
     { key: 'party', label: labels.party, value: source.partyName },
     { key: 'amount', label: labels.amount, value: money(source.amountPiasters) },
     { key: 'words', label: labels.words, value: amountInArabicWords(source.amountPiasters) },
@@ -97,6 +120,7 @@ export function buildVoucherDocument(source: VoucherSource, context: DocumentCon
     currencyCode: context.currencyCode,
     company: context.company,
     title: source.kind === 'receipt' ? labels.receipt : labels.payment,
+    kindLabel: source.kind === 'receipt' ? labels.receipt : labels.payment,
     reference: source.seriesNumber,
     issuedAt: source.occurredAt,
     timeZone: context.timeZone,

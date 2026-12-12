@@ -143,11 +143,12 @@ export function buildSheet(document: PrintDocument, blocks: readonly FlowBlock[]
 
   const labels = labelsFor(document.locale);
   const chip =
-    document.kind === 'invoice-a4' || document.kind === 'invoice-a5'
+    document.kindLabel ??
+    (document.kind === 'invoice-a4' || document.kind === 'invoice-a5'
       ? labels.invoiceTitle
       : document.kind === 'report'
         ? labels.reportTitle
-        : labels.receiptTitle;
+        : labels.receiptTitle);
 
   const asPair = (block: FlowBlock): SheetPair =>
     block.kind === 'row' ? { label: block.label, value: block.value } : { label: '', value: '' };

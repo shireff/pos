@@ -34,6 +34,10 @@ describe('the voucher on paper', () => {
     expect(document.title).toBe('سند صرف');
     expect(document.kind).toBe('invoice-a4');
     expect(values).toContain('رقم السند: PV-000002');
+    // The shop's date, not an ISO string with an offset in it.
+    expect(values).toContain('التاريخ: 12/12/2026 14:00');
+    // The header chip names the paper that was signed, not the sheet it borrows.
+    expect(document.kindLabel).toBe('سند صرف');
     expect(values).toContain('المبلغ: 60.00');
     expect(values).toContain('المبلغ بالحروف: فقط ستون جنيهًا و صفر قرش لا غير');
     expect(values).toContain('صادر من: أحمد');

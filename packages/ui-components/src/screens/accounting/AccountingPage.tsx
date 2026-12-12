@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
+import { buildVoucherDocument, DEFAULT_PRINT_SETTINGS } from '@packages/domain-printing';
+import { renderHtml } from '@packages/infrastructure-printing';
+import { useTenantDisplayName } from '../../tenant/TenantBrandProvider';
 import {
   accountingApi,
   type CashBook,
@@ -34,11 +37,46 @@ import {
 export interface AccountingPageProps {
   /** The branch this install belongs to. Its drawer is the one the cash book shows. */
   branchId?: string;
-  /** Handed the voucher when the print button is pressed. Defaults to the browser's print. */
+  /** Handed the voucher when the print button is pressed. The shell prints it. */
   onPrintVoucher?: (voucher: Voucher) => void;
+  /** The paper the branch prints vouchers on. A4 unless the shop runs a thermal roll. */
+  voucherPaper?: 'A4' | '80mm';
 }
 
 type Tab = 'new' | 'vouchers' | 'reports';
+
+/**
+ * The form is one column, read top to bottom: who, how much, what for, then the one
+ * button that posts it. A shopkeeper filling this in at the counter should never
+ * have to look sideways for the next field.
+ */
+const FORM_COLUMN: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'var(--space-4, 16px)',
+};
+
+const FIELD_COLUMN: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'var(--space-2, 8px)',
+};
+
+const CHIP_ROW: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 'var(--space-2, 8px)',
+};
+
+const FULL_WIDTH: React.CSSProperties = { width: '100%' };
+
+/**
+ * The card is only as wide as the form it holds.
+ *
+ * A card that spans the page with a narrow column inside it reads as a form that
+ * has lost its other half. Centred and 560 wide, the eye follows one line down.
+ */
+const FORM_CARD: React.CSSProperties = { maxWidth: '560px', marginInline: 'auto' };
 
 function monthPeriod(): { from: string; to: string } {
   const now = new Date();
@@ -46,8 +84,13 @@ function monthPeriod(): { from: string; to: string } {
   return { from: from.toISOString(), to: now.toISOString() };
 }
 
-export function AccountingPage({ branchId: givenBranchId = '', onPrintVoucher }: AccountingPageProps): React.ReactElement {
+export function AccountingPage({
+  branchId: givenBranchId = '',
+  onPrintVoucher,
+  voucherPaper = 'A4',
+}: AccountingPageProps): React.ReactElement {
   const t = useT();
+  const displayName = useTenantDisplayName();
   const [tab, setTab] = useState<Tab>('new');
   const [chart, setChart] = useState<ChartView | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
@@ -148,12 +191,63 @@ export function AccountingPage({ branchId: givenBranchId = '', onPrintVoucher }:
     }
   }, [amount, categoryId, contraAccountId, description, givenBranchId, kind, partyName, t]);
 
+  /**
+   * Prints the voucher itself, not a screenshot of the card.
+   *
+   * The shell may take the document and send it to the branch's own printer; when
+   * it does not, the screen renders the same voucher document the print lane builds
+   * (A4 or 80mm, amount in words, signature line) and sends that to the printer. A
+   * browser printing the on-screen card would print a form, not a voucher.
+   */
   const print = useCallback(
     (voucher: Voucher) => {
-      if (onPrintVoucher) onPrintVoucher(voucher);
-      else window.print();
+      if (onPrintVoucher) {
+        onPrintVoucher(voucher);
+        return;
+      }
+      const document = buildVoucherDocument(
+        {
+          id: voucher.id,
+          kind: voucher.kind,
+          seriesNumber: voucher.seriesNumber,
+          occurredAt: voucher.occurredAt,
+          partyName: voucher.partyName,
+          amountPiasters: voucher.amountPiasters,
+          description: voucher.description,
+          issuedByName: voucher.createdByUserId,
+          approvedByName: voucher.approvedByUserId,
+          paper: voucherPaper,
+        },
+        {
+          company: { companyName: displayName, branchName: '' },
+          locale: 'ar',
+          numerals: 'latin',
+          currencyCode: 'EGP',
+          timeZone: 'Africa/Cairo',
+        },
+      );
+      const html = renderHtml(document, {
+        settings: DEFAULT_PRINT_SETTINGS,
+        fontBytes: new Uint8Array(),
+        boldFontBytes: new Uint8Array(),
+      });
+      const frame = window.document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.position = 'fixed';
+      frame.style.insetInlineStart = '-10000px';
+      frame.style.width = voucherPaper === '80mm' ? '80mm' : '210mm';
+      frame.style.height = '297mm';
+      window.document.body.appendChild(frame);
+      const frameDocument = frame.contentDocument;
+      if (!frameDocument) return;
+      frameDocument.open();
+      frameDocument.write(html);
+      frameDocument.close();
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+      window.setTimeout(() => frame.remove(), 5000);
     },
-    [onPrintVoucher],
+    [displayName, onPrintVoucher, voucherPaper],
   );
 
   if (chart && !chart.seeded) {
@@ -249,8 +343,8 @@ export function AccountingPage({ branchId: givenBranchId = '', onPrintVoucher }:
             </section>
           ) : null}
 
-          <section className="card">
-            <div className="card-body">
+          <section className="card" style={FORM_CARD}>
+            <div className="card-body" style={FORM_COLUMN}>
               <div className="form-grid">
                 <button
                   type="button"
@@ -279,6 +373,7 @@ export function AccountingPage({ branchId: givenBranchId = '', onPrintVoucher }:
                 <input
                   id="voucher-amount"
                   className="input"
+                  style={FULL_WIDTH}
                   inputMode="decimal"
                   placeholder={t('accounting.amountHint')}
                   value={amount}
@@ -291,6 +386,7 @@ export function AccountingPage({ branchId: givenBranchId = '', onPrintVoucher }:
                 <input
                   id="voucher-party"
                   className="input"
+                  style={FULL_WIDTH}
                   placeholder={t('accounting.partyHint')}
                   value={partyName}
                   onChange={(event) => setPartyName(event.target.value)}
@@ -298,9 +394,9 @@ export function AccountingPage({ branchId: givenBranchId = '', onPrintVoucher }:
               </div>
 
               {kind === 'payment' ? (
-                <div className="form-row">
-                  <span>{t('accounting.category')}</span>
-                  <div className="page-actions">
+                <div style={FIELD_COLUMN}>
+                  <span className="form-label">{t('accounting.category')}</span>
+                  <div style={CHIP_ROW}>
                     {chips.map((chip) => (
                       <button
                         key={chip.id}
@@ -343,6 +439,7 @@ export function AccountingPage({ branchId: givenBranchId = '', onPrintVoucher }:
                 <input
                   id="voucher-description"
                   className="input"
+                  style={FULL_WIDTH}
                   placeholder={t('accounting.descriptionHint')}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
